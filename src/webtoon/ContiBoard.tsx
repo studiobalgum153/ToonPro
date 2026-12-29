@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useStudio } from './store';
 import { useLibrary } from './StoryPanel';
 import { CutPreview } from './Preview';
-import { uid, type Cut, type Mark } from './types';
+import { H, W, uid, type Cut, type Mark } from './types';
 
 const SHOTS = ['풀샷', '미디엄샷', '바스트샷', '클로즈업'];
 const ANGLES = ['수평', '하이앵글', '로우앵글', '더치앵글', '버드아이뷰'];
@@ -35,6 +35,10 @@ export function ContiBoard({ goStage }: { goStage: (i: number) => void }) {
   const talk = (c: Cut) => c.bubbles.map((b) => `${b.who}: ${b.text}`).join(' / ');
   const frame = (c: Cut) => <div className="relative shrink-0" style={{ width: zoom }}>
     <CutPreview cut={c} active={c.id === cut?.id} onClick={() => s.selectCut(c.id)} />
+    {!c.marks?.length && <svg viewBox={`0 0 ${W} ${H}`} className="pointer-events-none absolute inset-0 size-full" fill="none" stroke="#555" strokeWidth={W / 150}>{(c.figures ?? []).map((f, i) => {
+      const h = f.size * H * 0.85, x = f.x * W, y = H * 0.95 - h, r = h * 0.11;
+      return <g key={i}><circle cx={x} cy={y + r} r={r} /><path d={`M${x} ${y + 2 * r}V${y + h * 0.62}M${x - h * 0.18} ${y + h * 0.48}L${x} ${y + h * 0.3}L${x + h * 0.18} ${y + h * 0.48}M${x - h * 0.14} ${y + h}L${x} ${y + h * 0.62}L${x + h * 0.14} ${y + h}`} /><text x={x} y={y - r * 0.4} textAnchor="middle" fontSize={W / 24} fill="#555" stroke="none">{f.name}</text></g>;
+    })}</svg>}
     <div className="pointer-events-none absolute inset-0">{(c.marks ?? []).map((m) => {
       const ch = lib.characters.find((x) => x.id === m.charId);
       if (!ch) return null;

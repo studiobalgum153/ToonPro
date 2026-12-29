@@ -2,9 +2,11 @@
 import { useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { useStudio } from './store';
-import { makeScene } from './types';
+import { makeScene, type Figure } from './types';
+import { AiSettings, generateConti, hasModel, splitStory } from './ai';
+import { layoutBubbles, parseLine } from './dialogue';
 
-export interface Row { angle: string; action: string; line: string; sfx: string }
+export interface Row { angle: string; action: string; line: string; sfx: string; people?: Figure[] }
 export interface Plan { opt: Record<string, string>; rows: Row[] }
 
 const DEF: Record<string, string> = { length: '단편', genre: '일상', type: '기승전결 표준', twists: '1', pos: '클라이맥스 직전', medium: '세로 스크롤 웹툰', tempo: '일반 표준', unit: '컷', amount: '24', view: '통합' };
@@ -54,12 +56,6 @@ function outline(o: Record<string, string>) {
   return [`# ${o.genre} · ${o.type} (${o.length})`, `분량 ${o.amount}${o.unit} / ${o.tempo}`, '', '## 한 줄 요약', '', '## 주인공과 목표', '', ...beats(o.tempo!).flatMap((b) => [`## ${b}`, '']), '## 반전', ...(twists.length ? twists : ['- 없음'])].join('\n');
 }
 
-function draftRows(o: Record<string, string>): Row[] {
-  const n = Math.min(100, cutCount(o));
-  const b = beats(o.tempo!);
-  return Array.from({ length: n }, (_, i) => ({ angle: SHOTS[i % SHOTS.length]!, action: `[${b[Math.floor((i * b.length) / n)]}] `, line: '', sfx: '' }));
-}
-
 const prompt = (o: Record<string, string>, story: string, conti: boolean) =>
   `너는 ${o.medium} 전문 ${conti ? '콘티 작가' : '스토리 작가'}야.\n장르: ${o.genre} / 유형: ${o.type} / 연재 분량: ${o.length}\n반전: ${o.twists}회 (${(o.pos || '').replace(/\|/g, ', ')})\n전개: ${o.tempo} / 분량: ${o.amount}${o.unit} (약 ${cutCount(o)}컷)\n` +
   (conti ? `콘티 형식: ${o.view}. 번호, 샷·앵글, 지문, 대사, 효과음 표로 작성해.\n` : '위 조건으로 이야기를 작성해.\n') + `\n[스토리]\n${story || '(아직 없음)'}`;
@@ -70,69 +66,70 @@ function Chips({ list, value, onPick, multi }: { list: string[]; value: string; 
 }
 const Group = ({ title, children, open }: { title: string; children: ReactNode; open?: boolean }) => <details open={open} className="rounded-md border p-2"><summary className="cursor-pointer font-bold">{title}</summary><div className="mt-2 space-y-2">{children}</div></details>;
 
-export function StoryStudio({ onDraw }: { onDraw: () => void }) {
+export function StoryStudio({ onConti }: { onConti: () => void }) {
   const s = useStudio();
-  const [tab, setTab] = useState<'story' | 'conti'>('story');
   const o = { ...DEF, ...s.doc.plan?.opt };
-  const rows = s.doc.plan?.rows ?? [];
   const story = s.doc.story ?? '';
   const set = (p: Record<string, string>) => s.updateDoc('기획 옵션', (d) => ({ ...d, plan: { rows: d.plan?.rows ?? [], opt: { ...d.plan?.opt, ...p } } }));
-  const setRows = (next: Row[]) => s.updateDoc('콘티 수정', (d) => ({ ...d, plan: { opt: d.plan?.opt ?? {}, rows: next } }));
   const makeStory = () => { if (!story || confirm('지금 스토리를 새 초안 틀로 바꿀까요?')) s.updateDoc('스토리 초안', (d) => ({ ...d, story: outline(o) })); };
-  const makeConti = () => { if (!rows.length || confirm('지금 콘티를 새 초안으로 바꿀까요?')) setRows(draftRows(o)); };
-  const copy = () => navigator.clipboard.writeText(prompt(o, story, tab === 'conti')).then(() => toast.success('프롬프트를 복사했습니다.'), () => toast.error('복사하지 못했습니다.'));
-  const apply = () => {
+  const copy = (conti: boolean) => navigator.clipboard.writeText(prompt(o, story, conti)).then(() => toast.success('프롬프트를 복사했습니다.'), () => toast.error('복사하지 못했습니다.'));
+  const [busy, setBusy] = useState(false);
+  const addConti = (rows: Row[]) => {
     const scenes = Array.from({ length: Math.ceil(rows.length / 6) }, (_, i) => {
       const part = rows.slice(i * 6, i * 6 + 6);
       const sc = makeScene(`콘티 장면 ${i + 1}`, part.length);
-      return { ...sc, cuts: sc.cuts.map((c, j) => { const r = part[j]!; return { ...c, note: [r.angle, r.action, r.line && `대사: ${r.line}`, r.sfx && `효과음: ${r.sfx}`].filter(Boolean).join(' / ') }; }) };
+      return { ...sc, cuts: sc.cuts.map((c, j) => {
+        const r = part[j]!, said = r.line ? parseLine(r.line) : null;
+        return { ...c, shot: r.angle, figures: r.people ?? [], bubbles: said ? layoutBubbles([said]) : [], note: [r.action, r.sfx && `효과음: ${r.sfx}`].filter(Boolean).join(' / ') };
+      }) };
     });
-    s.updateDoc('콘티를 컷으로 추가', (d) => ({ ...d, scenes: [...d.scenes, ...scenes] }));
+    s.updateDoc('콘티 생성', (d) => ({ ...d, scenes: [...d.scenes, ...scenes] }));
     s.selectCut(scenes[0]!.cuts[0]!.id);
-    toast.success(`장면 ${scenes.length}개, 컷 ${rows.length}개를 추가했습니다.`);
+    onConti();
   };
-  const cell = (i: number, k: keyof Row, label: string) => <textarea key={k + rows[i]![k]} defaultValue={rows[i]![k]} aria-label={label} placeholder={label} rows={2} className="w-full rounded-md border bg-card p-1" onBlur={(e) => { const v = e.currentTarget.value; if (v !== rows[i]![k]) setRows(rows.map((r, j) => (j === i ? { ...r, [k]: v } : r))); }} />;
-  const time = (i: number) => (isVideo(o.medium!) && (o.unit === '초' || o.unit === '분') ? ` · ${Math.round((i * Number(o.amount) * (o.unit === '분' ? 60 : 1)) / rows.length)}초` : '');
+  const makeConti = async () => {
+    if (!story.trim()) { toast.info('스토리를 먼저 적어 주세요.'); return; }
+    setBusy(true);
+    try {
+      const count = Math.min(30, cutCount(o));
+      if (hasModel()) addConti(await generateConti(story, o, count));
+      else { addConti(splitStory(story, count)); toast.info('AI 설정이 없어 스토리를 문장 단위로만 나눴습니다.'); }
+    } catch (e) { toast.error(e instanceof Error ? e.message : '콘티 생성에 실패했습니다.'); }
+    finally { setBusy(false); }
+  };
   const main = 'w-full rounded-md border border-primary px-2 py-2 font-bold';
 
   return <div className="flex min-h-0 flex-1 text-sm">
     <div className="min-w-0 flex-1 space-y-3 overflow-auto p-4">
       <textarea key={story} defaultValue={story} aria-label="스토리" placeholder="이야기를 적거나 오른쪽에서 초안 틀을 만드세요." rows={12} className="w-full rounded-md border bg-card p-3" onBlur={(e) => { const v = e.currentTarget.value; if (v !== story) s.updateDoc('스토리 입력', (d) => ({ ...d, story: v })); }} />
-      {rows.length > 0 && <>
-        <div className="flex items-center justify-between gap-2"><Chips list={F.view} value={o.view!} onPick={(view) => set({ view })} /><button className="rounded-md border border-primary px-2 py-1" onClick={apply}>장면 트리에 새 컷으로 추가</button></div>
-        {rows.map((_, i) => <div key={i} className="flex gap-3 rounded-md border bg-card p-2">
-          {o.view !== '글' && <div className="grid w-40 shrink-0 place-items-center self-start border-2" style={{ aspectRatio: ratio(o.medium!) }}><span>{rows[i]!.angle}</span></div>}
-          <div className="min-w-0 flex-1 space-y-1">
-            <b>#{i + 1}{time(i)}</b>
-            {o.view !== '그림' && <div className="grid grid-cols-2 gap-1">{cell(i, 'angle', '샷·앵글')}{cell(i, 'action', '지문')}{cell(i, 'line', '대사')}{cell(i, 'sfx', '효과음')}</div>}
-          </div>
-        </div>)}
-      </>}
     </div>
     <aside className="flex w-80 shrink-0 flex-col border-l bg-card">
-      <div className="space-y-2 border-b p-3">
-        <div className="flex flex-wrap gap-2">{PRESETS.map(([name, p]) => <button key={name} className="rounded-full border px-2 py-1" onClick={() => set(p)}>⚡ {name}</button>)}</div>
-        <div className="flex gap-2">{(['story', 'conti'] as const).map((t) => <button key={t} className={'flex-1 rounded-md border py-1 ' + (tab === t ? 'border-primary font-bold' : '')} onClick={() => setTab(t)}>{t === 'story' ? '스토리 설정' : '콘티 변환 설정'}</button>)}</div>
-      </div>
-      <div className="min-h-0 flex-1 space-y-2 overflow-auto p-3">
-        {tab === 'story' ? <>
+      <section aria-label="스토리 옵션" className="flex min-h-0 flex-1 flex-col">
+        <b className="border-b px-3 py-2">① 이 스토리 옵션</b>
+        <div className="min-h-0 flex-1 space-y-2 overflow-auto p-3">
+          <div className="flex flex-wrap gap-2">{PRESETS.map(([name, p]) => <button key={name} className="rounded-full border px-2 py-1" onClick={() => set(p)}>⚡ {name}</button>)}</div>
           <Group title="기본 기획" open>연재 분량<Chips list={F.length} value={o.length!} onPick={(length) => set({ length })} />장르<Chips list={F.genre} value={o.genre!} onPick={(genre) => set({ genre })} />이야기 유형<Chips list={F.type} value={o.type!} onPick={(type) => set({ type })} /></Group>
           <Group title="전개·반전">반전 횟수<Chips list={F.twists} value={o.twists!} onPick={(twists) => set({ twists })} />반전 위치<Chips multi list={F.pos} value={o.pos!} onPick={(pos) => set({ pos })} /></Group>
-        </> : <>
+        </div>
+        <div className="flex gap-2 px-3 pb-2"><button className={main} onClick={makeStory}>✨ 이야기 틀 만들기</button><button className="w-full rounded-md border py-1" onClick={() => copy(false)}>AI용 프롬프트 복사</button></div>
+      </section>
+      <section aria-label="콘티 옵션" className="flex min-h-0 flex-1 flex-col border-t-4">
+        <b className="border-b px-3 py-2">② 다음 단계: 콘티 옵션</b>
+        <div className="min-h-0 flex-1 space-y-2 overflow-auto p-3">
           <Group title="매체" open><select aria-label="콘티 매체" className="w-full rounded-md border bg-card p-1" value={o.medium} onChange={(e) => set({ medium: e.target.value })}>{MEDIA.map(([g, list]) => <optgroup key={g} label={g}>{list.map((m) => <option key={m}>{m}</option>)}</optgroup>)}</select></Group>
           <Group title="전개 템포"><Chips list={F.tempo} value={o.tempo!} onPick={(tempo) => set({ tempo })} /></Group>
           <Group title="출력 스타일"><Chips list={F.view} value={o.view!} onPick={(view) => set({ view })} /></Group>
-        </>}
-        <Group title="분량" open>
+          <Group title="분량" open>
           <div className="flex gap-2"><input key={o.amount} type="number" min="1" aria-label="분량" defaultValue={o.amount} className="w-24 rounded-md border bg-card p-1" onBlur={(e) => e.currentTarget.value !== o.amount && set({ amount: e.currentTarget.value })} /><select aria-label="분량 단위" className="rounded-md border bg-card p-1" value={o.unit} onChange={(e) => set({ unit: e.target.value })}>{F.unit.map((u) => <option key={u}>{u}</option>)}</select></div>
           <div>약 {cutCount(o)}컷{cutCount(o) > 100 && ' (초안은 100컷까지)'}</div>
         </Group>
-      </div>
-      <div className="space-y-2 border-t p-3">
-        {tab === 'story' && <button className={main} onClick={makeStory}>✨ 이야기 틀 만들기</button>}
-        <button className={main} onClick={makeConti}>🎬 콘티로 변환하기</button>
-        <div className="flex gap-2"><button className="flex-1 rounded-md border py-1" onClick={copy}>AI용 프롬프트 복사</button>{rows.length > 0 && <button className="flex-1 rounded-md border py-1" onClick={onDraw}>선택 컷 그리기</button>}</div>
-      </div>
+          <AiSettings />
+        </div>
+        <div className="space-y-2 border-t p-3">
+          <button className={main} disabled={busy} onClick={makeConti}>{busy ? '콘티 만드는 중…' : '🎬 콘티로 변환하기'}</button>
+          <button className="w-full rounded-md border py-1" onClick={() => copy(true)}>AI용 콘티 프롬프트 복사</button>
+        </div>
+      </section>
     </aside>
   </div>;
 }
