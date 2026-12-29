@@ -13,6 +13,7 @@ import { ContiBoard } from './ContiBoard';
 import { StageSide } from './StageInspector';
 import { PanelButton } from './PanelTool';
 import { ImportSheet } from './ImportSheet';
+import { Splash } from './Splash';
 import { StoryPanel, CutSummary } from './StoryPanel';
 import { Tree } from './Tree';
 import { Preview } from './Preview';
@@ -58,4 +59,4 @@ function Workbench(){const s=useStudio();const [stage,setStage]=useState(3);
  </div>
 }
 function LayersIcon(){return <span className="grid-icon">▦</span>}
-export default function Workspace(){return <StudioProvider><Workbench/></StudioProvider>}
+export default function Workspace(){return <StudioProvider><Workbench/><Splash/></StudioProvider>}
