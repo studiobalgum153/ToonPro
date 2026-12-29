@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 
 // 코드를 새 버전으로 바꿔도 작품과 엔진 연결이 남도록 프로젝트 폴더 '옆'에 저장합니다.
-const ROOT = process.env.TOONPRO_HOME || (app.isPackaged ? path.dirname(app.getPath('exe')) : path.join(__dirname, '..', '..', 'ToonPro_data'));
+const ROOT = process.env.TOONPRO_HOME || (app.isPackaged ? 'C:\\ToonPro' : path.join(__dirname, '..', '..', 'ToonPro_data'));
 const ENGINE = path.join(ROOT, 'engine');
 const WORKS = path.join(ROOT, 'works');
 const URL_ = 'http://127.0.0.1:8188';
@@ -15,11 +15,11 @@ const installed = () => ['run_nvidia_gpu.bat', 'python_embeded/python.exe', 'Com
 const alive = () => fetch(`${URL_}/system_stats`, { signal: AbortSignal.timeout(1500) }).then((r) => r.ok, () => false);
 
 async function startEngine() {
-  const origin = new URL(process.env.WEBTOON_URL || 'http://localhost:8080').origin;
+  const origin = require('./web.cjs').ORIGIN;
   if (engine || !installed() || (await alive())) return;
   // bat의 pause와 검은 창을 피하려고 python을 직접 실행합니다.
   const log = fs.openSync(path.join(ROOT, 'engine.log'), 'w');
-  engine = spawn(path.join(ENGINE, 'python_embeded', 'python.exe'), ['-s', path.join('ComfyUI', 'main.py'), '--windows-standalone-build', '--disable-auto-launch', '--port', '8188', '--enable-cors-header', origin], { cwd: ENGINE, windowsHide: true, stdio: ['ignore', log, log] });
+  engine = spawn(path.join(ENGINE, 'python_embeded', 'python.exe'), ['-s', path.join('ComfyUI', 'main.py'), '--windows-standalone-build', '--disable-auto-launch', '--port', '8188', '--enable-cors-header', origin, ...(require('./profile.cjs')().lowvram ? ['--lowvram'] : [])], { cwd: ENGINE, windowsHide: true, stdio: ['ignore', log, log] });
   engine.on('exit', () => { engine = null; });
   engine.on('error', () => { engine = null; });
 }
@@ -96,5 +96,8 @@ ipcMain.handle('tp:removeItem', async (_e, work, id) => {
   return listItems(work);
 });
 
+ipcMain.handle('tp:profile', () => require('./profile.cjs')());
+require('./installer.cjs')(ROOT, ENGINE, startEngine);
+require('./generate.cjs')(library, readIndex);
 app.whenReady().then(() => { fs.mkdirSync(WORKS, { recursive: true }); startEngine(); });
 app.on('will-quit', stopEngine);

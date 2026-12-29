@@ -332,3 +332,14 @@ input[type=range] { height:3px; accent-color:var(--primary); cursor:pointer; }
 .workspace-bar, .pipeline { box-shadow: 0 1px 3px #1c1e260d; }
 .stage-list button.active { background: #222739; color: #f3dfb0; }
 .stage-list button.active span { background: #d9b86c; color: #16181f; }
+
+/* 작품 탭 줄 */
+.clips { display:flex; flex-wrap:wrap; align-items:flex-end; gap:6px; padding:8px 12px 0; flex-shrink:0; border-bottom:1px solid var(--border); }
+.clips .clip { display:flex; align-items:center; gap:4px; min-height:30px; padding:4px 12px; border:1px solid var(--border); border-bottom:0; border-radius:8px 8px 0 0; background:var(--card); white-space:nowrap; }
+.clips .clip .clip { border:0; min-height:0; padding:0; }
+.clips .clip.on { font-weight:700; border-top:2px solid var(--primary); }
+.clips .clip-x { padding:0 4px; }
+
+/* 모든 안내 창은 어두운 배경 + 밝은 글씨 */
+[role=dialog], [role=alertdialog] { --background:#1e2026; --foreground:#f3f3f3; --card:#262931; --card-foreground:#f3f3f3; --popover:#1e2026; --popover-foreground:#f3f3f3; --muted:#2e323b; --muted-foreground:#b9bdc7; --border:#464b57; color:#f3f3f3; color-scheme:dark; }
+[role=dialog] > div, [role=alertdialog] { color:#f3f3f3; }

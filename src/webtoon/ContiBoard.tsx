@@ -37,7 +37,7 @@ export function ContiBoard({ goStage }: { goStage: (i: number) => void }) {
   const talk = (c: Cut) => c.bubbles.map((b) => `${b.who}: ${b.text}`).join(' / ');
   const frame = (c: Cut) => <div className="relative shrink-0" style={{ width: zoom }}>
     <CutPreview cut={c} active={c.id === cut?.id} onClick={() => s.selectCut(c.id)} />
-    {!c.marks?.length && <svg viewBox="0 0 100 150" preserveAspectRatio="xMidYMid meet" className="pointer-events-none absolute inset-0 size-full" dangerouslySetInnerHTML={{ __html: roughSvg(c, s.doc.scenes.find((sc) => sc.cuts.some((x) => x.id === c.id))?.cuts.map((x) => x.note).join(' ')) }} />}
+    {!c.marks?.length && !c.nodes.some((n) => n.name === 'AI 그림') && <svg viewBox="0 0 100 150" preserveAspectRatio="xMidYMid meet" className="pointer-events-none absolute inset-0 size-full" dangerouslySetInnerHTML={{ __html: roughSvg(c, s.doc.scenes.find((sc) => sc.cuts.some((x) => x.id === c.id))?.cuts.map((x) => x.note).join(' ')) }} />}
     <div className="pointer-events-none absolute inset-0">{(c.marks ?? []).map((m) => {
       const ch = lib.characters.find((x) => x.id === m.charId);
       if (!ch) return null;

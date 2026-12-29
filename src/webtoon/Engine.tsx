@@ -1,5 +1,7 @@
 // PC 프로그램 전용: 엔진 상태등, 초기 세팅, 작품 소스 창.
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { GenerateButtons } from './Generate';
 
 export type Status = 'connected' | 'preparing' | 'missing';
 export type Kind = 'style' | 'characters' | 'outfits' | 'backgrounds';
@@ -7,9 +9,13 @@ export interface Meta { kind: Kind; name: string; note: string; stage?: string; 
 export interface Item extends Meta { id: string; thumbs: string[] }
 declare global {
   interface Window {
+    tpProgress?(fn: (p: { message: string; percent: number }) => void): () => void;
     tp?: {
       status(): Promise<Status>; openEngine(): Promise<string>; connect(): Promise<string>;
       items(work: string): Promise<Item[]>; addItem(work: string, meta: Meta): Promise<Item[]>; removeItem(work: string, id: string): Promise<Item[]>;
+      install(): Promise<void>;
+      profile(): Promise<{ name: string; vram: number; ram: number; ok: boolean }>;
+      generate(q: { work: string; stage: string; label: string; text: string; cut: number; prompt: string; base: string }): Promise<{ url: string; skipped: string[] }>;
     };
   }
 }
@@ -47,13 +53,25 @@ function Source({ work }: { work: string }) {
   </section>;
 }
 
+// 설치 파일을 올린 공개 주소를 넣으면 웹 화면에 내려받기 버튼이 나타납니다.
+const DOWNLOAD_URL = '';
+
 const LIGHT: Record<Status, string> = { connected: '🟢 로컬 엔진 연결됨', preparing: '🟡 엔진 준비 중', missing: '🔴 엔진 미설치' };
 
-export function EngineBar({ work }: { work: string }) {
+export function EngineBar({ work, stage }: { work: string; stage: number }) {
   const [desktop, setDesktop] = useState(false);
   const [status, setStatus] = useState<Status>('preparing');
   const [panel, setPanel] = useState<'' | 'setup' | 'source'>('');
   const [error, setError] = useState('');
+  const [progress, setProgress] = useState<{ message: string; percent: number }>();
+  const [installing, setInstalling] = useState(false);
+  useEffect(() => window.tpProgress?.(setProgress), []);
+  const [spec, setSpec] = useState<{ name: string; vram: number; ram: number; ok: boolean }>();
+  useEffect(() => { if (panel === 'setup') window.tp?.profile().then(setSpec); }, [panel]);
+  const install = () => {
+    setError(''); setInstalling(true);
+    window.tp!.install().then(check, (e) => setError(e.message)).finally(() => setInstalling(false));
+  };
   const check = () => window.tp?.status().then((s) => { setStatus(s); return s; });
   useEffect(() => {
     if (!window.tp) return;
@@ -62,22 +80,27 @@ export function EngineBar({ work }: { work: string }) {
     const t = setInterval(check, 3000);
     return () => clearInterval(t);
   }, []);
+  if (!desktop && DOWNLOAD_URL) return <a className="rounded-md border px-2 py-1 text-xs" href={DOWNLOAD_URL}>⬇ PC 프로그램 내려받기</a>;
   if (!desktop) return <span className="text-xs opacity-60">⚪ 엔진은 PC 프로그램에서 작동</span>;
   const btn = 'rounded-md border px-2 py-1 text-xs';
   return <>
     <button className={btn} title="엔진 폴더 열기" onClick={() => window.tp!.openEngine()}>{LIGHT[status]}</button>
-    {status === 'missing' && <button className={btn} onClick={() => setPanel('setup')}>엔진 설정</button>}
+    <button className={btn} title="엔진 설치 도우미" onClick={() => setPanel('setup')}>🛠</button>
     <button className={btn} onClick={() => setPanel('source')}>작품 소스</button>
-    {panel && <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-black/60">
-      <div className="max-h-[85vh] w-[520px] space-y-3 overflow-auto rounded-lg border bg-card p-4 text-sm">
-        <div className="flex justify-between"><b>{panel === 'setup' ? '엔진 초기 세팅' : `작품 소스 · ${work}`}</b><button onClick={() => setPanel('')}>✕ 닫기</button></div>
+    {status === 'connected' && <GenerateButtons stage={stage} />}
+    {panel && createPortal(<div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-black/60">
+      <div style={{ background: '#1e2026', color: '#f3f3f3', colorScheme: 'dark' }} className="max-h-[85vh] w-[520px] space-y-3 overflow-auto rounded-lg border p-4 text-sm [&_input]:bg-transparent [&_textarea]:bg-transparent">
+        <div className="flex justify-between"><b>{panel === 'setup' ? '엔진 설치 도우미' : `작품 소스 · ${work}`}</b><button onClick={() => setPanel('')}>✕ 닫기</button></div>
         {panel === 'setup' ? <>
-          <p>내 PC의 ComfyUI_windows_portable 폴더를 골라 주세요. 지금 상태: {LIGHT[status]}</p>
-          <button className={btn + ' w-full'} onClick={() => { setError(''); window.tp!.connect().then(check, (e) => setError(e.message)); }}>① 내 PC의 ComfyUI 폴더 연결/복사하기</button>
-          <button className={btn + ' w-full'} onClick={check}>② 엔진 상태 다시 확인</button>
+          <p>지금 상태: {LIGHT[status]}</p>
+          {spec && <p>{spec.ok ? '✅' : '⚠️'} 내 PC: {spec.name || 'NVIDIA 그래픽카드 없음'} · 그래픽 메모리 {spec.vram}GB · RAM {spec.ram}GB{spec.ok ? ' — 맞는 설정을 자동으로 적용합니다.' : ' — 내 PC 그림 생성은 어렵습니다.'}</p>}
+          <button className={btn + ' w-full'} disabled={installing} onClick={install}>① 원클릭 자동 설치 시작 (권장)</button>
+          <p className="text-xs">약 16GB를 받습니다. 저장 공간 35GB 이상, NVIDIA 그래픽카드가 필요합니다. 설치를 누르면 각 배포처의 사용 조건을 확인한 것으로 진행합니다.</p>
+          {progress && <div><div>{progress.message} {progress.percent}%</div><progress className="w-full" max={100} value={progress.percent} /></div>}
+          <button className={btn + ' w-full'} disabled={installing} onClick={() => { setError(''); window.tp!.connect().then(check, (e) => setError(e.message)); }}>② 기존 폴더 직접 연결</button>
           {error && <p role="alert">{error}</p>}
         </> : <Source work={work} />}
       </div>
-    </div>}
+    </div>, document.body)}
   </>;
 }

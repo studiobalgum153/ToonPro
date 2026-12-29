@@ -52,6 +52,7 @@ export function ComfyHelper() {
     setState('ok');
   };
   const btn = 'w-full rounded-md border py-1';
+  if (typeof window !== 'undefined' && window.tp) return null;
   return <details className="rounded-md border p-2">
     <summary className="cursor-pointer font-bold">🔌 내 PC 그림 AI 연결 도우미</summary>
     <ol className="mt-2 list-decimal space-y-2 pl-4">

@@ -59,7 +59,7 @@ export function AiSettings() {
   const find = () => fetch(`${base(a)}/models`, { headers: headers(a) }).then((r) => r.json()).then((d) => { setModels(d.data.map((m: { id: string }) => m.id)); toast.success('연결되었습니다.'); }).catch(() => toast.error('연결하지 못했습니다. 주소, 키, AI 실행 여부를 확인하세요.'));
   const box = 'w-full rounded-md border bg-card p-1';
   return <details className="rounded-md border p-2">
-    <summary>AI 설정 · {s.mode === 'offline' ? '오프라인(내 PC)' : '온라인'}</summary>
+    <summary>글 AI 설정(콘티 연출용) · {s.mode === 'offline' ? '오프라인(내 PC)' : '온라인'}</summary>
     <div className="mt-2 space-y-1">
       <div className="flex gap-2">{(['offline', 'online'] as const).map((m) => <button key={m} type="button" className={'flex-1 rounded-md border py-1 ' + (s.mode === m ? 'border-primary font-bold' : '')} onClick={() => { setModels([]); save({ ...s, mode: m }); }}>{m === 'offline' ? '오프라인' : '온라인'}</button>)}</div>
       <input className={box} aria-label="AI 주소" value={a.url} onChange={(e) => set({ url: e.target.value })} />
@@ -69,4 +69,12 @@ export function AiSettings() {
       <button type="button" className="w-full rounded-md border py-1" onClick={find}>연결 확인 · 모델 찾기</button>
     </div>
   </details>;
+}
+
+/** 그림 AI용 영어 태그로 바꿉니다. 글 AI가 설정되지 않았으면 빈 문자열입니다. */
+export async function toEnglish(text: string): Promise<string> {
+  const s = load(), a = s[s.mode];
+  if (!a.model || !text) return '';
+  const res = await fetch(`${base(a)}/chat/completions`, { method: 'POST', headers: headers(a), body: JSON.stringify({ model: a.model, messages: [{ role: 'system', content: 'Convert the Korean webtoon panel description into short English danbooru-style tags for the picture only. Output tags only.' }, { role: 'user', content: text }] }) });
+  return res.ok ? ((await res.json()).choices?.[0]?.message?.content ?? '') : '';
 }

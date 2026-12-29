@@ -1,5 +1,7 @@
 const { app, BrowserWindow, ipcMain, dialog, session } = require('electron');
 const path = require('path'), fs = require('fs/promises'), { execFile } = require('child_process');
+const web = require('./web.cjs');
+const DEV = process.argv.includes('--dev');
 require('./engine.cjs');
 const EXT = ['psd','psb','ora','tif','tiff','png','jpg','jpeg','webp','bmp'];
 // 화면은 웹 서버(개발: npm run dev → http://localhost:8080)에서 불러옵니다.
@@ -7,7 +9,7 @@ const EXT = ['psd','psb','ora','tif','tiff','png','jpg','jpeg','webp','bmp'];
 const APP_URL = process.env.WEBTOON_URL || 'http://localhost:8080';
 const PYTHON = process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
 const py = args => new Promise((ok, no) => execFile(PYTHON,
-  [path.join(__dirname, '../python/formats.py'), ...args], (e, _, err) => e ? no(new Error(err || e.message)) : ok()));
+  [path.join(web.RES, 'python', 'formats.py'), ...args], (e, _, err) => e ? no(new Error(err || e.message)) : ok()));
 const temp = () => fs.mkdtemp(path.join(app.getPath('temp'), 'webtoon-'));
 const safe = name => String(name).replace(/[\\/:*?"<>|]/g, '-');
 
@@ -28,7 +30,9 @@ app.whenReady().then(() => {
       if (state === 'completed') win.webContents.send('ai-image', `data:${item.getMimeType()};base64,` + (await fs.readFile(file)).toString('base64'));
     });
   });
-  win.loadURL(APP_URL).catch(() => dialog.showErrorBox('ToonPro',
+  win.webContents.on('will-navigate', (e, to) => { if (new URL(to).origin !== new URL(DEV ? APP_URL : web.ORIGIN).origin) e.preventDefault(); });
+  if (!DEV) web.serve();
+  win.loadURL(DEV ? APP_URL : web.ORIGIN).catch(() => dialog.showErrorBox('ToonPro',
     `${APP_URL} 에 연결하지 못했습니다.\n먼저 프로젝트 폴더에서 "npm run dev" 를 실행하거나, electron 폴더에서 "npm run dev" 로 함께 실행하세요.`));
 });
 
