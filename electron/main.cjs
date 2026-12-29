@@ -1,5 +1,6 @@
 const { app, BrowserWindow, ipcMain, dialog, session } = require('electron');
 const path = require('path'), fs = require('fs/promises'), { execFile } = require('child_process');
+require('./engine.cjs');
 const EXT = ['psd','psb','ora','tif','tiff','png','jpg','jpeg','webp','bmp'];
 // 화면은 웹 서버(개발: npm run dev → http://localhost:8080)에서 불러옵니다.
 // 다른 주소(예: 배포한 주소)를 쓰려면 WEBTOON_URL 환경 변수를 지정하세요.

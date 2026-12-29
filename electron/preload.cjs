@@ -7,3 +7,5 @@ contextBridge.exposeInMainWorld('webtoon', {
   comfy: workflow => ipc.invoke('comfy', workflow),
   onAiImage: fn => { const h = (_, url) => fn(url); ipc.on('ai-image', h); return () => ipc.off('ai-image', h); },
 });
+
+contextBridge.exposeInMainWorld('tp', Object.fromEntries(['status', 'openEngine', 'connect', 'items', 'addItem', 'removeItem'].map(n => [n, (...args) => ipc.invoke('tp:' + n, ...args)])));
