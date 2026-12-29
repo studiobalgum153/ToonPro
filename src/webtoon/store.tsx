@@ -58,7 +58,8 @@ const loadWs = (): Workspace => {
 interface Sel { sceneId: string; cutId: string; nodeId: string | null; bubbleId: string | null }
 type Entry =
   | { label: string; kind: "pixel"; cutId: string; nodeId: string; data: ImageData | null }
-  | { label: string; kind: "doc"; doc: Doc; sel: Sel };
+  | { label: string; kind: "doc"; doc: Doc; sel: Sel }
+  | { label: string; kind: "group"; entries: Entry[] };
 
 export type SaveState = "saved" | "dirty" | "saving" | "error" | "off";
 const LIMIT = 30;
@@ -178,6 +179,17 @@ function useStudioState() {
     return c ? ctx2d(c).getImageData(0, 0, W, H) : null;
   }, [layers]);
 
+  /** 여러 레이어와 구조를 함께 바꾸고, 실행 취소 한 번에 되돌립니다. */
+  const editGroup = (label: string, cutId: string, nodeIds: string[], fn: (d: Doc) => Doc, pixels: () => void) => {
+    const entries: Entry[] = nodeIds.map((nodeId) => ({ label, kind: "pixel", cutId, nodeId, data: snapshot(nodeId) }));
+    entries.push({ label, kind: "doc", doc: docRef.current, sel: selRef.current });
+    pixels();
+    updateDoc(label, fn, false);
+    nodeIds.forEach((id) => dirtyLayers.current.add(id));
+    bump(cutId);
+    push({ label, kind: "group", entries });
+  };
+
   /** 픽셀을 바꾸기 직전에 호출합니다. */
   const recordPixels = useCallback((label: string, cutId: string, nodeId: string) => {
     push({ label, kind: "pixel", cutId, nodeId, data: snapshot(nodeId) });
@@ -190,7 +202,8 @@ function useStudioState() {
     markDirty();
   }, [bump, markDirty]);
 
-  const apply = useCallback((e: Entry): Entry => {
+  const apply: (e: Entry) => Entry = useCallback((e: Entry): Entry => {
+    if (e.kind === "group") return { ...e, entries: [...e.entries].reverse().map((x): Entry => apply(x)) };
     if (e.kind === "pixel") {
       const inverse: Entry = { ...e, data: snapshot(e.nodeId) };
       if (e.data) ctx2d(ensureLayer(e.nodeId)).putImageData(e.data, 0, 0);
@@ -399,7 +412,7 @@ function useStudioState() {
     layers, versions, ensureLayer, recordPixels, touch, updateDoc, updateCut,
     undo, redo, jumpTo, history,
     addBubble, patchBubble, removeBubble, placeImage,
-    loaded, saveState: ws.autosave || saveState !== "dirty" ? saveState : ("off" as SaveState), savedAt, saveNow, resetAll, openDoc,
+    loaded, saveState: ws.autosave || saveState !== "dirty" ? saveState : ("off" as SaveState), savedAt, saveNow, resetAll, openDoc, editGroup,
   };
 }
 
