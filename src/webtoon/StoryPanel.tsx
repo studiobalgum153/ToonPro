@@ -18,7 +18,7 @@ let version = 0;
 const subs = new Set<() => void>();
 const emit = () => { version++; subs.forEach((f) => f()); };
 
-function useLibrary() {
+export function useLibrary() {
   useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, () => version, () => 0);
   useEffect(() => {
     if (ready || loading) return;

@@ -39,9 +39,12 @@ export interface Cut {
   bgId?: string;
   acts?: Record<string, string>;
   note?: string;
+  shot?: string;
+  angle?: string;
+  sec?: number;
 }
 
-export interface Mark { id: string; charId: string; x: number; y: number; w: number; h: number }
+export interface Mark { id: string; charId: string; x: number; y: number; w: number; h: number; flip?: boolean; outfit?: string; item?: string }
 
 export interface Scene {
   id: string;
