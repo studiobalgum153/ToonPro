@@ -21,6 +21,7 @@ export function TabBar() {
   const [index, setIndex] = useState<Index | null>(null);
   const [busy, setBusy] = useState(false);
   const file = useRef<HTMLInputElement>(null);
+  const [editing, setEditing] = useState<string | null>(null); // 이름을 바꾸는 탭 id
 
   useEffect(() => {
     if (!s.loaded) return;
@@ -107,12 +108,27 @@ export function TabBar() {
     await add(data.doc, await Promise.all(Object.entries(data.images).map(async ([id, url]) => [id, await (await fetch(url)).blob()] as [string, Blob])));
   });
 
+  const rename = (value: string) => {
+    if (editing === null || !index) return;
+    setEditing(null);
+    const title = value.trim();
+    const { doc, updateDoc } = latest.current;
+    if (!title || title === doc.title) return;
+    // 같은 이름이면 같은 폴더를 덮어쓰므로 막습니다.
+    const others = [...index.open, ...index.recent].filter((x) => x.id !== index.active).map((x) => x.title);
+    if (others.includes(label({ ...doc, title }))) { toast.error('같은 이름의 작업이 이미 있습니다.'); return; }
+    updateDoc('작품 이름 변경', (d) => ({ ...d, title }));
+  };
+
   if (!index) return null;
   const recent = index.recent[0];
   return <div style={{ position: 'relative' }}>
     <div role="tablist" className="clips">
       {index.open.map((t) => <div key={t.id} className={'clip' + (t.id === index.active ? ' on' : '')}>
-        <button role="tab" aria-selected={t.id === index.active} disabled={busy} onClick={() => void activate(t)}>{t.id === index.active ? `${label(s.doc)}${s.saveState === 'saved' ? '' : ' ●'}` : t.title}</button>
+        {editing === t.id && t.id === index.active
+          ? <input autoFocus aria-label="작품 이름" defaultValue={s.doc.title} maxLength={60} style={{ width: 160, background: 'transparent', color: 'inherit' }} onFocus={(e) => e.target.select()} onBlur={(e) => rename(e.target.value)}
+              onKeyDown={(e) => { if (e.nativeEvent.isComposing) return; if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { e.currentTarget.value = s.doc.title; e.currentTarget.blur(); } }} />
+          : <button role="tab" aria-selected={t.id === index.active} disabled={busy} title="더블클릭하면 이름 변경" onDoubleClick={() => t.id === index.active && setEditing(t.id)} onClick={() => void activate(t)}>{t.id === index.active ? `${label(s.doc)}${s.saveState === 'saved' ? '' : ' ●'}` : t.title}</button>}
         <button className="clip-x" aria-label={`${t.title} 닫기`} disabled={busy} onClick={() => void close(t)}>×</button>
       </div>)}
       <button className="clip" disabled={busy} onClick={() => void blank()}>＋ 새 작업</button>
@@ -128,6 +144,7 @@ export function TabBar() {
         <button disabled={busy || !recent} onClick={() => recent && void activate(recent)}><span>📁</span>{recent ? `최근 작업 열기: ${recent.title}` : '최근 작업 없음'}</button>
       </div>
       {index.recent.slice(1, 6).map((t) => <button key={t.id} onClick={() => void activate(t)}>{t.title}</button>)}
+      <p className="brand-sign">© 2026 <b>StudioBalgum</b>. All rights reserved.</p>
     </div>}
   </div>;
 }

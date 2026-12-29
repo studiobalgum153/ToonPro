@@ -4,11 +4,11 @@ export const DEFAULTS: Record<string, string> = {
   "Ctrl+KeyZ": "undo", "Ctrl+Shift+KeyZ": "redo", "Ctrl+Equal": "zoomIn", "Ctrl+Minus": "zoomOut",
   BracketLeft: "smaller", BracketRight: "bigger", "Alt+BracketLeft": "layerDown", "Alt+BracketRight": "layerUp",
   // v4 작가 편의
-  "Ctrl+KeyK": "palette", "Ctrl+KeyS": "save", KeyH: "flip", "Shift+KeyR": "rotateRight", "Shift+KeyE": "rotateLeft",
+  "Ctrl+KeyK": "settings", "Ctrl+Shift+KeyP": "palette", "Ctrl+KeyY": "redo", KeyP: "brush", "Ctrl+KeyS": "save", KeyH: "flip", "Shift+KeyR": "rotateRight", "Shift+KeyE": "rotateLeft",
   "Ctrl+Digit0": "resetView", "Shift+KeyF": "focus",
 };
 
-export const SHORTCUT_LABEL = (action: string, map: Record<string, string> = DEFAULTS) => {
+export const SHORTCUT_LABEL = (action: string, map: Record<string, string> = loadMap()) => {
   const key = Object.keys(map).find((k) => map[k] === action);
   if (!key) return "";
   return key
@@ -21,8 +21,8 @@ export const SHORTCUT_LABEL = (action: string, map: Record<string, string> = DEF
 
 export function loadMap(): Record<string, string> {
   try {
-    const saved = JSON.parse(localStorage.getItem("keys") ?? "null") as Record<string, string> | null;
-    return saved ? { ...DEFAULTS, ...saved } : DEFAULTS;
+    const saved = JSON.parse(localStorage.getItem("keys-v2") ?? "null") as Record<string, string> | null;
+    return saved ?? DEFAULTS;
   } catch {
     return DEFAULTS;
   }

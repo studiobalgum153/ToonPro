@@ -7,6 +7,7 @@ const CSS = `
 .splash b{font:700 40px Georgia,'Times New Roman',serif;color:#f4ecda;letter-spacing:1px;opacity:0;animation:sp-up .6s .8s ease forwards}
 .splash b em{font-style:normal;color:#d9b86c}
 .splash small{font-size:11px;letter-spacing:5px;color:#b9b1a0;opacity:0;animation:sp-up .6s 1.05s ease forwards}
+.splash .sign{position:absolute;bottom:calc(28px + env(safe-area-inset-bottom,0px));left:0;right:0;text-align:center;font:italic 15px Georgia,'Times New Roman',serif;letter-spacing:1px;color:#d9b86c}
 @keyframes sp-draw{to{stroke-dashoffset:0}}
 @keyframes sp-fill{to{fill-opacity:1}}
 @keyframes sp-up{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
@@ -23,5 +24,6 @@ export function Splash() {
     <svg width="96" height="96" viewBox="0 0 64 64" aria-hidden="true"><path d="M13 16h38v9H36v26l-4 6-4-6V25H13z" /></svg>
     <b>Toon<em>Pro</em></b>
     <small>PREMIUM WEBTOON STUDIO</small>
+    <span className="sign">© 2026 StudioBalgum</span>
   </div>;
 }
