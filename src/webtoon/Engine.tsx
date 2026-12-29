@@ -81,11 +81,11 @@ export function EngineBar({ work, stage }: { work: string; stage: number }) {
     return () => clearInterval(t);
   }, []);
   if (!desktop && DOWNLOAD_URL) return <a className="rounded-md border px-2 py-1 text-xs" href={DOWNLOAD_URL}>⬇ PC 프로그램 내려받기</a>;
-  if (!desktop) return <span className="text-xs opacity-60">⚪ 엔진은 PC 프로그램에서 작동</span>;
+  if (!desktop) return <span className="text-xs opacity-60">{navigator.userAgent.includes('Electron') ? '🔴 PC 연결 파일(electron/preload.cjs)이 옛 버전입니다' : '⚪ 브라우저에서 열림 · 엔진은 PC 프로그램에서 작동'}</span>;
   const btn = 'rounded-md border px-2 py-1 text-xs';
   return <>
     <button className={btn} title="엔진 폴더 열기" onClick={() => window.tp!.openEngine()}>{LIGHT[status]}</button>
-    <button className={btn} title="엔진 설치 도우미" onClick={() => setPanel('setup')}>🛠</button>
+    <button className={btn} title="엔진 설치 도우미" onClick={() => setPanel('setup')}>🛠 엔진 설치 도우미</button>
     <button className={btn} onClick={() => setPanel('source')}>작품 소스</button>
     {status === 'connected' && <GenerateButtons stage={stage} />}
     {panel && createPortal(<div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-black/60">
