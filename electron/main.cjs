@@ -52,3 +52,13 @@ ipcMain.handle('comfy', async (_, workflow) => { // ComfyUI API 형식의 workfl
   return r.json();
 });
 app.on('window-all-closed', () => app.quit());
+
+ipcMain.handle('open-ai', async (_, url) => {
+  const allowed = ['https://chatgpt.com', 'https://claude.ai', 'https://www.midjourney.com'];
+  if (!allowed.includes(url)) throw new Error('허용되지 않은 AI 주소입니다.');
+  const aiWin = new BrowserWindow({ width: 1100, height: 800, webPreferences: {
+    partition: 'persist:ai', contextIsolation: true, sandbox: true, nodeIntegration: false
+  } });
+  aiWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  await aiWin.loadURL(url);
+});

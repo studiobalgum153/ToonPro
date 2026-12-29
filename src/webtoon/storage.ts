@@ -52,3 +52,18 @@ export function saveLayers(put: [string, Blob][], remove: string[]) {
 
 export const clearAll = () =>
   Promise.all([tx(META, "readwrite", (s) => { s.clear(); }), tx(LAYERS, "readwrite", (s) => { s.clear(); })]);
+
+/** 원고 정보와 레이어를 한 번에 저장: 둘 중 하나라도 실패하면 모두 취소합니다. */
+export async function saveProject(doc: Doc, put: [string, Blob][], remove: string[]) {
+  const db = await open();
+  return new Promise<void>((ok, no) => {
+    const t = db.transaction([META, LAYERS], "readwrite");
+    t.objectStore(META).put({ doc, savedAt: Date.now() }, "doc");
+    const store = t.objectStore(LAYERS);
+    for (const [id, blob] of put) store.put(blob, id);
+    for (const id of remove) store.delete(id);
+    t.oncomplete = () => { db.close(); ok(); };
+    t.onabort = () => { db.close(); no(t.error ?? new Error("저장 실패")); };
+    t.onerror = () => { db.close(); no(t.error ?? new Error("저장 실패")); };
+  });
+}

@@ -5,7 +5,7 @@ import { ctx2d, newCanvas, type LayerStore } from "./render";
 import * as db from "./storage";
 import {
   H, W, allCuts, childrenOf, drawLeaf, sampleDoc, uid,
-  type Bubble, type Cut, type Doc, type Scene,
+  leafState, type Bubble, type Cut, type Doc, type Scene,
 } from "./types";
 import { detectShape } from "./dialogue";
 
@@ -14,6 +14,7 @@ declare global {
     webtoon?: {
       exportLayers: (layers: { name: string; data: string }[]) => Promise<void>;
       importFile: () => Promise<{ name: string; data: string }[]>;
+      openAi: (url: string) => Promise<void>;
       comfy: (workflow: unknown) => Promise<unknown>;
       onAiImage: (fn: (url: string) => void) => () => void;
     };
@@ -102,13 +103,15 @@ function useStudioState() {
   const future = useRef<Entry[]>([]);
   const dirtyLayers = useRef(new Set<string>());
   const [dirtyTick, setDirtyTick] = useState(0);
+  const revision = useRef(0);
+  const saving = useRef<Promise<void> | null>(null);
 
   const setDoc = useCallback((d: Doc) => { docRef.current = d; setDocState(d); }, []);
   const setSel = useCallback((patch: Partial<Sel>) => {
     selRef.current = { ...selRef.current, ...patch };
     setSelState(selRef.current);
   }, []);
-  const markDirty = useCallback(() => { setSaveState((s) => (s === "off" ? s : "dirty")); setDirtyTick((t) => t + 1); }, []);
+  const markDirty = useCallback(() => { revision.current++; setSaveState((s) => (s === "off" ? s : "dirty")); setDirtyTick((t) => t + 1); }, []);
   const bump = useCallback((cutId: string) => setVersions((v) => ({ ...v, [cutId]: (v[cutId] ?? 0) + 1 })), []);
 
   // ----- 현재 선택 (없어진 항목은 가까운 것으로 대체) -----
@@ -244,6 +247,8 @@ function useStudioState() {
     const c = allCuts(docRef.current).find((x) => x.id === s.cutId);
     const target = nodeId ?? (c ? drawLeaf(c.nodes, s.nodeId)?.id : undefined);
     if (!c || !target) { toast.error("이미지를 넣을 레이어를 먼저 선택하세요."); ok(); return; }
+    const state = leafState(c.nodes, target);
+    if (!state.visible || state.locked) { toast.error("숨겨지거나 잠긴 레이어에는 이미지를 넣을 수 없습니다."); ok(); return; }
     const im = new Image();
     im.onload = () => {
       recordPixels(label, c.id, target);
@@ -257,28 +262,36 @@ function useStudioState() {
   }), [recordPixels, ensureLayer, touch]);
 
   // ----- 자동 저장과 복구 -----
-  const saveNow = useCallback(async () => {
+  const saveNow = useCallback(async (): Promise<void> => {
+    if (saving.current) { await saving.current; return saveNow(); }
+    const ids = [...dirtyLayers.current];
+    const captured = docRef.current;
+    const version = revision.current;
+    dirtyLayers.current.clear();
     setSaveState("saving");
-    try {
-      const ids = [...dirtyLayers.current];
-      dirtyLayers.current.clear();
-      const put: [string, Blob][] = [];
-      const remove: string[] = [];
-      for (const id of ids) {
-        const c = layers.get(id);
-        if (!c) { remove.push(id); continue; }
-        const blob = await new Promise<Blob | null>((ok) => c.toBlob(ok, "image/png"));
-        if (blob) put.push([id, blob]);
-      }
-      await db.saveLayers(put, remove);
-      await db.saveDoc(docRef.current);
-      setSavedAt(Date.now());
-      setSaveState((s) => (s === "saving" ? "saved" : s));
-    } catch (e) {
-      console.error(e);
-      setSaveState("error");
-      toast.error("저장하지 못했습니다. 브라우저 저장 공간을 확인하세요.");
-    }
+    const job = (async () => {
+      try {
+        const put: [string, Blob][] = [];
+        const remove: string[] = [];
+        for (const id of ids) {
+          const c = layers.get(id);
+          if (!c) { remove.push(id); continue; }
+          const blob = await new Promise<Blob | null>((ok) => c.toBlob(ok, "image/png"));
+          if (!blob) throw new Error("레이어 변환 실패");
+          put.push([id, blob]);
+        }
+        await db.saveProject(captured, put, remove);
+        setSavedAt(Date.now());
+        setSaveState(revision.current === version ? "saved" : "dirty");
+      } catch (e) {
+        for (const id of ids) dirtyLayers.current.add(id);
+        console.error(e);
+        setSaveState("error");
+        toast.error("저장하지 못했습니다. 브라우저 저장 공간을 확인하세요.");
+      } finally { saving.current = null; }
+    })();
+    saving.current = job;
+    await job;
   }, [layers]);
 
   useEffect(() => {

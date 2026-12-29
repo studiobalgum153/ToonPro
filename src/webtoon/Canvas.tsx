@@ -92,6 +92,33 @@ export function Canvas() {
     };
   }, [placeImage, fromFile]);
 
+  // 휠·트랙패드 핀치: 감도는 이동량에 비례하고 커서 아래 위치를 유지합니다.
+  const zoomRef = useRef(zoom);
+  zoomRef.current = zoom;
+  const { setZoom } = s;
+  useEffect(() => {
+    const el = scroll.current;
+    if (!el) return;
+    const wheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.altKey) return; // 일반 휠은 세로 원고 스크롤
+      e.preventDefault();
+      const z = zoomRef.current;
+      const dy = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 100 : 1);
+      const next = Math.max(.15, Math.min(4, z * Math.exp(-dy * .0015)));
+      const before = paper.current?.getBoundingClientRect();
+      if (!before) return;
+      const anchor = { x: (e.clientX-before.left)/before.width, y: (e.clientY-before.top)/before.height };
+      zoomRef.current = next;
+      setZoom(next);
+      requestAnimationFrame(() => {
+        const after = paper.current?.getBoundingClientRect();
+        if (after) { el.scrollLeft += after.left + anchor.x*after.width - e.clientX; el.scrollTop += after.top + anchor.y*after.height - e.clientY; }
+      });
+    };
+    el.addEventListener('wheel', wheel, { passive: false });
+    return () => el.removeEventListener('wheel', wheel);
+  }, [setZoom]);
+
   /** 화면 좌표 → 원고 좌표 (확대·회전·좌우 반전을 되돌림) */
   const point = (e: { clientX: number; clientY: number }): Pt => {
     const r = paper.current?.getBoundingClientRect();
@@ -255,7 +282,7 @@ export function Canvas() {
       <div
         ref={paper}
         className="relative mx-auto bg-white shadow-md outline outline-1 outline-primary"
-        style={{ width: W * zoom, height: H * zoom, cursor, transform: `rotate(${rotation}deg) scaleX(${flip ? -1 : 1})`, transition: "transform .15s" }}
+        style={{ width: W * zoom, height: H * zoom, cursor, transform: `rotate(${rotation}deg) scaleX(${flip ? -1 : 1})`, transition: "none" }}
       >
         <canvas ref={display} width={W} height={H} data-testid="edit-canvas" aria-label="편집 캔버스" className="absolute inset-0 size-full" />
       </div>

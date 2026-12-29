@@ -28,3 +28,9 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project architecture
+- Keep the TanStack Start web entry in src/routes/index.tsx; lazy-load src/webtoon behind ClientOnly because the drawing workspace owns browser canvases.
+- Electron stays in electron/ with its own package.json, preload IPC bridge and the shared Python engine in python/; the web app and desktop shell share http://localhost:8080 in development.
+- Store manuscript metadata and layer images together in IndexedDB transactions, never automatically upload them; offline-first ownership is the project's requirement.
+- Layer order is bottom-to-top in the model and top-to-bottom in the tree UI; rendering and PSD export must follow the model.
