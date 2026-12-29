@@ -42,7 +42,12 @@ export interface Cut {
   shot?: string;
   angle?: string;
   sec?: number;
+  panels?: Point[][];
+  frame?: Frame;
 }
+
+export type Point = [number, number];
+export interface Frame { width: number; color: string; line: "solid" | "rough" | "double"; gap: number; margin: number }
 
 export interface Mark { id: string; charId: string; x: number; y: number; w: number; h: number; flip?: boolean; outfit?: string; item?: string }
 

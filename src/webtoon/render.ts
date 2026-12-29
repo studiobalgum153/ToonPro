@@ -127,6 +127,54 @@ export interface CompositeOptions {
 }
 
 /** 컷 하나를 아래 → 위 순서로 합성합니다. 대사 대상 자리에서 말풍선을 그립니다. */
+/** 칸 바깥을 흰색으로 가리고 칸선을 그립니다. 원본 레이어는 바뀌지 않습니다. */
+function paintFrame(ctx: CanvasRenderingContext2D, cut: Cut) {
+  if (!cut.panels?.length || !cut.frame) return;
+  const { width, color, line } = cut.frame;
+  const trace = (p: [number, number][], jitter = 0) => {
+    p.forEach((a, i) => {
+      const b = p[(i + 1) % p.length]!;
+      if (i === 0) ctx.moveTo(a[0], a[1]);
+      const steps = jitter ? 24 : 1;
+      for (let k = 1; k <= steps; k++) {
+        const j = k < steps ? Math.sin(k * 12.9898 + i * 78.233) * jitter : 0;
+        ctx.lineTo(a[0] + ((b[0] - a[0]) * k) / steps + j, a[1] + ((b[1] - a[1]) * k) / steps + j);
+      }
+    });
+    ctx.closePath();
+  };
+  ctx.save();
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = "source-over";
+  ctx.fillStyle = "#fff";
+  {
+    // 칸마다 뚫어 낸 여백 가리개
+    const mask = document.createElement("canvas");
+    mask.width = W; mask.height = H;
+    const m = mask.getContext("2d")!;
+    m.fillStyle = "#fff";
+    m.fillRect(0, 0, W, H);
+    m.globalCompositeOperation = "destination-out";
+    for (const p of cut.panels) {
+      m.beginPath();
+      p.forEach((q, i) => (i ? m.lineTo(q[0], q[1]) : m.moveTo(q[0], q[1])));
+      m.closePath();
+      m.fill();
+    }
+    ctx.drawImage(mask, 0, 0);
+  }
+  if (width > 0) {
+    ctx.strokeStyle = color;
+    ctx.lineJoin = "miter";
+    for (const p of cut.panels) {
+      ctx.lineWidth = width;
+      ctx.beginPath(); trace(p, line === "rough" ? width * 0.4 : 0); ctx.stroke();
+      if (line === "double" && width >= 3) { ctx.strokeStyle = "#fff"; ctx.lineWidth = width / 3; ctx.stroke(); ctx.strokeStyle = color; }
+    }
+  }
+  ctx.restore();
+}
+
 export function compositeCut(ctx: CanvasRenderingContext2D, cut: Cut, layers: LayerStore, opt: CompositeOptions = {}) {
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -135,6 +183,8 @@ export function compositeCut(ctx: CanvasRenderingContext2D, cut: Cut, layers: La
   if (opt.paper === false) ctx.clearRect(0, 0, W, H);
   else { ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, W, H); }
   let bubblesDrawn = false;
+  let framed = false;
+  const frameOnce = () => { if (!framed) { framed = true; paintFrame(ctx, cut); } };
   const walk = (node: LayerNode, alpha: number) => {
     if (!node.visible) return;
     const a = alpha * node.opacity;
@@ -146,6 +196,7 @@ export function compositeCut(ctx: CanvasRenderingContext2D, cut: Cut, layers: La
       ctx.drawImage(c, 0, 0);
       return;
     }
+    if (node.kind === "target" && node.targetKind === "dialogue") frameOnce();
     for (const child of childrenOf(cut.nodes, node.id)) walk(child, a);
     if (node.kind === "target" && node.targetKind === "dialogue") {
       ctx.globalAlpha = a;
@@ -155,6 +206,7 @@ export function compositeCut(ctx: CanvasRenderingContext2D, cut: Cut, layers: La
     }
   };
   for (const top of childrenOf(cut.nodes, null)) walk(top, 1);
+  frameOnce();
   // 대사 대상이 삭제된 컷이라도 말풍선은 맨 위에 그립니다.
   if (!bubblesDrawn && !cut.nodes.some((n) => n.targetKind === "dialogue")) {
     ctx.globalAlpha = 1;

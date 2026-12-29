@@ -1,6 +1,7 @@
 // 편집 창: 선택한 컷을 그리는 캔버스 (기존 Canvas.jsx 의 도구를 장면 트리에 맞게 이식)
 import { Marks } from './StoryPanel';
 import { Guides } from './StageInspector';
+import { PanelOverlay } from './PanelTool';
 import { useCallback, useEffect, useRef, useState, type PointerEvent as RPointerEvent } from "react";
 import { toast } from "sonner";
 import { compositeCut, ctx2d, hitBubble, newCanvas } from "./render";
@@ -289,6 +290,7 @@ export function Canvas() {
         <canvas ref={display} width={W} height={H} data-testid="edit-canvas" aria-label="편집 캔버스" className="absolute inset-0 size-full" />
         <Marks />
         <Guides />
+        <PanelOverlay />
       </div>
       {!cut && <p className="absolute inset-0 grid place-items-center text-sm text-muted-foreground">이 장면에는 컷이 없습니다. 오른쪽 트리에서 컷을 추가하세요.</p>}
       {typing && (
