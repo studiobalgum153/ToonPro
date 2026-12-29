@@ -34,7 +34,14 @@ export interface Cut {
   /** 같은 부모 안에서는 배열 순서가 아래 → 위 */
   nodes: LayerNode[];
   bubbles: Bubble[];
+  /** 콘티: 인물 위치(0~1), 배경, 인물별 행동, 상황 설명 */
+  marks?: Mark[];
+  bgId?: string;
+  acts?: Record<string, string>;
+  note?: string;
 }
+
+export interface Mark { id: string; charId: string; x: number; y: number; w: number; h: number }
 
 export interface Scene {
   id: string;
@@ -47,6 +54,7 @@ export interface Doc {
   title: string;
   episode: string;
   deadline: string | null; // YYYY-MM-DD
+  story?: string;
   scenes: Scene[];
 }
 
@@ -238,7 +246,7 @@ export function cloneCut(cut: Cut, name: string): [Cut, Map<string, string>] {
     parentId: n.parentId ? (map.get(n.parentId) ?? null) : null,
   }));
   return [
-    { id: uid("cut"), name, done: false, nodes, bubbles: cut.bubbles.map((b) => ({ ...b, id: uid("b") })) },
+    { ...cut, id: uid("cut"), name, done: false, nodes, marks: cut.marks?.map((m) => ({ ...m, id: uid("mark") })), bubbles: cut.bubbles.map((b) => ({ ...b, id: uid("b") })) },
     map,
   ];
 }
