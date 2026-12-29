@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-const THEMES = { dark: ['어두운색', ['dark']], mid: ['중간색', ['dark', 'theme-mid']], light: ['밝은색', []], color: ['컬러풀', ['theme-color']] } as const;
+const THEMES = { dark: ['미드나잇', ['dark']], mid: ['새벽안개', ['theme-mid']], light: ['화이트 캔버스', []], color: ['오로라', ['theme-color']] } as const;
 type Theme = keyof typeof THEMES;
 
 export function ThemeButton() {
