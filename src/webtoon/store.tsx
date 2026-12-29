@@ -341,6 +341,28 @@ function useStudioState() {
     return () => clearTimeout(t);
   }, [dirtyTick, loaded, ws.autosave, saveNow]);
 
+  /** 다른 작업 탭의 원고와 레이어로 교체합니다. */
+  const openDoc = useCallback(async (next: Doc, images: [string, Blob][], nextSel?: Sel) => {
+    const loadedImages: [string, HTMLCanvasElement][] = [];
+    for (const [id, blob] of images) {
+      const c = newCanvas();
+      ctx2d(c).drawImage(await createImageBitmap(blob), 0, 0);
+      loadedImages.push([id, c]);
+    }
+    const old = [...layers.keys()].filter((k) => !images.some(([id]) => id === k));
+    await db.saveProject(next, images, old);
+    layers.clear();
+    for (const [id, c] of loadedImages) layers.set(id, c);
+    past.current = [];
+    future.current = [];
+    dirtyLayers.current.clear();
+    setDoc(next);
+    setSel(nextSel ?? firstSel(next));
+    for (const c of allCuts(next)) bump(c.id);
+    setHistTick((t) => t + 1);
+    setSaveState("saved");
+  }, [layers, setDoc, setSel]);
+
   const resetAll = useCallback(async () => {
     await db.clearAll();
     layers.clear();
@@ -377,7 +399,7 @@ function useStudioState() {
     layers, versions, ensureLayer, recordPixels, touch, updateDoc, updateCut,
     undo, redo, jumpTo, history,
     addBubble, patchBubble, removeBubble, placeImage,
-    loaded, saveState: ws.autosave || saveState !== "dirty" ? saveState : ("off" as SaveState), savedAt, saveNow, resetAll,
+    loaded, saveState: ws.autosave || saveState !== "dirty" ? saveState : ("off" as SaveState), savedAt, saveNow, resetAll, openDoc,
   };
 }
 

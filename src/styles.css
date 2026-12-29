@@ -332,3 +332,58 @@ input[type=range] { height:3px; accent-color:var(--primary); cursor:pointer; }
 .workspace-bar, .pipeline { box-shadow: 0 1px 3px #1c1e260d; }
 .stage-list button.active { background: #222739; color: #f3dfb0; }
 .stage-list button.active span { background: #d9b86c; color: #16181f; }
+
+/* ===== 스튜디오 테마: 중립 회색 바탕, 강조색은 실행 버튼과 활성 표시에만 ===== */
+:root {
+  --background:#fff; --card:#fff; --popover:#fff; --foreground:#1d1d21; --card-foreground:#1d1d21; --popover-foreground:#1d1d21;
+  --muted:#f4f4f6; --secondary:#f4f4f6; --accent:#ececf0; --muted-foreground:#62626b; --accent-foreground:#1d1d21; --secondary-foreground:#1d1d21;
+  --primary:#5b5ee8; --primary-foreground:#fff; --ring:#6366f1; --border:rgba(0,0,0,.08); --input:rgba(0,0,0,.14); --desk:#f4f4f6; --radius:.75rem;
+  --brand:linear-gradient(135deg,#6366f1,#8b5cf6); --lift:0 1px 2px #0000000f,0 8px 24px #0000000d; color-scheme:light;
+}
+:root.dark {
+  --background:#1d1d21; --card:#222226; --popover:#222226; --foreground:#ececef; --card-foreground:#ececef; --popover-foreground:#ececef;
+  --muted:#2a2a2f; --secondary:#2a2a2f; --accent:#303036; --muted-foreground:#a1a1aa; --accent-foreground:#ececef; --secondary-foreground:#ececef;
+  --primary:#8b8df5; --primary-foreground:#18181b; --border:rgba(255,255,255,.08); --input:rgba(255,255,255,.14); --desk:#18181b;
+  --lift:0 1px 2px #0006,0 8px 24px #0004; color-scheme:dark;
+}
+.app-header { background:var(--card); color:var(--foreground); border-bottom:1px solid var(--border); }
+.app-symbol { background:var(--brand); color:#fff; box-shadow:none; }
+.app-brand h1 { font-family:inherit; font-weight:700; letter-spacing:-.3px; }
+.app-brand h1 em { color:inherit; }
+.app-brand span:not(.app-symbol), .app-header .project-breadcrumb, .app-header .project-breadcrumb button, .app-header .save-state { color:var(--muted-foreground); }
+.app-header .header-right button { background:var(--muted); color:var(--foreground); border:1px solid var(--border); border-radius:8px; }
+.app-header .header-right button:hover { background:var(--accent); }
+.tree-panel, .properties, .preview-pane, .edit-pane { border-color:var(--border) !important; box-shadow:var(--lift); }
+input[type=range] { accent-color:#6366f1; }
+button:focus-visible, label:focus-within { outline:2px solid #6366f1; outline-offset:2px; }
+/* 공정 진행 막대 */
+.stage-list { display:flex; gap:2px; padding:3px; border-radius:999px; background:var(--muted); overflow-x:auto; }
+.stage-list button { border:0; border-radius:999px; white-space:nowrap; }
+.stage-list button.active { background:var(--brand); color:#fff; box-shadow:0 2px 8px #6366f155; }
+.stage-list button.active span { background:#fff; color:#4f46e5; }
+/* 서류철 클립 탭 */
+.clips { display:flex; align-items:flex-end; gap:3px; padding:6px 10px 0; overflow-x:auto; font-size:13px; background:var(--desk); border-bottom:1px solid var(--border); }
+.clip { display:flex; align-items:center; gap:8px; padding:7px 10px 7px 14px; border-radius:10px 10px 0 0; border-top:2px solid transparent; white-space:nowrap; color:var(--muted-foreground); background:var(--muted); transition:background .15s,color .15s; }
+.clip:hover { background:var(--accent); color:var(--foreground); }
+.clip.on { background:var(--card); color:var(--foreground); border-top-color:#7c6cf4; box-shadow:0 -3px 10px #0002; font-weight:600; }
+.clip-x { width:20px; height:20px; border-radius:6px; opacity:.5; transition:opacity .15s,background .15s; }
+.clip:hover .clip-x, .clip-x:focus-visible { opacity:1; background:#8883; }
+/* 웰컴 화면 */
+.welcome { position:absolute; top:100%; left:0; right:0; height:100vh; z-index:30; display:flex; flex-direction:column; align-items:center; gap:28px; padding:64px 20px; overflow:auto; background:radial-gradient(circle,#8884 1px,transparent 1.5px) 0 0/22px 22px,var(--desk); }
+.welcome h2 { font-size:44px; font-weight:750; letter-spacing:-1.5px; line-height:1; }
+.launch { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:14px; width:min(660px,100%); }
+.launch button { display:flex; flex-direction:column; align-items:flex-start; gap:14px; padding:20px; text-align:left; border-radius:12px; border:1px solid var(--border); background:var(--card); box-shadow:var(--lift); }
+.launch button:hover:enabled { border-color:#7c6cf4; }
+.launch button:disabled { opacity:.45; }
+.launch button:first-child { background:var(--brand); color:#fff; }
+.launch span { font-size:24px; }
+/* 옵션 칩과 효과 격자 */
+.chip { border-radius:999px; border:1px solid var(--input); padding:4px 12px; }
+.chip.on { background:var(--brand); border-color:transparent; color:#fff; }
+.fx-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; width:100%; }
+.fx { aspect-ratio:1; border-radius:12px; border:1px solid var(--border); background:var(--muted); padding:6px; }
+.fx.on { border:2px solid #7c6cf4; }
+.fx img { width:100%; height:100%; object-fit:contain; }
+.fx:active { animation:ripple .4s ease-out; }
+@keyframes ripple { from { box-shadow:0 0 0 0 #7c6cf4aa; } to { box-shadow:0 0 0 10px #7c6cf400; } }
+@media (prefers-reduced-motion:reduce) { .fx:active { animation:none; } .clip,.clip-x { transition:none; } }

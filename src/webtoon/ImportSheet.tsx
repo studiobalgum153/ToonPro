@@ -1,3 +1,4 @@
+import { openInNewTab } from './TabBar';
 // 기존 원고·데생 불러오기: 칸 감지 → 확인·보정 → 원본/작업 레이어 생성
 import { useRef, useState, type PointerEvent as RPE } from 'react';
 import { toast } from 'sonner';
@@ -71,11 +72,11 @@ export function ImportSheet() {
       panels: draft.rects.map((r): Point[] => [[r.x, r.y], [r.x + r.w, r.y], [r.x + r.w, r.y + r.h], [r.x, r.y + r.h]]),
       frame: { width: 5, color: '#111111', line: 'solid', gap: 20, margin: 20 },
     };
-    const sceneId = s.scene.id;
-    s.updateDoc('원고 불러오기', (d) => ({ ...d, scenes: d.scenes.map((sc) => (sc.id === sceneId ? { ...sc, cuts: [...sc.cuts, cut] } : sc)) }));
-    for (const [id, c] of [...origin.canvases, ...work.canvases]) { s.layers.set(id, c); s.touch(cut.id, id); }
-    s.selectCut(cut.id);
-    setDraft(null);
+    void (async () => {
+      const images = await Promise.all([...origin.canvases, ...work.canvases].map(([id, c]) => new Promise<[string, Blob]>((ok, no) => c.toBlob((b) => (b ? ok([id, b]) : no(new Error('변환 실패'))), 'image/png'))));
+      await openInNewTab({ version: 1, title: draft.name, episode: '1', deadline: null, scenes: [{ id: uid('scene'), name: '장면 1', cuts: [cut] }] }, images);
+      setDraft(null);
+    })().catch(() => toast.error('새 탭을 만들지 못했습니다.'));
   };
   const tint = (color: string) => {
     if (!s.cut || !source) return;

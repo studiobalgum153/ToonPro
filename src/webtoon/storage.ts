@@ -51,7 +51,7 @@ export function saveLayers(put: [string, Blob][], remove: string[]) {
 }
 
 export const clearAll = () =>
-  Promise.all([tx(META, "readwrite", (s) => { s.clear(); }), tx(LAYERS, "readwrite", (s) => { s.clear(); })]);
+  Promise.all([tx(META, "readwrite", (s) => { s.delete("doc"); }), tx(LAYERS, "readwrite", (s) => { s.clear(); })]);
 
 /** 원고 정보와 레이어를 한 번에 저장: 둘 중 하나라도 실패하면 모두 취소합니다. */
 export async function saveProject(doc: Doc, put: [string, Blob][], remove: string[]) {
