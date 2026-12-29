@@ -55,6 +55,7 @@ export interface Doc {
   episode: string;
   deadline: string | null; // YYYY-MM-DD
   story?: string;
+  plan?: import("./StoryStudio").Plan;
   scenes: Scene[];
 }
 
