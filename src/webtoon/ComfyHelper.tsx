@@ -3,7 +3,9 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 
 const KEY = 'toonpro.comfy';
-const read = () => { try { return localStorage.getItem(KEY) || 'http://127.0.0.1:8188'; } catch { return 'http://127.0.0.1:8188'; } };
+const DEFAULT_URL = 'http://127.0.0.1:8188';
+// 11434는 글 AI(Ollama) 주소라, 잘못 저장돼 있으면 그림 엔진 주소로 되돌립니다.
+const read = () => { try { const v = localStorage.getItem(KEY); return v && !v.includes(':11434') ? v : DEFAULT_URL; } catch { return DEFAULT_URL; } };
 
 async function testDraw(url: string, ckpt: string): Promise<string> {
   const node = (class_type: string, inputs: object) => ({ class_type, inputs });

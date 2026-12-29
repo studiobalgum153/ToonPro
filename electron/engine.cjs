@@ -19,7 +19,7 @@ async function startEngine() {
   if (engine || !installed() || (await alive())) return;
   // bat의 pause와 검은 창을 피하려고 python을 직접 실행합니다.
   const log = fs.openSync(path.join(ROOT, 'engine.log'), 'w');
-  engine = spawn(path.join(ENGINE, 'python_embeded', 'python.exe'), ['-s', path.join('ComfyUI', 'main.py'), '--windows-standalone-build', '--disable-auto-launch', '--port', '8188', '--enable-cors-header', origin, ...(require('./profile.cjs')().lowvram ? ['--lowvram'] : [])], { cwd: ENGINE, windowsHide: true, stdio: ['ignore', log, log] });
+  engine = spawn(path.join(ENGINE, 'python_embeded', 'python.exe'), ['-s', path.join('ComfyUI', 'main.py'), '--windows-standalone-build', '--disable-auto-launch', '--port', '8188', '--enable-cors-header', origin, ...require('./profile.cjs')().args], { cwd: ENGINE, windowsHide: true, stdio: ['ignore', log, log] });
   engine.on('exit', () => { engine = null; });
   engine.on('error', () => { engine = null; });
 }
@@ -96,7 +96,10 @@ ipcMain.handle('tp:removeItem', async (_e, work, id) => {
   return listItems(work);
 });
 
-ipcMain.handle('tp:profile', () => require('./profile.cjs')());
+ipcMain.handle('tp:profile', () => {
+  const d = fs.statfsSync(path.parse(ROOT).root);
+  return { ...require('./profile.cjs')(), freeGB: Math.floor((d.bavail * d.bsize) / 1e9), installed: installed() };
+});
 require('./installer.cjs')(ROOT, ENGINE, startEngine);
 require('./generate.cjs')(library, readIndex);
 app.whenReady().then(() => { fs.mkdirSync(WORKS, { recursive: true }); startEngine(); });

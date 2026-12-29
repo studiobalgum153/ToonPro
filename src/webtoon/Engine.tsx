@@ -7,6 +7,8 @@ export type Status = 'connected' | 'preparing' | 'missing';
 export type Kind = 'style' | 'characters' | 'outfits' | 'backgrounds';
 export interface Meta { kind: Kind; name: string; note: string; stage?: string; owner?: string; from?: number; to?: number }
 export interface Item extends Meta { id: string; thumbs: string[] }
+export interface PcSpec { name: string; vram: number; ram: number; ok: boolean; tier: 'high' | 'mid' | 'none'; freeGB: number; installed: boolean }
+const TIER = { high: '고사양: 전체 모델 + 빠른 실행', mid: '보급형: 메모리 절약(FP8) + 튕김 방지 실행', none: '로컬 생성 비권장: 온라인 AI 모드를 사용해 주세요' };
 declare global {
   interface Window {
     tpProgress?(fn: (p: { message: string; percent: number }) => void): () => void;
@@ -14,7 +16,7 @@ declare global {
       status(): Promise<Status>; openEngine(): Promise<string>; connect(): Promise<string>;
       items(work: string): Promise<Item[]>; addItem(work: string, meta: Meta): Promise<Item[]>; removeItem(work: string, id: string): Promise<Item[]>;
       install(): Promise<void>;
-      profile(): Promise<{ name: string; vram: number; ram: number; ok: boolean }>;
+      profile(): Promise<PcSpec>;
       generate(q: { work: string; stage: string; label: string; text: string; cut: number; prompt: string; base: string }): Promise<{ url: string; skipped: string[] }>;
     };
   }
@@ -66,7 +68,7 @@ export function EngineBar({ work, stage }: { work: string; stage: number }) {
   const [progress, setProgress] = useState<{ message: string; percent: number }>();
   const [installing, setInstalling] = useState(false);
   useEffect(() => window.tpProgress?.(setProgress), []);
-  const [spec, setSpec] = useState<{ name: string; vram: number; ram: number; ok: boolean }>();
+  const [spec, setSpec] = useState<PcSpec>();
   useEffect(() => { if (panel === 'setup') window.tp?.profile().then(setSpec); }, [panel]);
   const install = () => {
     setError(''); setInstalling(true);
@@ -93,9 +95,10 @@ export function EngineBar({ work, stage }: { work: string; stage: number }) {
         <div className="flex justify-between"><b>{panel === 'setup' ? '엔진 설치 도우미' : `작품 소스 · ${work}`}</b><button onClick={() => setPanel('')}>✕ 닫기</button></div>
         {panel === 'setup' ? <>
           <p>지금 상태: {LIGHT[status]}</p>
-          {spec && <p>{spec.ok ? '✅' : '⚠️'} 내 PC: {spec.name || 'NVIDIA 그래픽카드 없음'} · 그래픽 메모리 {spec.vram}GB · RAM {spec.ram}GB{spec.ok ? ' — 맞는 설정을 자동으로 적용합니다.' : ' — 내 PC 그림 생성은 어렵습니다.'}</p>}
-          <button className={btn + ' w-full'} disabled={installing} onClick={install}>① 원클릭 자동 설치 시작 (권장)</button>
-          <p className="text-xs">약 16GB를 받습니다. 저장 공간 35GB 이상, NVIDIA 그래픽카드가 필요합니다. 설치를 누르면 각 배포처의 사용 조건을 확인한 것으로 진행합니다.</p>
+          {spec && <p>{spec.ok ? '✅' : '⚠️'} 내 PC: {spec.name || 'NVIDIA 그래픽카드 없음'} · 그래픽 메모리 {spec.vram}GB · RAM {spec.ram}GB</p>}
+          {spec && <p><b>{TIER[spec.tier]}</b><br />남은 저장 공간 {spec.freeGB}GB{!spec.installed && spec.freeGB < 30 ? ' — 30GB 이상이 필요합니다.' : ''}</p>}
+          <button className={btn + ' w-full'} disabled={installing || !spec?.ok || (!spec.installed && spec.freeGB < 30)} onClick={install}>① 원클릭 자동 설치 시작 (권장)</button>
+          <p className="text-xs">약 16GB를 받습니다. 저장 공간 30GB 이상, NVIDIA 그래픽카드가 필요합니다. 설치를 누르면 각 배포처의 사용 조건을 확인한 것으로 진행합니다.</p>
           {progress && <div><div>{progress.message} {progress.percent}%</div><progress className="w-full" max={100} value={progress.percent} /></div>}
           <button className={btn + ' w-full'} disabled={installing} onClick={() => { setError(''); window.tp!.connect().then(check, (e) => setError(e.message)); }}>② 기존 폴더 직접 연결</button>
           {error && <p role="alert">{error}</p>}

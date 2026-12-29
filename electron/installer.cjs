@@ -14,12 +14,23 @@ const MODELS = [
 ];
 const run = (file, args) => new Promise((ok, no) => execFile(file, args, { windowsHide: true, maxBuffer: 1 << 26 }, (e) => (e ? no(new Error('압축 해제 실패: ' + e.message)) : ok())));
 
+// 끊기면 받은 곳부터 최대 5번 다시 시도합니다.
 async function download(url, dest, report) {
+  for (let n = 1; ; n++) {
+    try { return await fetchFile(url, dest, report); }
+    catch (e) {
+      if (n >= 5) throw e;
+      await new Promise((r) => setTimeout(r, n * 3000));
+    }
+  }
+}
+async function fetchFile(url, dest, report) {
   if (fs.existsSync(dest)) return;
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   const part = dest + '.part';
   let have = fs.existsSync(part) ? fs.statSync(part).size : 0;
   const res = await net.fetch(url, { headers: have ? { Range: `bytes=${have}-` } : {} });
+  if (res.status === 416) fs.unlinkSync(part); // 이어받기 정보가 어긋나면 처음부터
   if (!res.ok) throw new Error(`다운로드 실패 (${res.status}): ${path.basename(dest)}`);
   if (res.status !== 206) have = 0;
   const total = have + Number(res.headers.get('content-length') || 0);
@@ -48,11 +59,11 @@ module.exports = (ROOT, ENGINE, startEngine) => {
       try { gpu = execFileSync('nvidia-smi', ['--query-gpu=name', '--format=csv,noheader'], { encoding: 'utf8', windowsHide: true }); }
       catch { throw new Error('NVIDIA 그래픽카드(드라이버)를 찾지 못했습니다. 이 PC에서는 자동 설치를 할 수 없습니다.'); }
       const spec = require('./profile.cjs')();
-      if (!spec.ok) throw new Error(`그래픽 메모리 ${spec.vram}GB: 내 PC 그림 생성에는 6GB 이상을 권장합니다.`);
+      if (!spec.ok) throw new Error(`그래픽 메모리 ${spec.vram}GB: 내 PC 그림 생성에는 6GB 이상이 필요합니다. 온라인 AI 모드를 사용해 주세요.`);
       fs.mkdirSync(ROOT, { recursive: true });
       const has = fs.existsSync(path.join(ENGINE, 'run_nvidia_gpu.bat'));
       const disk = fs.statfsSync(ROOT);
-      if (!has && disk.bavail * disk.bsize < 35e9) throw new Error('저장 공간이 35GB 이상 필요합니다.');
+      if (!has && disk.bavail * disk.bsize < 30e9) throw new Error('저장 공간이 30GB 이상 필요합니다.');
       if (!has) {
         if (fs.existsSync(ENGINE) && fs.readdirSync(ENGINE).length) throw new Error(`${ENGINE} 폴더에 다른 파일이 있습니다.`);
         // GTX 10 시리즈 이하는 별도 패키지가 필요합니다.
