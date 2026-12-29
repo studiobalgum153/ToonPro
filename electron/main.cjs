@@ -27,7 +27,7 @@ app.whenReady().then(() => {
       if (state === 'completed') win.webContents.send('ai-image', `data:${item.getMimeType()};base64,` + (await fs.readFile(file)).toString('base64'));
     });
   });
-  win.loadURL(APP_URL).catch(() => dialog.showErrorBox('프로젝트 웹툰',
+  win.loadURL(APP_URL).catch(() => dialog.showErrorBox('ToonPro',
     `${APP_URL} 에 연결하지 못했습니다.\n먼저 프로젝트 폴더에서 "npm run dev" 를 실행하거나, electron 폴더에서 "npm run dev" 로 함께 실행하세요.`));
 });
 

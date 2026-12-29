@@ -13,7 +13,7 @@ export function InstallButton() {
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>프로젝트 웹툰 설치</DialogTitle>
+          <DialogTitle>ToonPro 설치</DialogTitle>
           <DialogDescription>설치하면 독립 창으로 열리고, 한 번 접속한 뒤에는 인터넷 없이도 실행됩니다.</DialogDescription>
         </DialogHeader>
         {state === 'ios' ? <ol className="list-decimal space-y-2 pl-5 text-sm">

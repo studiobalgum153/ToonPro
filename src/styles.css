@@ -313,3 +313,22 @@ input[type=range] { height:3px; accent-color:var(--primary); cursor:pointer; }
 .left-handed .edit-interior { flex-direction:row-reverse; }.left-handed .tree-panel { order:-1; }.focus-mode .app-header,.focus-mode .workspace-bar,.focus-mode .pipeline { display:none; }.workspace-loading { height:100vh; display:grid; place-items:center; background:var(--desk); color:var(--muted-foreground); }
 @media(max-width:1100px){ .project-breadcrumb{display:none}.pipeline-right{display:none}.footer-hint{display:none}.app-header{gap:15px}.workspace-bar{gap:8px}.tree-panel{width:220px}.safe-badge{font-size:9px}.preview-footer>span{display:none}.preview-caption span:last-child{display:none}.color-control span{display:none}.preview-scroll{padding:20px}.stage-list{gap:5px}.stage-list button{padding:7px 12px}.ai-dock{width:180px} }
 @media(max-width:760px){ .workbench{min-width:680px;overflow:auto}.app-header{padding:0 12px}.header-right{gap:6px}.save-state{display:none}.pipeline{gap:8px;padding:0 12px}.pipeline-label{min-width:55px}.stage-list button{padding:7px;font-size:10px}.tree-panel{width:190px}.app-footer{gap:12px}.workspace-bar{padding:0 10px}.safe-badge{display:none}.preview-pane{min-width:170px}.preview-scroll{padding:20px 15px}.onion-toggle{font-size:8px}.canvas-view-buttons>span{display:none} }
+
+/* ToonPro 프리미엄 테마: 잉크 네이비 + 골드 */
+:root {
+  --background: #f4f2ee; --card: #fdfcfa; --popover: #fdfcfa; --foreground: #1c1e26; --card-foreground: #1c1e26;
+  --primary: #222739; --primary-foreground: #f3dfb0; --secondary: #ece8e0; --muted: #efece6; --muted-foreground: #6b6a70;
+  --accent: #f3ead6; --accent-foreground: #6d5220; --border: #e2ddd2; --input: #e2ddd2; --ring: #b8944f;
+  --desk: #d9d6cf; --blue-soft: #f3ead6; --radius: .6rem;
+}
+.app-header { background: linear-gradient(100deg, #12141c, #232838); color: #f4ecda; border-bottom: 1px solid #b8944f; }
+.app-symbol { background: linear-gradient(135deg, #f0d99f, #a9813b); color: #16181f; box-shadow: 0 2px 10px #0006; }
+.app-brand h1 { font-family: Georgia, "Times New Roman", serif; font-size: 21px; letter-spacing: .5px; }
+.app-brand h1 em { font-style: normal; color: #d9b86c; }
+.app-brand span:not(.app-symbol) { color: #b9b1a0; letter-spacing: 2px; }
+.app-header .project-breadcrumb, .app-header .project-breadcrumb button, .app-header .save-state { color: #d8d2c4; }
+.app-header .header-right button { background: #ffffff10; color: #f4ecda; border: 1px solid #b8944f80; }
+.app-header .header-right button:hover { background: #b8944f33; }
+.workspace-bar, .pipeline { box-shadow: 0 1px 3px #1c1e260d; }
+.stage-list button.active { background: #222739; color: #f3dfb0; }
+.stage-list button.active span { background: #d9b86c; color: #16181f; }
