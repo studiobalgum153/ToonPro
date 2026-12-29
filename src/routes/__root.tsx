@@ -13,6 +13,7 @@ import { useEffect, type ReactNode } from "react";
 import { Toaster } from "@/components/ui/sonner";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
+import { registerPwa } from "../pwa";
 
 function NotFoundComponent() {
   return (
@@ -85,6 +86,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { title: "프로젝트 웹툰" },
       { name: "description", content: "장면별 레이어와 양면 캔버스로 만드는 로컬 웹툰 작업실" },
       { name: "author", content: "Lovable" },
+      { name: "theme-color", content: "#2f7fc1" },
+      { name: "mobile-web-app-capable", content: "yes" },
+      { name: "apple-mobile-web-app-capable", content: "yes" },
+      { name: "apple-mobile-web-app-title", content: "프로젝트 웹툰" },
       { property: "og:title", content: "프로젝트 웹툰" },
       { property: "og:description", content: "장면별 레이어와 양면 캔버스로 만드는 로컬 웹툰 작업실" },
       { property: "og:type", content: "website" },
@@ -97,6 +102,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         href: appCss,
       },
       { rel: "icon", href: "/favicon.svg", type: "image/svg+xml" },
+      { rel: "manifest", href: "/manifest.webmanifest" },
+      { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },
     ],
   }),
   shellComponent: RootShell,
@@ -121,6 +128,7 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+  useEffect(() => { void registerPwa(); }, []);
 
   return (
     <QueryClientProvider client={queryClient}>
