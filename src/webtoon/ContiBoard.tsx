@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useStudio } from './store';
 import { useLibrary } from './StoryPanel';
 import { CutPreview } from './Preview';
+import { cameraSvg, roughSvg } from './rough';
 import { uid, type Cut, type Mark } from './types';
 
 const SHOTS = ['풀샷', '미디엄샷', '바스트샷', '클로즈업'];
@@ -35,6 +36,7 @@ export function ContiBoard({ goStage }: { goStage: (i: number) => void }) {
   const talk = (c: Cut) => c.bubbles.map((b) => `${b.who}: ${b.text}`).join(' / ');
   const frame = (c: Cut) => <div className="relative shrink-0" style={{ width: zoom }}>
     <CutPreview cut={c} active={c.id === cut?.id} onClick={() => s.selectCut(c.id)} />
+    {!c.marks?.length && <svg viewBox="0 0 100 150" preserveAspectRatio="xMidYMid meet" className="pointer-events-none absolute inset-0 size-full" dangerouslySetInnerHTML={{ __html: roughSvg(c, s.doc.scenes.find((sc) => sc.cuts.some((x) => x.id === c.id))?.cuts.map((x) => x.note).join(' ')) + cameraSvg(c.camera) }} />}
     <div className="pointer-events-none absolute inset-0">{(c.marks ?? []).map((m) => {
       const ch = lib.characters.find((x) => x.id === m.charId);
       if (!ch) return null;
@@ -46,7 +48,7 @@ export function ContiBoard({ goStage }: { goStage: (i: number) => void }) {
   </div>;
   const cell = (c: Cut, col: string, n: number) => {
     if (col === '화면' || col === '비주얼') return frame(c);
-    const text = col === 'CUT' ? `${n}` : col === 'SEC' ? (c.sec ? `${c.sec}초` : '-') : col === '타임코드' ? `${c.sec ?? 0}초` : [c.shot, c.angle, c.note, talk(c)].filter(Boolean).join(' · ') || '-';
+    const text = col === 'CUT' ? `${n}` : col === 'SEC' ? (c.sec ? `${c.sec}초` : '-') : col === '타임코드' ? `${c.sec ?? 0}초` : [c.shot, c.angle, c.camera, c.note, talk(c), c.sfx && `효과음: ${c.sfx}`].filter(Boolean).join(' · ') || '-';
     return <div className="min-w-0 flex-1 whitespace-pre-wrap">{text}</div>;
   };
 
@@ -63,7 +65,7 @@ export function ContiBoard({ goStage }: { goStage: (i: number) => void }) {
           {form !== 'ToonPro 카드' && <div className="flex gap-2 font-bold">{FORMS[form]!.map((h) => <span key={h} className="flex-1">{h}</span>)}</div>}
           <div className={form === 'ToonPro 카드' ? 'flex flex-wrap gap-3' : 'space-y-2'}>{sc.cuts.map((c, j) => <div key={c.id} onClick={() => s.selectCut(c.id)} className={'rounded-md border-2 bg-card p-2 ' + (c.id === cut?.id ? 'border-primary' : '')}>
             {form === 'ToonPro 카드'
-              ? <div className="space-y-1" style={{ width: zoom }}><b>#{j + 1} {c.shot} {c.angle}</b>{frame(c)}<div>{bg(c) && `배경 ${bg(c)!.code} · `}{names(c)}</div><div>{c.note}</div></div>
+              ? <div className="space-y-1" style={{ width: zoom }}><b>#{j + 1} {c.shot} {c.angle}</b>{frame(c)}<div>{bg(c) && `배경 ${bg(c)!.code} · `}{names(c)}</div>{c.camera && <div className="font-bold">🎥 {c.camera}{c.sec ? ` · ${c.sec}초` : ''}</div>}<div className="whitespace-pre-wrap">{c.note}</div>{c.bubbles.map((b) => <div key={b.id}>💬 {b.who && `${b.who}: `}{b.text}</div>)}{c.sfx && <div>🔊 {c.sfx}</div>}</div>
               : <div className="flex gap-2">{FORMS[form]!.map((h) => <div key={h} className="flex flex-1 items-start">{cell(c, h, j + 1)}</div>)}</div>}
           </div>)}</div>
         </section>)}

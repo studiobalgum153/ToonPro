@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
 import type { Row } from './StoryStudio';
+import { PLACES, POSES } from './rough';
 
 export interface Ai { url: string; model: string; key: string }
 type Mode = 'offline' | 'online';
@@ -21,7 +22,7 @@ export function splitStory(story: string, count: number): Row[] {
   return Array.from({ length: n }, (_, i) => {
     const text = parts.slice(Math.floor((i * parts.length) / n), Math.floor(((i + 1) * parts.length) / n)).join(' ');
     const talk = /^[^:：]{1,10}[:：]/.test(text);
-    return { angle: '미디엄샷', action: talk ? '' : text, line: talk ? text : '', sfx: '', people: [{ name: talk ? text.split(/[:：]/)[0]! : '인물', x: 0.5, size: 0.6 }] };
+    return { angle: '', action: talk ? '' : text, line: talk ? text : '', sfx: '', people: [{ name: talk ? text.split(/[:：]/)[0]! : '인물', x: 0.5, size: 0.6 }] };
   });
 }
 
@@ -31,7 +32,7 @@ export function parseRows(text: string): Row[] {
   if (!Array.isArray(list) || !list.length) throw new Error('콘티 목록이 비어 있습니다.');
   const unit = (v: unknown, d: number) => (typeof v === 'number' ? Math.max(0.1, Math.min(1, v)) : d);
   const str = (v: unknown) => (typeof v === 'string' ? v : '');
-  return list.map((r) => ({ angle: str(r?.angle), action: str(r?.action), line: str(r?.line), sfx: str(r?.sfx), people: (Array.isArray(r?.people) ? r.people : []).map((p: { name?: unknown; x?: unknown; size?: unknown }) => ({ name: str(p?.name), x: unit(p?.x, 0.5), size: unit(p?.size, 0.6) })) }));
+  return list.map((r) => ({ angle: str(r?.angle), action: str(r?.action), line: str(r?.line), sfx: str(r?.sfx), place: str(r?.place), camera: str(r?.camera), sec: typeof r?.sec === 'number' ? r.sec : 0, people: (Array.isArray(r?.people) ? r.people : []).map((p: { name?: unknown; x?: unknown; size?: unknown; pose?: unknown }) => ({ name: str(p?.name), x: unit(p?.x, 0.5), size: unit(p?.size, 0.6), pose: str(p?.pose) })) }));
 }
 
 export async function generateConti(story: string, opt: Record<string, string>, count: number): Promise<Row[]> {
@@ -40,7 +41,7 @@ export async function generateConti(story: string, opt: Record<string, string>, 
   const res = await fetch(`${base(a)}/chat/completions`, {
     method: 'POST', headers: headers(a),
     body: JSON.stringify({ model: a.model, messages: [
-      { role: 'system', content: '너는 웹툰 콘티 작가다. JSON 배열만 출력한다. 각 항목은 {"angle":"샷·앵글","action":"지문과 연출","line":"이름: 대사","sfx":"효과음","people":[{"name":"이름","x":0.5,"size":0.6}]} 이며 없으면 빈 값이다. x는 화면 가로 위치(0~1), size는 화면 높이 대비 인물 크기(0~1)다.' },
+      { role: 'system', content: `너는 웹툰 콘티 작가다. JSON 배열만 출력한다. 각 항목은 {"angle":"샷·앵글","action":"지문과 연출","line":"이름: 대사","sfx":"효과음","people":[{"name":"이름","x":0.5,"size":0.6,"pose":"서기"}],"place":"옥상","camera":"줌인","sec":3} 이며 없으면 빈 값이다. x는 화면 가로 위치(0~1), size는 화면 높이 대비 인물 크기(0~1)다. 지루하지 않게 angle은 풀샷|미디엄샷|바스트샷|클로즈업을 섞고, camera(고정|줌인|줌아웃|패닝)와 sec(초)로 긴장과 완급을 준다. pose는 ${POSES.join('|')} 중 하나, place는 ${PLACES.join('|')} 중 하나이며 맞는 곳이 없으면 빈 문자열이다.` },
       { role: 'user', content: `매체: ${opt.medium}, 장르: ${opt.genre}, 템포: ${opt.tempo}, 컷 수: 정확히 ${count}개\n\n[스토리]\n${story}` },
     ] }),
   });
