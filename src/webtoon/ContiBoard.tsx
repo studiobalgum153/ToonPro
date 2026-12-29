@@ -3,7 +3,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useStudio } from './store';
 import { useLibrary } from './StoryPanel';
 import { CutPreview } from './Preview';
-import { cameraSvg, roughSvg } from './rough';
+import { ComfyHelper } from './ComfyHelper';
+import { roughSvg } from './rough';
 import { uid, type Cut, type Mark } from './types';
 
 const SHOTS = ['풀샷', '미디엄샷', '바스트샷', '클로즈업'];
@@ -36,7 +37,7 @@ export function ContiBoard({ goStage }: { goStage: (i: number) => void }) {
   const talk = (c: Cut) => c.bubbles.map((b) => `${b.who}: ${b.text}`).join(' / ');
   const frame = (c: Cut) => <div className="relative shrink-0" style={{ width: zoom }}>
     <CutPreview cut={c} active={c.id === cut?.id} onClick={() => s.selectCut(c.id)} />
-    {!c.marks?.length && <svg viewBox="0 0 100 150" preserveAspectRatio="xMidYMid meet" className="pointer-events-none absolute inset-0 size-full" dangerouslySetInnerHTML={{ __html: roughSvg(c, s.doc.scenes.find((sc) => sc.cuts.some((x) => x.id === c.id))?.cuts.map((x) => x.note).join(' ')) + cameraSvg(c.camera) }} />}
+    {!c.marks?.length && <svg viewBox="0 0 100 150" preserveAspectRatio="xMidYMid meet" className="pointer-events-none absolute inset-0 size-full" dangerouslySetInnerHTML={{ __html: roughSvg(c, s.doc.scenes.find((sc) => sc.cuts.some((x) => x.id === c.id))?.cuts.map((x) => x.note).join(' ')) }} />}
     <div className="pointer-events-none absolute inset-0">{(c.marks ?? []).map((m) => {
       const ch = lib.characters.find((x) => x.id === m.charId);
       if (!ch) return null;
@@ -65,7 +66,7 @@ export function ContiBoard({ goStage }: { goStage: (i: number) => void }) {
           {form !== 'ToonPro 카드' && <div className="flex gap-2 font-bold">{FORMS[form]!.map((h) => <span key={h} className="flex-1">{h}</span>)}</div>}
           <div className={form === 'ToonPro 카드' ? 'flex flex-wrap gap-3' : 'space-y-2'}>{sc.cuts.map((c, j) => <div key={c.id} onClick={() => s.selectCut(c.id)} className={'rounded-md border-2 bg-card p-2 ' + (c.id === cut?.id ? 'border-primary' : '')}>
             {form === 'ToonPro 카드'
-              ? <div className="space-y-1" style={{ width: zoom }}><b>#{j + 1} {c.shot} {c.angle}</b>{frame(c)}<div>{bg(c) && `배경 ${bg(c)!.code} · `}{names(c)}</div>{c.camera && <div className="font-bold">🎥 {c.camera}{c.sec ? ` · ${c.sec}초` : ''}</div>}<div className="whitespace-pre-wrap">{c.note}</div>{c.bubbles.map((b) => <div key={b.id}>💬 {b.who && `${b.who}: `}{b.text}</div>)}{c.sfx && <div>🔊 {c.sfx}</div>}</div>
+              ? <div className="space-y-1" style={{ width: zoom }}><b>#{j + 1} {c.shot} {c.angle}</b>{frame(c)}<div>{bg(c) && `배경 ${bg(c)!.code} · `}{names(c)}</div>{c.camera && c.camera !== '고정' && <div className="font-bold">🎥 {c.camera}{c.sec ? ` · ${c.sec}초` : ''}</div>}<div className="whitespace-pre-wrap">{c.note}</div>{c.bubbles.map((b) => <div key={b.id}>💬 {b.who && `${b.who}: `}{b.text}</div>)}{c.sfx && <div>🔊 {c.sfx}</div>}</div>
               : <div className="flex gap-2">{FORMS[form]!.map((h) => <div key={h} className="flex flex-1 items-start">{cell(c, h, j + 1)}</div>)}</div>}
           </div>)}</div>
         </section>)}
@@ -92,7 +93,8 @@ export function ContiBoard({ goStage }: { goStage: (i: number) => void }) {
         </Box>
         <Box title="작가 연출 의도"><textarea key={cut.note} defaultValue={cut.note ?? ''} rows={5} placeholder="상황, 조명, 카메라 움직임, 연기 지시" className="w-full rounded-md border bg-card p-2" onBlur={(e) => e.currentTarget.value !== (cut.note ?? '') && patch('연출 의도', { note: e.currentTarget.value })} /></Box>
       </div> : <div className="flex-1 p-3">컷을 선택하세요.</div>}
-      <div className="space-y-2 border-t p-3">
+      <div className="max-h-[50%] space-y-2 overflow-auto border-t p-3">
+        <ComfyHelper />
         <button className="w-full rounded-md border border-primary py-2 font-bold" onClick={() => goStage(2)}>다음 단계: 데생</button>
         <div className="flex gap-2"><button className="flex-1 rounded-md border py-1" onClick={() => goStage(3)}>펜터치로</button><button className="flex-1 rounded-md border py-1" onClick={() => goStage(4)}>채색으로</button></div>
         <button disabled className="w-full rounded-md border py-1 opacity-50">원고 바로 완성 (AI 연결 필요)</button>

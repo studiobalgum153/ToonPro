@@ -50,27 +50,13 @@ export function roughSvg(cut: Cut, sceneText = ''): string {
   return `<g stroke-linecap="round" stroke-linejoin="round">${place && BACK[place] ? `<path d="${BACK[place]}" fill="none" stroke="#aaa" stroke-width=".8"/>` : ''}<g stroke="#444" stroke-width="1.2">${figures}</g></g>`;
 }
 
-const RHYTHM = ['미디엄샷', '바스트샷', '풀샷', '미디엄샷', '클로즈업'];
-const size = (shot: string) => (/클로즈/.test(shot) ? 4 : /바스트/.test(shot) ? 3 : /풀|원경|전신/.test(shot) ? 1 : 2);
-
-/** 샷·카메라·시간이 비어 있으면 내용과 순서에 맞춰 강약을 줍니다. */
+/** 비어 있는 샷·시간만 채웁니다. 첫 컷은 상황, 감정은 가까이, 나머지는 미디엄. 카메라는 고정이 기본입니다. */
 export function pace<T extends { angle: string; action: string; line: string; camera?: string; sec?: number }>(rows: T[]): T[] {
-  let before = 0;
   return rows.map((r, i) => {
     const text = `${r.action} ${r.line}`;
-    const action = /달리|달려|뛰|도망|쫓|싸|폭발|부딪/.test(text), feel = /눈물|울|놀|충격|표정|눈빛|속삭/.test(text);
-    const angle = r.angle || (i === 0 || action ? '풀샷' : feel ? '클로즈업' : RHYTHM[i % RHYTHM.length]!);
-    const now = size(angle);
-    const camera = r.camera || (action ? '패닝' : before && now > before ? '줌인' : before && now < before ? '줌아웃' : '고정');
-    const sec = r.sec || (action ? 1.5 : i === 0 ? 5 : feel ? 4 : Math.min(6, Math.max(2, Math.round(r.line.length / 8))));
-    before = now;
-    return { ...r, angle, camera, sec };
+    const action = /달리|달려|뛰|도망|쫓|폭발|부딪/.test(text), feel = /눈물|울|놀|충격|표정|눈빛/.test(text);
+    const angle = r.angle || (i === 0 || action ? '풀샷' : feel ? '클로즈업' : '미디엄샷');
+    const sec = r.sec || (action ? 2 : i === 0 || feel ? 4 : Math.min(6, Math.max(3, Math.round(r.line.length / 8))));
+    return { ...r, angle, camera: r.camera || '고정', sec };
   });
-}
-
-/** 카메라 움직임 표시(화살표·속도선) */
-export function cameraSvg(camera = ''): string {
-  const corners = (from: number, to: number) => [[0, 0, 1, 1], [100, 0, -1, 1], [0, 150, 1, -1], [100, 150, -1, -1]].map(([x, y, dx, dy]) => `<path marker-end="url(#tip)" d="M${x! + dx! * from} ${y! + dy! * from}L${x! + dx! * to} ${y! + dy! * to}"/>`).join('');
-  const d = camera === '줌인' ? corners(3, 17) : camera === '줌아웃' ? corners(17, 3) : camera === '패닝' ? '<path d="M4 30h22M2 40h30M6 50h18"/><path marker-end="url(#tip)" d="M30 10H72"/>' : '';
-  return d && `<defs><marker id="tip" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L6 3L0 6z" fill="#c0392b"/></marker></defs><g stroke="#c0392b" stroke-width="1" fill="none">${d}</g>`;
 }
