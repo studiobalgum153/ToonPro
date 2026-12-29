@@ -31,23 +31,6 @@ app.whenReady().then(() => {
     `${APP_URL} 에 연결하지 못했습니다.\n먼저 프로젝트 폴더에서 "npm run dev" 를 실행하거나, electron 폴더에서 "npm run dev" 로 함께 실행하세요.`));
 });
 
-// 창을 닫기 전에 화면 쪽 저장이 끝나기를 기다립니다.
-ipcMain.on('close-guard', e => {
-  const w = BrowserWindow.fromWebContents(e.sender);
-  if (!w || w.guarded) return;
-  w.guarded = true;
-  w.on('close', ev => { ev.preventDefault(); w.webContents.send('before-close'); });
-});
-ipcMain.on('close-ready', async (e, ok) => {
-  const w = BrowserWindow.fromWebContents(e.sender);
-  if (!w) return;
-  if (!ok) {
-    const { response } = await dialog.showMessageBox(w, { message: '저장하지 못했습니다. 그래도 종료할까요?', buttons: ['취소', '종료'], cancelId: 0 });
-    if (response !== 1) return;
-  }
-  w.destroy();
-});
-
 ipcMain.handle('export', async (_, layers) => { // [{name, data: dataURL}] 아래→위
   const { filePath } = await dialog.showSaveDialog({ defaultPath: '원고.ora', filters: [{ name: '이미지', extensions: EXT.filter(x => !x.startsWith('ps')) }] });
   if (!filePath) return;

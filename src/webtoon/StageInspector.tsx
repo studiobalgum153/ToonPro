@@ -48,12 +48,11 @@ function toCanvas(src?: string) {
 }
 
 const Box = ({ title, children }: { title: string; children: ReactNode }) => <details open className="rounded-md border p-2"><summary className="cursor-pointer font-bold">{title}</summary><div className="mt-2 flex flex-wrap items-center gap-2">{children}</div></details>;
-const Btn = ({ on, onClick, children }: { on?: boolean; onClick: () => void; children: ReactNode }) => <button className={'chip' + (on ? ' on' : '')} onClick={onClick}>{children}</button>;
+const Btn = ({ on, onClick, children }: { on?: boolean; onClick: () => void; children: ReactNode }) => <button className={'rounded-md border px-2 py-1 ' + (on ? 'border-primary font-bold' : '')} onClick={onClick}>{children}</button>;
 
 export function StageSide({ stage, tree, exportFile }: { stage: number; tree: ReactNode; exportFile: (kind: string) => Promise<void> }) {
   const s = useStudio();
   const g = useGuide();
-  const [picked, setPicked] = useState('');
   const [tab, setTab] = useState<'opt' | 'tree'>('opt');
   const [extra, save] = useExtra();
   useEffect(() => { if (stage !== 2) setGuide({ point: 0, body: 0 }); }, [stage]);
@@ -97,8 +96,8 @@ export function StageSide({ stage, tree, exportFile }: { stage: number; tree: Re
         <Box title="내보내기"><Btn onClick={() => void exportFile('png')}>컷 PNG</Btn><Btn onClick={() => void exportFile('scene')}>장면 세로 PNG</Btn><Btn onClick={() => void exportFile('psd')}>PSD</Btn><Btn onClick={() => void exportFile('psb')}>PSB</Btn></Box>
       </>}
       <Box title="내 효과">
-        <div className="fx-grid">{extra.effects.map((f) => <button key={f.id} type="button" title={f.name} aria-label={f.name} aria-pressed={picked === f.id} className={'fx' + (picked === f.id ? ' on' : '')} onClick={() => setPicked(f.id)}><img src={f.src} alt="" /></button>)}</div>
-        {extra.effects.filter((f) => f.id === picked).map((f) => <div key={f.id} className="flex w-full flex-wrap gap-2"><b className="w-full">{f.name}</b><Btn onClick={() => cut && void addLayer([cut], f.name, f.src)}>이 컷에 적용</Btn><Btn onClick={() => confirm('이 장면의 모든 컷에 적용할까요?') && void addLayer(s.scene?.cuts ?? [], f.name, f.src)}>장면 전체에 적용</Btn><Btn onClick={() => confirm('효과를 삭제할까요?') && save((d) => ({ ...d, effects: d.effects.filter((x) => x.id !== f.id) }))}>삭제</Btn></div>)}
+        {extra.effects.map((f) => <div key={f.id} className="w-full rounded-md border p-2"><div className="flex items-center gap-2"><img src={f.src} alt="" className="size-16 object-contain" /><b>{f.name}</b><button className="ml-auto" onClick={() => confirm('효과를 삭제할까요?') && save((d) => ({ ...d, effects: d.effects.filter((x) => x.id !== f.id) }))}>삭제</button></div>
+          <div className="mt-2 flex gap-2"><Btn onClick={() => cut && void addLayer([cut], f.name, f.src)}>이 컷</Btn><Btn onClick={() => confirm('이 장면의 모든 컷에 적용할까요?') && void addLayer(s.scene?.cuts ?? [], f.name, f.src)}>장면 전체</Btn></div></div>)}
         <label className="cursor-pointer rounded-md border border-dashed px-2 py-1">＋ 효과 이미지 등록(투명 PNG)<input type="file" accept="image/*" className="hidden" onChange={(e) => {
           const file = e.target.files?.[0]; e.target.value = '';
           if (!file) return;
