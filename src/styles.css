@@ -387,3 +387,18 @@ button:focus-visible, label:focus-within { outline:2px solid #6366f1; outline-of
 .fx:active { animation:ripple .4s ease-out; }
 @keyframes ripple { from { box-shadow:0 0 0 0 #7c6cf4aa; } to { box-shadow:0 0 0 10px #7c6cf400; } }
 @media (prefers-reduced-motion:reduce) { .fx:active { animation:none; } .clip,.clip-x { transition:none; } }
+
+/* ===== 추가 테마: 중간색, 컬러풀 ===== */
+:root.dark.theme-mid {
+  --background:#4a4a51; --card:#53535a; --popover:#53535a; --muted:#5d5d65; --secondary:#5d5d65; --accent:#686871; --desk:#424248;
+  --foreground:#f7f7f8; --card-foreground:#f7f7f8; --popover-foreground:#f7f7f8; --muted-foreground:#d4d4da;
+  --primary:#c7c8ff; --primary-foreground:#222226; --border:rgba(255,255,255,.14); --input:rgba(255,255,255,.24);
+}
+:root.theme-color {
+  --background:#fffaff; --card:#fff; --muted:#f3edff; --secondary:#e6f7ff; --accent:#ffe8f3; --desk:#f7f5fb;
+  --foreground:#2a1f45; --card-foreground:#2a1f45; --muted-foreground:#655a80; --primary:#c0267a; --border:#7c3aed2e;
+  --brand:linear-gradient(135deg,#c026d3,#db2777,#c2410c);
+}
+:root.theme-color .app-header { background:linear-gradient(100deg,#ede4ff,#ffe4f1,#fff0d9); }
+:root.theme-color .clip.on { border-top-color:#db2777; }
+.theme-select { background:var(--muted); color:var(--foreground); border:1px solid var(--border); border-radius:8px; padding:5px 8px; font-size:12px; }
