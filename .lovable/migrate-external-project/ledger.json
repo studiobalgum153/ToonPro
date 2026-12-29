@@ -1,6 +1,30 @@
 [
- {"capability":"code: 양면 화면·드로잉 캔버스·단축키·AI 도킹","source":"src/*.jsx","outcome":"migrate","status":"in_progress","next_action":"src/webtoon 으로 이식 후 브라우저 확인"},
- {"capability":"Electron 창·IPC·AI 다운로드 가로채기·ComfyUI 호출","source":"electron/*.cjs","outcome":"preserve","status":"unverified","next_action":"사용자 PC에서 cd electron && npm install && npm run dev"},
- {"capability":"Python 포맷 엔진 (PSD·PSB·ORA·TIFF 등)","source":"python/formats.py","outcome":"preserve","status":"in_progress","next_action":"왕복 변환 실행 검증"},
- {"capability":"database / auth / records","source":"none","outcome":"absent","status":"n/a","next_action":"없음 (원고는 로컬 보관)"}
+  {
+    "capability": "code: 양면 화면·드로잉 캔버스·단축키·AI 도킹",
+    "source": "src/*.jsx",
+    "outcome": "migrate",
+    "status": "verified",
+    "next_action": "없음"
+  },
+  {
+    "capability": "Electron 창·IPC·AI 다운로드 가로채기·ComfyUI 호출",
+    "source": "electron/*.cjs",
+    "outcome": "preserve",
+    "status": "unverified",
+    "next_action": "사용자 PC에서 cd electron && npm install && npm run dev"
+  },
+  {
+    "capability": "Python 포맷 엔진 (PSD·PSB·ORA·TIFF 등)",
+    "source": "python/formats.py",
+    "outcome": "preserve",
+    "status": "verified",
+    "next_action": "ORA·TIFF 왕복, PNG/JPG/WebP/BMP 변환, PSD·PSB 출력 읽기 확인"
+  },
+  {
+    "capability": "database / auth / records",
+    "source": "none",
+    "outcome": "absent",
+    "status": "n/a",
+    "next_action": "없음 (원고는 로컬 보관)"
+  }
 ]

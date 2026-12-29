@@ -30,8 +30,8 @@ export function RadialMenu({ at, onClose }: { at: { x: number; y: number }; onCl
       onPointerDown={(e) => { e.stopPropagation(); if (e.target === e.currentTarget) onClose(); }}
       onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); onClose(); }}
     >
-      <div role="menu" aria-label="원형 메뉴" className="absolute size-0" style={{ left: x, top: y }}>
-        <span className="absolute -left-2 -top-2 size-4 rounded-full border-2 border-primary bg-card" />
+      <div role="menu" aria-label="원형 메뉴" className="absolute size-[220px] -translate-x-1/2 -translate-y-1/2" style={{ left: x, top: y }}>
+        <span className="absolute left-[102px] top-[102px] size-4 rounded-full border-2 border-primary bg-card" />
         {items.map((it, i) => {
           const a = (i / items.length) * Math.PI * 2 - Math.PI / 2;
           return (
@@ -39,7 +39,7 @@ export function RadialMenu({ at, onClose }: { at: { x: number; y: number }; onCl
               key={it.label} role="menuitem" type="button" title={it.label}
               onClick={() => { it.run(); onClose(); }}
               className={`absolute flex size-14 -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center gap-0.5 rounded-full border text-[10px] leading-none shadow-md transition-transform hover:scale-110 ${it.on ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card text-foreground hover:border-primary"}`}
-              style={{ left: Math.cos(a) * R, top: Math.sin(a) * R }}
+              style={{ left: 110 + Math.cos(a) * R, top: 110 + Math.sin(a) * R }}
             >
               <it.icon className="size-4" />
               {it.label}
