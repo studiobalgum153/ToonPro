@@ -68,6 +68,8 @@ function WebSetup({ onCheck }: { onCheck: () => void }) {
   const btn = 'rounded-md border px-2 py-1 text-xs w-full block text-center';
   return <>
     <p><b>이미 설치한 PC</b>: C:\\ToonPro\\engine의 run_nvidia_gpu.bat을 켠 뒤 아래 버튼을 누르세요. 브라우저가 “로컬 네트워크 접근”을 물으면 <b>허용</b>해 주세요.</p>
+    <p>연결이 안 되면 run_nvidia_gpu.bat을 메모장으로 열어 main.py 줄 끝에 한 칸 띄고 아래 문구를 붙여넣은 뒤, 저장하고 다시 켜 주세요.</p>
+    <code className="block select-all break-all rounded border p-1">--enable-cors-header {location.origin}</code>
     <button className={btn} onClick={onCheck}>연결 다시 확인</button>
     <p><b>처음 설치하는 PC</b>: 브라우저는 PC 사양을 읽거나 파일을 설치할 수 없습니다. PC 프로그램의 설치 도우미로 설치해 주세요.</p>
     {DOWNLOAD_URL ? <a className={btn} href={DOWNLOAD_URL}>⬇ PC 프로그램 내려받기</a> : <p>설치 파일 주소가 아직 등록되지 않았습니다. 제작자에게 설치 파일을 요청해 주세요.</p>}
