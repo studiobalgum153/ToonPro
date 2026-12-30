@@ -3,6 +3,7 @@ const { ipcMain, net } = require('electron');
 const { execFile, execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
+const { createHash } = require('crypto');
 const HF = 'https://huggingface.co';
 const M = 'ComfyUI/models';
 const MODELS = [
@@ -14,38 +15,78 @@ const MODELS = [
 ];
 const run = (file, args) => new Promise((ok, no) => execFile(file, args, { windowsHide: true, maxBuffer: 1 << 26 }, (e) => (e ? no(new Error('압축 해제 실패: ' + e.message)) : ok())));
 
-// 끊기면 받은 곳부터 최대 5번 다시 시도합니다.
+// 서버가 알려 주는 원본 크기와 SHA-256. Hugging Face는 302 응답의 x-linked-* 헤더에 담습니다.
+async function remoteInfo(url) {
+  for (let hop = 0; hop < 10; hop++) {
+    const res = await fetch(url, { method: 'HEAD', redirect: 'manual', signal: AbortSignal.timeout(30000) });
+    const linked = Number(res.headers.get('x-linked-size') || 0);
+    if (linked) return { size: linked, sha: (res.headers.get('x-linked-etag') || '').match(/[0-9a-f]{64}/)?.[0] };
+    const next = res.status >= 300 && res.status < 400 && res.headers.get('location');
+    if (next) { url = new URL(next, url).href; continue; }
+    if (!res.ok) throw new Error(`파일 정보 확인 실패 (${res.status})`);
+    return { size: Number(res.headers.get('content-length') || 0) };
+  }
+  throw new Error('리다이렉트가 너무 많습니다.');
+}
+const hashOf = async (file) => {
+  const h = createHash('sha256');
+  for await (const chunk of fs.createReadStream(file)) h.update(chunk);
+  return h.digest('hex');
+};
+async function broken(file, { size, sha }) {
+  if (size && fs.statSync(file).size !== size) return true;
+  return Boolean(sha) && (await hashOf(file)) !== sha;
+}
+
+// 처음 시도 + 자동 재시도 3회. 받다 끊기면 받은 곳부터 이어받습니다.
 async function download(url, dest, report) {
-  for (let n = 1; ; n++) {
-    try { return await fetchFile(url, dest, report); }
-    catch (e) {
-      if (n >= 5) throw e;
-      await new Promise((r) => setTimeout(r, n * 3000));
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const info = await remoteInfo(url);
+      // 이미 있는 파일은 크기만 확인합니다(수 GB 해시는 새로 받은 파일에만).
+      if (fs.existsSync(dest)) {
+        if (!info.size || fs.statSync(dest).size === info.size) return;
+        fs.unlinkSync(dest);
+      }
+      fs.mkdirSync(path.dirname(dest), { recursive: true });
+      const part = dest + '.part';
+      if (!(fs.existsSync(part) && info.size && fs.statSync(part).size === info.size)) await fetchPart(url, part, report);
+      if (await broken(part, info)) {
+        if (!info.size || fs.statSync(part).size >= info.size) fs.unlinkSync(part); // 깨진 파일은 버립니다
+        throw new Error(`파일 검증 실패: ${path.basename(dest)}`);
+      }
+      fs.renameSync(part, dest);
+      return;
+    } catch (e) {
+      if (attempt >= 3) throw new Error(`${e.message} (3번 다시 시도했습니다. 설치를 다시 누르면 이어받습니다.)`);
+      await new Promise((r) => setTimeout(r, (attempt + 1) * 3000));
     }
   }
 }
-async function fetchFile(url, dest, report) {
-  if (fs.existsSync(dest)) return;
-  fs.mkdirSync(path.dirname(dest), { recursive: true });
-  const part = dest + '.part';
+async function fetchPart(url, part, report) {
   let have = fs.existsSync(part) ? fs.statSync(part).size : 0;
-  const res = await net.fetch(url, { headers: have ? { Range: `bytes=${have}-` } : {} });
-  if (res.status === 416) fs.unlinkSync(part); // 이어받기 정보가 어긋나면 처음부터
-  if (!res.ok) throw new Error(`다운로드 실패 (${res.status}): ${path.basename(dest)}`);
-  if (res.status !== 206) have = 0;
-  const total = have + Number(res.headers.get('content-length') || 0);
-  const out = await fs.promises.open(part, have ? 'a' : 'w');
-  let last = -1;
+  // 60초 동안 데이터가 없으면 끊긴 것으로 봅니다.
+  const stop = new AbortController();
+  let timer = setTimeout(() => stop.abort(), 60000);
   try {
-    for await (const chunk of res.body) {
-      await out.write(chunk);
-      have += chunk.length;
-      const pct = total ? Math.floor((have / total) * 100) : 0;
-      if (pct !== last) report((last = pct));
-    }
-  } finally { await out.close(); }
-  if (total && have !== total) throw new Error('다운로드가 끊겼습니다. 다시 누르면 이어받습니다.');
-  fs.renameSync(part, dest);
+    const res = await net.fetch(url, { headers: have ? { Range: `bytes=${have}-` } : {}, signal: stop.signal });
+    if (res.status === 416) fs.unlinkSync(part);
+    if (!res.ok) throw new Error(`다운로드 실패 (${res.status})`);
+    if (res.status !== 206) have = 0;
+    const total = have + Number(res.headers.get('content-length') || 0);
+    const out = await fs.promises.open(part, have ? 'a' : 'w');
+    let last = -1;
+    try {
+      for await (const chunk of res.body) {
+        clearTimeout(timer);
+        timer = setTimeout(() => stop.abort(), 60000);
+        await out.write(chunk);
+        have += chunk.length;
+        const pct = total ? Math.floor((have / total) * 100) : 0;
+        if (pct !== last) report((last = pct));
+      }
+    } finally { await out.close(); }
+  } finally { clearTimeout(timer); }
 }
 
 module.exports = (ROOT, ENGINE, startEngine) => {
