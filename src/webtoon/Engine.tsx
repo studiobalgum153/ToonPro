@@ -89,7 +89,7 @@ function Source({ work }: { work: string }) {
 }
 
 // 설치 파일을 올린 공개 주소를 넣으면 웹 화면에 내려받기 버튼이 나타납니다.
-const DOWNLOAD_URL = '';
+const DOWNLOAD_URL = 'https://github.com/studiobalgum153/ToonPro/releases/latest/download/ToonPro-Setup.exe';
 
 const LIGHT: Record<Status, string> = { connected: '🟢 로컬 엔진 연결됨', preparing: '🟡 엔진 준비 중', missing: '🔴 엔진 미설치' };
 
