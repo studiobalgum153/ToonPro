@@ -92,12 +92,12 @@ async function fetchPart(url, part, report) {
 // 글 엔진(Ollama)과 글 모델. 모델 이름은 src/webtoon/ollama.tsx의 MODEL과 같아야 합니다.
 const TEXT_MODEL = 'qwen2.5:7b';
 const OLLAMA = 'http://127.0.0.1:11434';
-async function installWriter(ROOT, startOllama, say) {
+async function installWriter(ROOT, startOllama, say, setupUrl) {
   const exe = path.join(process.env.LOCALAPPDATA, 'Programs', 'Ollama', 'ollama.exe');
   const up = () => fetch(`${OLLAMA}/api/version`, { signal: AbortSignal.timeout(1500) }).then((r) => r.ok, () => false);
   if (!fs.existsSync(exe) && !(await up())) {
     const setup = path.join(ROOT, 'OllamaSetup.exe');
-    await download('https://ollama.com/download/OllamaSetup.exe', setup, (p) => say('글 엔진 받는 중', p));
+    await download(setupUrl, setup, (p) => say('글 엔진 받는 중', p));
     say('글 엔진 설치 중', 0);
     await new Promise((ok, no) => execFile(setup, ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-'], (e) => (e ? no(new Error('글 엔진 설치 실패: ' + e.message)) : ok())));
     // 설치 직후 자동으로 켜지는 프로그램을 끄고, ToonPro 설정으로 다시 켭니다.
@@ -139,6 +139,9 @@ module.exports = (ROOT, ENGINE, startEngine, startOllama) => {
       const spec = require('./profile.cjs')();
       if (!spec.ok) throw new Error(`그래픽 메모리 ${spec.vram}GB: 내 PC 그림 생성에는 6GB 이상이 필요합니다. 온라인 AI 모드를 사용해 주세요.`);
       fs.mkdirSync(ROOT, { recursive: true });
+      // 관제실에 등록한 주소가 있으면 그것을, 없으면 기본 주소를 씁니다.
+      const remote = (await require('./cloud.cjs').manifest()) || {};
+      const from = (id, fallback) => (remote[id]?.url?.startsWith('https://') ? remote[id].url : fallback);
       const has = fs.existsSync(path.join(ENGINE, 'run_nvidia_gpu.bat'));
       const disk = fs.statfsSync(ROOT);
       if (!has && disk.bavail * disk.bsize < 30e9) throw new Error('저장 공간이 30GB 이상 필요합니다.');
@@ -147,19 +150,19 @@ module.exports = (ROOT, ENGINE, startEngine, startOllama) => {
         // GTX 10 시리즈 이하는 별도 패키지가 필요합니다.
         const old = /GTX? ?(10[1-8]0|9\d0)/i.test(gpu);
         const pack = path.join(ROOT, 'comfyui.7z'), tool = path.join(ROOT, '7zr.exe');
-        await download('https://www.7-zip.org/a/7zr.exe', tool, (p) => say('압축 도구 받는 중', p));
-        await download(`https://github.com/Comfy-Org/ComfyUI/releases/latest/download/ComfyUI_windows_portable_nvidia${old ? '_cu126' : ''}.7z`, pack, (p) => say('ComfyUI 받는 중', p));
+        await download(from('sevenzip', 'https://www.7-zip.org/a/7zr.exe'), tool, (p) => say('압축 도구 받는 중', p));
+        await download(from(old ? 'comfyui_old' : 'comfyui', `https://github.com/Comfy-Org/ComfyUI/releases/latest/download/ComfyUI_windows_portable_nvidia${old ? '_cu126' : ''}.7z`), pack, (p) => say('ComfyUI 받는 중', p));
         say('압축 푸는 중 (몇 분 걸립니다)', 0);
         await run(tool, ['x', pack, `-o${ROOT}`, '-y']);
         if (fs.existsSync(ENGINE)) fs.rmdirSync(ENGINE);
         fs.renameSync(path.join(ROOT, 'ComfyUI_windows_portable'), ENGINE);
         fs.unlinkSync(pack);
       }
-      for (const [i, [name, url, to]] of MODELS.entries()) await download(url, path.join(ENGINE, to), (p) => say(`${name} 받는 중 (${i + 1}/${MODELS.length})`, p));
+      for (const [i, [name, url, to]] of MODELS.entries()) await download(from(name, url), path.join(ENGINE, to), (p) => say(`${name} 받는 중 (${i + 1}/${MODELS.length})`, p));
       const nodes = path.join(ENGINE, 'ComfyUI', 'custom_nodes');
       if (!fs.existsSync(path.join(nodes, 'ComfyUI_IPAdapter_plus')) && !fs.existsSync(path.join(nodes, 'ComfyUI_IPAdapter_plus-main'))) {
         const zip = path.join(ROOT, 'ipadapter.zip');
-        await download('https://github.com/cubiq/ComfyUI_IPAdapter_plus/archive/refs/heads/main.zip', zip, (p) => say('참조 확장 받는 중', p));
+        await download(from('ipadapter', 'https://github.com/cubiq/ComfyUI_IPAdapter_plus/archive/refs/heads/main.zip'), zip, (p) => say('참조 확장 받는 중', p));
         await run(path.join(process.env.SystemRoot, 'System32', 'tar.exe'), ['-xf', zip, '-C', nodes]);
         fs.unlinkSync(zip);
       }
@@ -169,7 +172,7 @@ module.exports = (ROOT, ENGINE, startEngine, startOllama) => {
         const text = fs.readFileSync(file, 'utf8');
         if (!text.includes('--enable-cors-header')) fs.writeFileSync(file, text.replace(/^.*main\.py.*$/m, (line) => `${line.trimEnd()} --enable-cors-header *`));
       }
-      await installWriter(ROOT, startOllama, say);
+      await installWriter(ROOT, startOllama, say, from('ollama', 'https://ollama.com/download/OllamaSetup.exe'));
       say('설치 완료. 엔진을 켜는 중입니다.', 100);
       await startEngine();
     } finally { busy = false; }

@@ -58,15 +58,23 @@ async function gate() {
   const { BrowserWindow, ipcMain } = require('electron');
   const code = deviceCode(), state = load();
   save(state);
-  if (state.key && verify(state.key, code, state.lastSeen)) return () => {};
-  const days = Math.max(0, Math.ceil((state.installedAt + DAYS * DAY - state.lastSeen) / DAY));
+  const cloud = require('./cloud.cjs');
+  const offlineKey = state.key.startsWith('TP1.');
+  const net = cloud.enabled ? await cloud.status(code, offlineKey ? '' : state.key) : null;
+  const blocked = net?.kind === 'blocked';
+  if (net?.notice) await require('electron').dialog.showMessageBox({ title: 'ToonPro 공지', message: net.notice });
+  if (net?.allowed || (!blocked && offlineKey && verify(state.key, code, state.lastSeen))) return () => {};
+  // 관제실에 한 번도 연결하지 못한 PC만 로컬 체험을 씁니다.
+  const days = net ? 0 : Math.max(0, Math.ceil((state.installedAt + DAYS * DAY - state.lastSeen) / DAY));
   const win = new BrowserWindow({ width: 520, height: 560, autoHideMenuBar: true, webPreferences: { preload: path.join(__dirname, 'license-preload.cjs'), contextIsolation: true, sandbox: true } });
   return new Promise((done) => {
     const pass = () => done(() => win.destroy());
     ipcMain.handle('lic:info', () => ({ code, days }));
-    ipcMain.handle('lic:activate', (_e, key) => {
-      if (!verify(key, code, state.lastSeen)) return false;
-      save({ ...state, key: String(key).replace(/\s/g, '') });
+    ipcMain.handle('lic:activate', async (_e, input) => {
+      const key = String(input).replace(/\s/g, '');
+      const ok = key.startsWith('TP1.') ? !blocked && verify(key, code, state.lastSeen) : cloud.enabled && (await cloud.status(code, key))?.allowed;
+      if (!ok) return false;
+      save({ ...state, key });
       pass();
       return true;
     });
