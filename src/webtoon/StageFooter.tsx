@@ -14,7 +14,7 @@ export function StageFooter({ stage, goStage }: { stage: number; goStage: (i: nu
     if (stage === 0 && to > 0) { dispatchEvent(new CustomEvent('tp-conti', { detail: to })); return; }
     goStage(to);
     if (to === 0) return;
-    const ids = s.doc.scenes.flatMap((sc) => sc.cuts).filter((c) => c.note || c.bubbles.length).map((c) => c.id);
+    const ids = s.doc.scenes.flatMap((sc) => sc.cuts).filter((c) => c.note || c.bubbles.length || c.nodes.some((n) => n.name === '원본 그림' || n.name === 'AI 그림')).map((c) => c.id);
     setTimeout(() => dispatchEvent(new CustomEvent('tp-generate', { detail: ids })), 300);
   };
   const btn = 'rounded-lg border px-3 py-2 text-xs font-bold';

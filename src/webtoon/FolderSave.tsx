@@ -47,7 +47,7 @@ export function FolderSave() {
         const c = layers.get(n.id);
         if (c) images[n.id] = toUrl(c);
       }
-      await write(ep, `${file}.toonpro`, JSON.stringify({ app: 'toonpro', doc, images }));
+      await write(ep, `${file}.toon`, JSON.stringify({ app: 'toonpro', doc, images }));
       if (file === 'project') for (const [i, cut] of cuts.entries()) {
         const blob = await new Promise<Blob | null>((ok) => flatten(cut, layers).toBlob(ok, 'image/png'));
         if (blob) await write(out, `${String(i + 1).padStart(3, '0')}.png`, blob);
@@ -61,7 +61,7 @@ export function FolderSave() {
 
   folderAutosave = ready ? () => save('autosave') : null;
 
-  // 작업이 바뀌면 3초 뒤 autosave.toonpro 갱신
+  // 작업이 바뀌면 3초 뒤 autosave.toon 갱신
   useEffect(() => {
     if (!ready || !s.loaded) return;
     pending.current = true;
@@ -93,7 +93,7 @@ export function FolderSave() {
   };
 
   const style = { padding: '6px 10px', border: '1px solid currentColor', borderRadius: 6, fontSize: 12, cursor: 'pointer', whiteSpace: 'nowrap' } as const;
-  return <div style={{ position: 'fixed', left: 12, bottom: 12, zIndex: 40, display: 'flex', gap: 6 }} className="folder-save bg-background text-foreground">
+  return <div style={{ position: 'fixed', left: 12, bottom: 40, zIndex: 40, display: 'flex', gap: 6 }} className="folder-save bg-background text-foreground">
     <button style={style} onClick={() => void connect()}>{ready ? '📁 폴더에 저장' : root ? '📁 폴더 다시 연결' : '📁 저장 폴더 지정'}</button>
   </div>;
 }

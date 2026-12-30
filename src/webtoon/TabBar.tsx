@@ -177,7 +177,7 @@ export function TabBar() {
         <button type="button" className="tab-action" disabled={busy} onClick={() => void save(current)}>저장</button>
         <button type="button" className="tab-action" disabled={busy} onClick={() => requestClose(current)}>작업 종료</button>
       </span>}
-      <input ref={file} type="file" accept=".toonpro" hidden onChange={(e) => { void load(e.target.files?.[0]); e.target.value = ''; }} />
+      <input ref={file} type="file" accept=".toon,.toonpro" hidden onChange={(e) => { void load(e.target.files?.[0]); e.target.value = ''; }} />
     </div>
     {!index.open.length && <div className="welcome">
       <h2>Toon<b>Pro</b></h2>

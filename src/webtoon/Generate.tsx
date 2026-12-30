@@ -65,7 +65,7 @@ export function GenerateButtons({ stage }: { stage: number }) {
     if (progress) { toast.info('지금 그리는 중입니다. 끝난 뒤 눌러 주세요.'); return; }
     const cuts = s.doc.scenes.flatMap((sc) => sc.cuts).map((cut, i) => ({ cut, no: i + 1 }));
     // 전체 생성은 내용이 있고 AI 그림이 아직 없는 컷만 그립니다.
-    const list = cuts.filter(({ cut }) => (ids ? ids.includes(cut.id) : all ? describe(cut) && !cut.nodes.some((n) => n.name === 'AI 그림') : cut.id === s.cut?.id));
+    const list = cuts.filter(({ cut }) => (ids ? ids.includes(cut.id) : all ? (describe(cut) || cut.nodes.some((n) => n.name === '원본 그림')) && !cut.nodes.some((n) => n.name === 'AI 그림') : cut.id === s.cut?.id));
     if (!list.length) { toast.info('그릴 컷이 없습니다.'); return; }
     let done = 0; // 재시도하면 끝난 컷은 건너뜁니다.
     try {

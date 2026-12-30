@@ -1,13 +1,15 @@
 import { report, runTask } from './taskMonitor';
 // 기존 원고·데생 불러오기: 칸 감지 → 확인·보정 → 원본/작업 레이어 생성
-import { useRef, useState, type PointerEvent as RPE } from 'react';
+import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { toast } from 'sonner';
 import { openInNewTab } from './TabBar';
 import { useStudio } from './store';
-import { importedToNodes, readPsdFile } from './files';
+import { readPsdFile } from './files';
+import { splitCuts, type Split } from './splitCuts';
+import { RectEditor } from './RectEditor';
 import { detectPanels, type Rect } from './detect';
-import { H, W, uid, makeTarget, type Cut, type Point } from './types';
+import { H, W, uid } from './types';
 
 const blank = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c; };
 
@@ -27,30 +29,13 @@ async function toPage(file: File) {
   return page;
 }
 
-/** 칸 안쪽만 옮기고, 선만 남기는 경우 흰 종이를 투명하게 만듭니다. */
-function extract(page: HTMLCanvasElement, rects: Rect[], lineOnly: boolean) {
-  const out = blank();
-  const x = out.getContext('2d', { willReadFrequently: true })!;
-  const trim = 7; // 손으로 그은 원래 테두리를 덜어 냅니다.
-  for (const r of rects) if (r.w > trim * 2 && r.h > trim * 2) x.drawImage(page, r.x + trim, r.y + trim, r.w - trim * 2, r.h - trim * 2, r.x + trim, r.y + trim, r.w - trim * 2, r.h - trim * 2);
-  if (lineOnly) {
-    const data = x.getImageData(0, 0, W, H);
-    const d = data.data;
-    for (let i = 0; i < d.length; i += 4) {
-      const lum = 0.299 * d[i]! + 0.587 * d[i + 1]! + 0.114 * d[i + 2]!;
-      d[i + 3] = d[i + 3]! && lum < 235 ? Math.min(255, (255 - lum) * 1.25) : 0;
-      d[i] = d[i + 1] = d[i + 2] = 20;
-    }
-    x.putImageData(data, 0, 0);
-  }
-  return out;
-}
+/** 아무것도 그리지 않은 빈 컷은 불러올 때 치웁니다. */
+const inked = (c?: HTMLCanvasElement) => !!c && c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data.some((v, i) => i % 4 === 3 && v > 0);
 
 export function ImportSheet() {
   const s = useStudio();
   const [draft, setDraft] = useState<{ page: HTMLCanvasElement; url: string; rects: Rect[]; name: string } | null>(null);
   const [lineOnly, setLineOnly] = useState(true);
-  const [start, setStart] = useState<{ x: number; y: number } | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const source = s.cut?.nodes.find((n) => n.kind === 'layer' && n.name === '원본 그림');
 
@@ -72,37 +57,27 @@ export function ImportSheet() {
   const [pos, setPos] = useState({ x: 80, y: 90 });
   const [busy, setBusy] = useState(false);
   const grab = useRef<{ x: number; y: number } | null>(null);
-  const build = () => {
-    if (!draft) return null;
-    const origin = importedToNodes('원본', [{ group: '원본', name: '원본 그림', canvas: extract(draft.page, draft.rects, lineOnly) }]);
-    const work = importedToNodes('작업', [{ group: '작업', name: '밑색', canvas: blank() }, { group: '작업', name: '선화', canvas: blank() }]);
-    const cut: Cut = {
-      id: uid('cut'), name: draft.name, done: false, bubbles: [],
-      nodes: [...origin.nodes, ...work.nodes, ...makeTarget('dialogue', '대사')],
-      panels: draft.rects.map((r): Point[] => [[r.x, r.y], [r.x + r.w, r.y], [r.x + r.w, r.y + r.h], [r.x, r.y + r.h]]),
-      frame: { width: 5, color: '#111111', line: 'solid', gap: 20, margin: 20 },
-    };
-    return { cut, canvases: [...origin.canvases, ...work.canvases] };
-  };
+  const [split, setSplit] = useState<Split>({ line: false, bubble: false, person: false, back: false });
   const make = () => {
     if (!s.scene || !draft?.rects.length) return;
-    const made = build()!;
-    const { cut } = made;
+    const made = splitCuts(draft.page, draft.rects, draft.name, lineOnly, split);
     const sceneId = s.scene.id;
-    s.updateDoc('원고 불러오기', (d) => ({ ...d, scenes: d.scenes.map((sc) => (sc.id === sceneId ? { ...sc, cuts: [...sc.cuts, cut] } : sc)) }));
-    for (const [id, c] of made.canvases) { s.layers.set(id, c); s.touch(cut.id, id); }
-    s.selectCut(cut.id);
+    for (const m of made) for (const [id, c] of m.canvases) s.layers.set(id, c);
+    s.updateDoc('원고 불러오기', (d) => ({ ...d, scenes: d.scenes.map((sc) => (sc.id === sceneId ? { ...sc, cuts: [...sc.cuts.filter((c) => c.note || c.bubbles.length || c.nodes.some((n) => ['원본 그림', 'AI 그림'].includes(n.name) || inked(s.layers.get(n.id)))), ...made.map((m) => m.cut)] } : sc)) }));
+    for (const m of made) for (const [id] of m.canvases) s.touch(m.cut.id, id);
+    s.selectCut(made[0]!.cut.id);
     setDraft(null);
+    toast.success(`컷 ${made.length}개를 만들었습니다.`);
   };
   // 현재 회차는 그대로 두고, 불러온 원고만 담은 새 탭을 만듭니다.
   const makeTab = async () => {
     if (!s.scene || !draft?.rects.length || busy) return;
     setBusy(true);
     try {
-      const { cut, canvases } = build()!;
+      const made = splitCuts(draft.page, draft.rects, draft.name, lineOnly, split);
       const images: [string, Blob][] = [];
-      for (const [id, c] of canvases) images.push([id, await new Promise<Blob>((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('레이어 변환 실패'))), 'image/png'))]);
-      await openInNewTab({ ...s.doc, title: draft.name, story: '', scenes: [{ ...s.scene, id: uid('scene'), name: '장면 1', cuts: [cut] }] }, images);
+      for (const [id, c] of made.flatMap((m) => m.canvases)) images.push([id, await new Promise<Blob>((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('레이어 변환 실패'))), 'image/png'))]);
+      await openInNewTab({ ...s.doc, title: draft.name, story: '', scenes: [{ ...s.scene, id: uid('scene'), name: '장면 1', cuts: made.map((m) => m.cut) }] }, images);
       setDraft(null);
     } catch { toast.error('새 탭을 만들지 못했습니다. 현재 작업은 그대로입니다.'); }
     finally { setBusy(false); }
@@ -116,9 +91,6 @@ export function ImportSheet() {
     x.save(); x.globalCompositeOperation = 'source-in'; x.fillStyle = color; x.fillRect(0, 0, W, H); x.restore();
     s.touch(s.cut.id, source.id);
   };
-  // 창 크기가 달라져도 좌표가 어긋나지 않게 SVG 변환 행렬을 씁니다.
-  const at = (e: RPE<SVGSVGElement>) => { const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(e.currentTarget.getScreenCTM()!.inverse()); return { x: Math.round(Math.max(0, Math.min(W, p.x))), y: Math.round(Math.max(0, Math.min(H, p.y))) }; };
-
   return <>
     <button className="plain-button" onClick={() => input.current?.click()}>📂 원고·데생 불러오기</button>
     <input ref={input} type="file" className="hidden" accept="image/jpeg,image/png,image/webp,.psd" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void load(f); }} />
@@ -132,23 +104,13 @@ export function ImportSheet() {
         컷 영역 확인 · {draft.rects.length}칸
       </div>
       <div className="flex min-h-0 flex-1 gap-3 p-3">
-      <svg viewBox={`0 0 ${W} ${H}`} className="h-full min-w-0 flex-1" style={{ touchAction: 'none', cursor: 'crosshair' }}
-        onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); setStart(at(e)); }}
-        onPointerUp={(e) => {
-          if (!start) return;
-          const p = at(e);
-          const r = { x: Math.min(start.x, p.x), y: Math.min(start.y, p.y), w: Math.abs(p.x - start.x), h: Math.abs(p.y - start.y) };
-          setStart(null);
-          const hit = draft.rects.findIndex((q) => p.x >= q.x && p.x <= q.x + q.w && p.y >= q.y && p.y <= q.y + q.h);
-          if (r.w > 30 && r.h > 30) setDraft({ ...draft, rects: [...draft.rects, r] });
-          else if (hit >= 0) setDraft({ ...draft, rects: draft.rects.filter((_, i) => i !== hit) });
-        }}>
-        <image href={draft.url} width={W} height={H} />
-        {draft.rects.map((r, i) => <g key={i}><rect x={r.x} y={r.y} width={r.w} height={r.h} fill="#b8944f33" stroke="#b8944f" strokeWidth="5" /><text x={r.x + 12} y={r.y + 40} fontSize="36" fill="#8a6a2a">{i + 1}</text></g>)}
-      </svg>
+      <RectEditor url={draft.url} rects={draft.rects} onChange={(rects) => setDraft({ ...draft, rects })} />
       <div className="w-[280px] shrink-0 space-y-2 overflow-y-auto break-keep rounded-md border bg-card p-3">
-        <div>드래그하면 칸을 추가하고, 칸을 누르면 지웁니다.</div>
+        <div>빈 곳을 끌면 칸 추가, 상자를 끌면 이동, 점을 끌면 크기 조절, ×나 Delete로 삭제합니다.</div>
         <label className="flex gap-2"><input type="checkbox" checked={lineOnly} onChange={(e) => setLineOnly(e.target.checked)} />선만 추출(흑백 원고·데생)</label>
+        <fieldset className="rounded-md border p-2"><legend>레이어 자동 분리</legend>
+          {([['line', '선화'], ['bubble', '말풍선 (추정)'], ['back', '배경 (빈 레이어)'], ['person', '인물 (빈 레이어)']] as const).map(([k, name]) => <label key={k} className="flex gap-2"><input type="checkbox" checked={split[k]} onChange={(e) => setSplit({ ...split, [k]: e.target.checked })} />{name}</label>)}
+        </fieldset>
         <button className="w-full rounded-md border py-1" onClick={() => setDraft({ ...draft, rects: [{ x: 20, y: 20, w: W - 40, h: H - 40 }] })}>전체를 한 칸으로</button>
         <button className="w-full rounded-md border border-primary py-2 font-bold" disabled={!draft.rects.length || busy} onClick={make}>확정하고 레이어 만들기</button>
         <button className="w-full rounded-md border py-1" disabled={!draft.rects.length || busy} onClick={() => void makeTab()}>새 탭으로 분리하여 열기</button>

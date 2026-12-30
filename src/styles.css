@@ -367,3 +367,15 @@ input[type=range] { height:3px; accent-color:var(--primary); cursor:pointer; }
 .ask p { font-weight:700; margin-bottom:4px; }
 .ask div { display:flex; justify-content:flex-end; flex-wrap:wrap; gap:8px; margin-top:18px; }
 .ask button { padding:8px 14px; border-radius:8px; border:1px solid var(--border); font-size:13px; }
+
+/* 상단 경로 글자가 세로로 쪼개지지 않게 */
+.app-header .project-breadcrumb, .app-header .project-breadcrumb * , .app-brand { white-space:nowrap; }
+.app-header .project-breadcrumb { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+.app-header .header-right { min-width:0; overflow-x:auto; }
+
+/* 컷 삭제 */
+.cut-card { position:relative; width:100%; display:flex; flex-direction:column; align-items:center; }
+.cut-card .cut-x { position:absolute; top:6px; right:6px; width:26px; height:26px; border-radius:8px; border:1px solid var(--border); background:var(--card); color:var(--foreground); font-size:16px; line-height:1; opacity:.8; }
+.cut-card .cut-x:hover, .cut-card .cut-x:focus-visible { opacity:1; background:#dc2626; color:#fff; }
+.cut-del { margin-left:8px; padding:2px 8px; border:1px solid var(--border); border-radius:6px; font-size:12px; white-space:nowrap; }
+.cut-del:hover { color:#dc2626; border-color:#dc2626; }
