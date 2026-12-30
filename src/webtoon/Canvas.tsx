@@ -3,7 +3,6 @@ import { Marks } from './StoryPanel';
 import { Guides } from './StageInspector';
 import { PanelOverlay } from './PanelTool';
 import { BubbleOverlay } from './BubbleOverlay';
-import { SmartOverlay } from './smart';
 import { SelectOverlay } from './SelectTool';
 import { useCallback, useEffect, useRef, useState, type PointerEvent as RPointerEvent } from "react";
 import { toast } from "sonner";
@@ -90,6 +89,8 @@ export function Canvas() {
       e.preventDefault(); space.current = true;
     };
     const up = (e: KeyboardEvent) => { if (e.code === "Space") space.current = false; };
+    const hand = (e: Event) => { space.current = (e as CustomEvent<boolean>).detail; };
+    addEventListener("tp-hand", hand);
     addEventListener("insert-image", insert); addEventListener("paste", paste);
     addEventListener("keydown", down); addEventListener("keyup", up);
     return () => {
@@ -283,7 +284,7 @@ export function Canvas() {
       onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
       onContextMenu={(e) => { e.preventDefault(); setRadial({ x: e.clientX, y: e.clientY }); }}
       onDragOver={(e) => e.preventDefault()}
-      
+      onDrop={(e) => { e.preventDefault(); fromFile(e.dataTransfer.files[0]); }}
     >
       <div
         ref={paper}
@@ -293,7 +294,7 @@ export function Canvas() {
         <canvas ref={display} width={W} height={H} data-testid="edit-canvas" aria-label="편집 캔버스" className="absolute inset-0 size-full" />
         <Marks />
         <Guides />
-        <BubbleOverlay/><SelectOverlay/><SmartOverlay/><PanelOverlay />
+        <BubbleOverlay/><SelectOverlay/><PanelOverlay />
       </div>
       {!cut && <p className="absolute inset-0 grid place-items-center text-sm text-muted-foreground">이 장면에는 컷이 없습니다. 오른쪽 트리에서 컷을 추가하세요.</p>}
       {typing && (
