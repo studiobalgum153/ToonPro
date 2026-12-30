@@ -1,3 +1,4 @@
+import { dialogueStyle } from './StyleVault';
 import { report, taskSignal } from './taskMonitor';
 // 내 PC 글 엔진(Ollama). keep_alive 0: 답한 뒤 모델을 내려 그림 엔진에 그래픽 메모리를 돌려줍니다.
 import { useEffect, useState } from 'react';
@@ -7,6 +8,7 @@ import { assembleTextPrompt, EMPTY, type Rules } from './ruleAssembler';
 const URL_ = 'http://127.0.0.1:11434';
 const MODEL = 'qwen2.5:7b';
 async function ask(prompt: string, format?: 'json', cuts = 0) {
+  prompt += await dialogueStyle();
   report('글 모델을 불러오는 중...');
   const res = await fetch(`${URL_}/api/generate`, { method: 'POST', signal: taskSignal() ?? AbortSignal.timeout(600000), body: JSON.stringify({ model: MODEL, prompt, stream: true, keep_alive: 0, ...(format && { format }) }) })
     .catch(() => { throw new Error('글 엔진(Ollama)에 연결할 수 없습니다.'); });

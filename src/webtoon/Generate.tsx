@@ -1,3 +1,4 @@
+import { styleRefDataUrl } from './StyleVault';
 import { comfyUrl } from './ComfyHelper';
 import { report, runTask, taskSignal, watchComfy } from './taskMonitor';
 import { applyStyleTransformParams, assembleImagePayload, loadRules, loadTransform } from './ruleAssembler';
@@ -48,9 +49,10 @@ export function GenerateButtons({ stage }: { stage: number }) {
     const cast = cutSlots(cut, slots, chars).map((n) => slots[n]!).filter(Boolean);
     const art = assembleImagePayload(await loadRules(s.doc.title, s.doc.episode));
     const clientId = crypto.randomUUID();
+    const styleRef = await styleRefDataUrl(target![0]);
     report(`참조 이미지 준비 중 (${done + 1}/${total}컷)`, Math.round((done / total) * 100));
     const unwatch = watchComfy(comfyUrl(), clientId, '그림 그리는 중', done, total);
-    const res = await (window.tp ?? webTp).generate({ clientId, transform: applyStyleTransformParams(loadTransform()), negative: art.negative, cast, work: s.doc.title, stage: target![0], label: target![1], text, cut: index, prompt: ['masterpiece, best quality, webtoon style, clean rough lineart, dynamic composition, detailed background', english || words.join(', '), art.prompt].filter(Boolean).join(', '), base: drawn ? base.toDataURL() : '' }).finally(unwatch);
+    const res = await (window.tp ?? webTp).generate({ ...(styleRef && { styleRef }), clientId, transform: applyStyleTransformParams(loadTransform()), negative: art.negative, cast, work: s.doc.title, stage: target![0], label: target![1], text, cut: index, prompt: ['masterpiece, best quality, webtoon style, clean rough lineart, dynamic composition, detailed background', english || words.join(', '), art.prompt].filter(Boolean).join(', '), base: drawn ? base.toDataURL() : '' }).finally(unwatch);
     if (signal.aborted) return;
     const added = importedToNodes('AI 그림', [{ group: target![1], name: 'AI 그림', canvas: await dataUrlToCanvas(res.url) }]);
     for (const [id, c] of added.canvases) s.layers.set(id, c);
