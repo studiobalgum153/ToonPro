@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { StyleVaultCard } from './StyleVault';
 import { loadTransform, saveTransform, type SketchType, type Transform } from './ruleAssembler';
 
 const SKETCH: [SketchType, string][] = [['line', '정밀 선화 / 펜선'], ['realistic', '극화체 / 실사 비율 데생'], ['rough', '러프 콘티 / 졸라맨 / 3D 마네킹']];
@@ -8,7 +9,8 @@ const HINT: Record<SketchType, string> = { line: '적극 변환: 극화체·반�
 export function StyleTransformControl() {
   const [t, setT] = useState(loadTransform);
   const set = (p: Partial<Transform>) => { const next = { ...t, ...p }; setT(next); saveTransform(next); };
-  return <fieldset className="space-y-2 border-b p-2 text-xs">
+  return <><StyleVaultCard />
+  <fieldset className="space-y-2 border-b p-2 text-xs">
     <legend className="font-bold">스타일 변환</legend>
     <label className="block">밑그림 유형
       <select className="w-full rounded-md border bg-card p-1" value={t.sketch} onChange={(e) => set({ sketch: e.target.value as SketchType })}>
@@ -19,5 +21,5 @@ export function StyleTransformControl() {
     <label className="block">선 유지 미세조절 {t.fine > 0 ? '+' : ''}{t.fine.toFixed(2)}
       <input type="range" className="w-full" min={-0.2} max={0.2} step={0.05} value={t.fine} onChange={(e) => set({ fine: +e.target.value })} /></label>
     <p className="text-muted-foreground">{HINT[t.sketch]}</p>
-  </fieldset>;
+  </fieldset></>;
 }
