@@ -1,15 +1,15 @@
 // 웹/PWA에서 내 PC의 ComfyUI(8188)와 직접 통신합니다. electron/generate.cjs의 브라우저판입니다.
 import workflow from '../../workflows/2_rough.json';
 import * as db from './storage';
+import { comfyUrl } from './ComfyHelper';
 import type { Item, Meta, Status } from './Engine';
 
-const URL_ = 'http://127.0.0.1:8188';
 const STYLE: Record<string, string> = { conti: 'rough sketch, pencil sketch, storyboard, monochrome, greyscale', dessin: 'detailed pencil drawing, sketch, monochrome', lineart: 'clean lineart, ink, monochrome, white background', color: 'webtoon coloring, cel shading, detailed colors' };
 type Stored = Meta & { id: string; images: string[] };
 const load = async (work: string) => (await db.loadMeta<Stored[]>(`sources:${work}`)) ?? [];
 const view = (list: Stored[]): Item[] => list.map(({ images, ...m }) => ({ ...m, thumbs: images }));
 const api = async (route: string, init?: RequestInit) => {
-  const r = await fetch(URL_ + route, init);
+  const r = await fetch(comfyUrl() + route, init);
   if (!r.ok) throw new Error(`ComfyUI ${r.status}: ${(await r.text()).slice(0, 200)}`);
   return r;
 };
@@ -27,7 +27,7 @@ const pick = () => new Promise<File[]>((ok) => {
 });
 
 export const webTp = {
-  status: (): Promise<Status> => fetch(`${URL_}/system_stats`, { signal: AbortSignal.timeout(4000) }).then((r) => (r.ok ? 'connected' as const : 'missing' as const), () => 'missing' as const),
+  status: (): Promise<Status> => fetch(`${comfyUrl()}/system_stats`, { signal: AbortSignal.timeout(4000) }).then((r) => (r.ok ? 'connected' as const : 'missing' as const), () => 'missing' as const),
   items: async (work: string) => view(await load(work)),
   addItem: async (work: string, meta: Meta) => {
     const images = await Promise.all((await pick()).map(dataUrl));
