@@ -8,5 +8,5 @@ contextBridge.exposeInMainWorld('webtoon', {
   onAiImage: fn => { const h = (_, url) => fn(url); ipc.on('ai-image', h); return () => ipc.off('ai-image', h); },
 });
 
-contextBridge.exposeInMainWorld('tp', Object.fromEntries(['status', 'openEngine', 'connect', 'items', 'addItem', 'removeItem', 'generate', 'install', 'profile'].map(n => [n, (...args) => ipc.invoke('tp:' + n, ...args)])));
+contextBridge.exposeInMainWorld('tp', Object.fromEntries(['status', 'openEngine', 'connect', 'items', 'addItem', 'removeItem', 'generate', 'install', 'profile', 'rules'].map(n => [n, (...args) => ipc.invoke('tp:' + n, ...args)])));
 contextBridge.exposeInMainWorld('tpProgress', fn => { const h = (_, v) => fn(v); ipc.on('tp:progress', h); return () => ipc.off('tp:progress', h); });

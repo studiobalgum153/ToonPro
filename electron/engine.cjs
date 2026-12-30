@@ -101,6 +101,17 @@ ipcMain.handle('tp:createWork', (_e, name) => {
   fs.mkdirSync(path.join(WORKS, safe(name), '1화'), { recursive: true });
   return safe(name);
 });
+// 작가 규칙: works/작품명/rules_global.json, works/작품명/회차/rules_episode.json
+ipcMain.handle('tp:rules', (_e, op, work, episode, data) => {
+  const dir = path.join(WORKS, safe(work));
+  const files = { global: path.join(dir, 'rules_global.json'), episode: path.join(dir, safe(episode), 'rules_episode.json') };
+  const out = {};
+  for (const [key, file] of Object.entries(files)) {
+    if (op === 'save') { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify(data[key], null, 2)); }
+    else if (fs.existsSync(file)) out[key] = JSON.parse(fs.readFileSync(file, 'utf8'));
+  }
+  return out;
+});
 ipcMain.handle('tp:items', (_e, work) => listItems(work));
 ipcMain.handle('tp:addItem', async (_e, work, meta) => {
   const picked = await dialog.showOpenDialog(BrowserWindow.getFocusedWindow(), { properties: ['openFile', 'multiSelections'], filters: [{ name: '이미지', extensions: ['png', 'jpg', 'jpeg'] }] });

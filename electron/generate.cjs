@@ -33,6 +33,7 @@ module.exports = (library, readIndex) => ipcMain.handle('tp:generate', async (_e
   }
   w[2].inputs.text = [q.prompt, ...notes.filter((n) => n && !/[가-힣]/.test(n)), STYLE[q.stage]].filter(Boolean).join(', ');
   if (q.stage === 'color') w[3].inputs.text = 'text, speech bubble, watermark, monochrome, greyscale, worst quality, low quality';
+  if (q.negative) w[3].inputs.text += `, ${q.negative}`;
   const { width, height } = require('./profile.cjs')();
   Object.assign(w[4].inputs, { width, height, batch_size: 1 });
   w[5].inputs.seed = Math.floor(Math.random() * 1e9);

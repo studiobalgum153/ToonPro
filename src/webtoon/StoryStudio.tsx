@@ -1,4 +1,6 @@
 import { splitShots, writeStory } from './ollama';
+import { AuthorRulePanel } from './AuthorRulePanel';
+import { loadRules } from './ruleAssembler';
 import { uid } from './types';
 import { loadCharacters } from './Cast';
 import { storyCuts } from './storyCuts';
@@ -81,7 +83,7 @@ export function StoryStudio({ onConti }: { onConti: (to?: number) => void }) {
     if (story && !confirm('지금 스토리를 새 이야기로 바꿀까요?')) return;
     setBusy(true);
     try {
-      const text = await writeStory(o);
+      const text = await writeStory(o, await loadRules(s.doc.title, s.doc.episode));
       s.updateDoc('스토리 작성', (d) => ({ ...d, story: text }));
     } catch (e) {
       s.updateDoc('스토리 초안', (d) => ({ ...d, story: outline(o) }));
@@ -110,7 +112,7 @@ export function StoryStudio({ onConti }: { onConti: (to?: number) => void }) {
     if (!rows.length) { toast.info('스토리를 먼저 적어 주세요.'); return; }
     setBusy(true);
     try {
-      rows = (await splitShots(story, Math.min(30, cutCount(o)), (await loadCharacters(s.doc.title).catch(() => [])).map((c) => c.name))).map((c) => ({
+      rows = (await splitShots(story, Math.min(30, cutCount(o)), (await loadCharacters(s.doc.title).catch(() => [])).map((c) => c.name), await loadRules(s.doc.title, s.doc.episode))).map((c) => ({
         text: c.narration, shot: c.shot, prompt: c.prompt, who: c.characters,
         bubbles: [
           ...(c.narration ? [{ id: uid('b'), who: '', text: c.narration, x: 400, y: 100, shape: 'box' as const }] : []),
@@ -150,6 +152,7 @@ export function StoryStudio({ onConti }: { onConti: (to?: number) => void }) {
       <textarea key={story} defaultValue={story} aria-label="스토리" placeholder="이야기를 적거나 오른쪽에서 초안 틀을 만드세요." rows={12} className="w-full rounded-md border bg-card p-3" onBlur={(e) => { const v = e.currentTarget.value; if (v !== story) s.updateDoc('스토리 입력', (d) => ({ ...d, story: v })); }} />
     </div>
     <aside className="flex w-80 shrink-0 flex-col border-l bg-card">
+      <AuthorRulePanel work={s.doc.title} episode={s.doc.episode} />
       <section aria-label="스토리 옵션" className="flex min-h-0 flex-1 flex-col">
         <b className="border-b px-3 py-2">① 이 스토리 옵션</b>
         <div className="min-h-0 flex-1 space-y-2 overflow-auto p-3">
