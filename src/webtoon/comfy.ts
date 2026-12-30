@@ -61,7 +61,7 @@ export const webTp = {
     const items = await load(q.work), notes: string[] = [], skipped: string[] = [];
     const refs: { item: Stored; face: boolean; weight: number }[] = [];
     const style = items.find((i) => i.kind === 'style' && i.stage === q.label) ?? items.find((i) => i.kind === 'style' && i.stage === '전체');
-    if (style) refs.push({ item: style, face: false, weight: 0.6 });
+    if (style && !(q as { styleRef?: string }).styleRef) refs.push({ item: style, face: false, weight: 0.6 });
     for (const item of [...items].sort((a, b) => q.cast.indexOf(a.id) - q.cast.indexOf(b.id))) {
       const here = item.kind === 'characters' ? q.cast.includes(item.id) : item.kind === 'backgrounds' && q.cut >= item.from! && q.cut <= item.to!;
       if (!here) continue;
@@ -95,6 +95,16 @@ export const webTp = {
       if (!info.IPAdapterAdvanced || !file || !vision) { skipped.push(ref.item.name); continue; }
       const image = add('LoadImage', { image: await upload(ref.item.images[0]!) });
       model = [add('IPAdapterAdvanced', { ...(ref.face && faces.length > 1 && { attn_mask: region(faces.indexOf(ref)) }), model, ipadapter: [add('IPAdapterModelLoader', { ipadapter_file: file }), 0], clip_vision: [add('CLIPVisionLoader', { clip_name: vision }), 0], image: [image, 0], weight: ref.weight, weight_type: 'linear', combine_embeds: 'concat', start_at: 0, end_at: 1, embeds_scaling: 'V only' }), 0];
+    }
+    // 화풍 스튜디오의 대표 샘플을 화풍 참조로 적용
+    const styleRef = (q as { styleRef?: string }).styleRef;
+    if (styleRef) {
+      const file = adapters.find((m) => !/face/i.test(m));
+      if (!info.IPAdapterAdvanced || !file || !vision) skipped.push('화풍 대표 샘플');
+      else {
+        const image = add('LoadImage', { image: await upload(styleRef) });
+        model = [add('IPAdapterAdvanced', { model, ipadapter: [add('IPAdapterModelLoader', { ipadapter_file: file }), 0], clip_vision: [add('CLIPVisionLoader', { clip_name: vision }), 0], image: [image, 0], weight: q.transform.styleWeight || 0.6, weight_type: 'linear', combine_embeds: 'concat', start_at: 0, end_at: 1, embeds_scaling: 'V only' }), 0];
+      }
     }
     w[5].inputs.model = model;
     const t = q.transform;
