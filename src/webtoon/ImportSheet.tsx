@@ -1,33 +1,17 @@
 import { report, runTask } from './taskMonitor';
 // 기존 원고·데생 불러오기: 칸 감지 → 확인·보정 → 원본/작업 레이어 생성
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { toast } from 'sonner';
 import { openInNewTab } from './TabBar';
 import { useStudio } from './store';
-import { readPsdFile } from './files';
+import { ACCEPT, IMAGE_EVENT, handleFileLoad } from './fileLoad';
 import { splitCuts, type Split } from './splitCuts';
 import { RectEditor } from './RectEditor';
 import { detectPanels, type Rect } from './detect';
 import { H, W, uid } from './types';
 
 const blank = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c; };
-
-/** 파일을 800×1200 흰 종이에 비율대로 올립니다. */
-async function toPage(file: File) {
-  const page = blank();
-  const x = page.getContext('2d', { willReadFrequently: true })!;
-  x.fillStyle = '#fff';
-  x.fillRect(0, 0, W, H);
-  if (/\.psd$/i.test(file.name)) {
-    for (const item of await readPsdFile(file)) x.drawImage(item.canvas, 0, 0);
-  } else {
-    const img = await createImageBitmap(file);
-    const k = Math.min(W / img.width, H / img.height);
-    x.drawImage(img, (W - img.width * k) / 2, (H - img.height * k) / 2, img.width * k, img.height * k);
-  }
-  return page;
-}
 
 /** 아무것도 그리지 않은 빈 컷은 불러올 때 치웁니다. */
 const inked = (c?: HTMLCanvasElement) => !!c && c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data.some((v, i) => i % 4 === 3 && v > 0);
@@ -39,21 +23,24 @@ export function ImportSheet() {
   const input = useRef<HTMLInputElement>(null);
   const source = s.cut?.nodes.find((n) => n.kind === 'layer' && n.name === '원본 그림');
 
-  const load = async (file: File) => {
-    const step = async (text: string, pct: number) => { report(text, pct); await new Promise((r) => setTimeout(r, 30)); };
+  const load = async ({ page, name }: { page: HTMLCanvasElement; name: string }) => {
     try {
       await runTask('원고 불러오기', async () => {
-      await step('파일 읽는 중...', 10);
-      const page = await toPage(file);
-      await step('컷 영역 분석 중...', 50);
-      const d = page.getContext('2d')!.getImageData(0, 0, W, H).data;
-      const ink = new Uint8Array(W * H);
-      for (let i = 0; i < ink.length; i++) ink[i] = d[i * 4]! * 0.299 + d[i * 4 + 1]! * 0.587 + d[i * 4 + 2]! * 0.114 < 190 ? 1 : 0;
-      const rects = detectPanels(ink, W, H);
-      setDraft({ page, url: page.toDataURL(), rects, name: file.name.replace(/\.\w+$/, '') });
-      }).catch(() => {});
-    } catch { toast.error('파일을 읽을 수 없습니다.'); }
+        report('컷 영역 분석 중...', 50);
+        await new Promise((r) => setTimeout(r, 30));
+        const d = page.getContext('2d')!.getImageData(0, 0, W, H).data;
+        const ink = new Uint8Array(W * H);
+        for (let i = 0; i < ink.length; i++) ink[i] = d[i * 4]! * 0.299 + d[i * 4 + 1]! * 0.587 + d[i * 4 + 2]! * 0.114 < 190 ? 1 : 0;
+        const found = detectPanels(ink, W, H);
+        setDraft({ page, url: page.toDataURL(), rects: found.length ? found : [{ x: 20, y: 20, w: W - 40, h: H - 40 }], name });
+      });
+    } catch { toast.error('컷 영역을 분석하지 못했습니다.'); }
   };
+  useEffect(() => {
+    const on = (e: Event) => void load((e as CustomEvent).detail);
+    addEventListener(IMAGE_EVENT, on);
+    return () => removeEventListener(IMAGE_EVENT, on);
+  }, []);
   const [pos, setPos] = useState({ x: 80, y: 90 });
   const [busy, setBusy] = useState(false);
   const grab = useRef<{ x: number; y: number } | null>(null);
@@ -93,7 +80,7 @@ export function ImportSheet() {
   };
   return <>
     <button className="plain-button" onClick={() => input.current?.click()}>📂 원고·데생 불러오기</button>
-    <input ref={input} type="file" className="hidden" accept="image/jpeg,image/png,image/webp,.psd" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void load(f); }} />
+    <input ref={input} type="file" className="hidden" accept={ACCEPT} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; void handleFileLoad(f); }} />
     {source && lineOnly && <span className="flex gap-2 text-sm">밑그림 <button onClick={() => tint('#141414')}>검정</button><button onClick={() => tint('#3a6ea5')}>파랑</button><button onClick={() => tint('#8a8a8a')}>회색</button></span>}
     {draft && createPortal(<div role="dialog" aria-label="컷 영역 확인" className="fixed z-40 flex flex-col overflow-hidden rounded-lg border bg-desk text-sm shadow-2xl"
       style={{ left: pos.x, top: pos.y, width: 'min(900px, 90vw)', height: '75vh', minWidth: 'min(560px, 100vw)', minHeight: 360, maxWidth: '100vw', maxHeight: '100vh', resize: 'both' }}>
@@ -108,7 +95,8 @@ export function ImportSheet() {
       <div className="w-[280px] shrink-0 space-y-2 overflow-y-auto break-keep rounded-md border bg-card p-3">
         <div>빈 곳을 끌면 칸 추가, 상자를 끌면 이동, 점을 끌면 크기 조절, ×나 Delete로 삭제합니다.</div>
         <label className="flex gap-2"><input type="checkbox" checked={lineOnly} onChange={(e) => setLineOnly(e.target.checked)} />선만 추출(흑백 원고·데생)</label>
-        <fieldset className="rounded-md border p-2"><legend>레이어 자동 분리</legend>
+        <div className="flex flex-wrap gap-1">{([[false, '기본 (선화/채색)'], [true, '스마트 분리 (말칸·배경 + 인물·소품 폴더)']] as const).map(([v, name]) => <button key={name} type="button" className={'chip' + (!!split.smart === v ? ' on' : '')} aria-pressed={!!split.smart === v} onClick={() => setSplit({ ...split, smart: v })}>{name}</button>)}</div>
+        <fieldset disabled={split.smart} className="rounded-md border p-2"><legend>기본 분리 항목</legend>
           {([['line', '선화'], ['bubble', '말풍선 (추정)'], ['back', '배경 (빈 레이어)'], ['person', '인물 (빈 레이어)']] as const).map(([k, name]) => <label key={k} className="flex gap-2"><input type="checkbox" checked={split[k]} onChange={(e) => setSplit({ ...split, [k]: e.target.checked })} />{name}</label>)}
         </fieldset>
         <button className="w-full rounded-md border py-1" onClick={() => setDraft({ ...draft, rects: [{ x: 20, y: 20, w: W - 40, h: H - 40 }] })}>전체를 한 칸으로</button>

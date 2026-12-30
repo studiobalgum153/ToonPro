@@ -379,3 +379,6 @@ input[type=range] { height:3px; accent-color:var(--primary); cursor:pointer; }
 .cut-card .cut-x:hover, .cut-card .cut-x:focus-visible { opacity:1; background:#dc2626; color:#fff; }
 .cut-del { margin-left:8px; padding:2px 8px; border:1px solid var(--border); border-radius:6px; font-size:12px; white-space:nowrap; }
 .cut-del:hover { color:#dc2626; border-color:#dc2626; }
+
+.chip { border:1px solid var(--border); border-radius:999px; padding:4px 10px; font-size:12px; }
+.chip.on { background:var(--primary); border-color:var(--primary); color:var(--primary-foreground); }

@@ -1,3 +1,4 @@
+import { ACCEPT, handleFileLoad, listenDrop } from './fileLoad';
 // 서류철 클립 탭. 현재 탭은 기존 저장소에, 나머지는 IndexedDB의 tab:<id>에 보관합니다.
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
@@ -11,6 +12,8 @@ interface Tab { id: string; title: string; dirty?: boolean }
 interface Saved { doc: Doc; images: [string, Blob][]; sel?: any; zoom: number }
 interface Index { open: Tab[]; recent: Tab[]; active: string }
 let opener: ((doc: Doc, images: [string, Blob][]) => Promise<void>) | null = null;
+let tabCount = 0;
+export const openTabCount = () => tabCount;
 export const openInNewTab = (doc: Doc, images: [string, Blob][]) => opener ? opener(doc, images) : Promise.reject(new Error('탭 준비 전'));
 const label = (d: Doc) => `${d.title} · ${d.episode}${/^\d+$/.test(d.episode) ? '회' : ''}`;
 
@@ -81,6 +84,8 @@ export function TabBar() {
     setIndex({ ...base, open: [...base.open, { id, title: label(next) }], active: id });
   };
   opener = index ? add : null;
+  tabCount = index?.open.length ?? 0;
+  useEffect(() => listenDrop(), []);
 
   const close = (tab: Tab, keepChanges: boolean) => run(async () => {
     if (!index) return;
@@ -111,11 +116,6 @@ export function TabBar() {
     const scene = d.scenes[0]!;
     const cut = scene.cuts[0]!;
     await add({ ...d, title: '새 작품', episode: '1', story: '', scenes: [{ ...scene, name: '장면 1', cuts: [{ ...cut, name: '컷 1', bubbles: [] }] }] }, []);
-  });
-  const load = (f?: File) => f && run(async () => {
-    const data = JSON.parse(await f.text()) as { app: string; doc: Doc; images: Record<string, string> };
-    if (data.app !== 'toonpro' || !data.doc?.scenes) throw new Error('format');
-    await add(data.doc, await Promise.all(Object.entries(data.images).map(async ([id, url]) => [id, await (await fetch(url)).blob()] as [string, Blob])));
   });
 
   const rename = (value: string) => {
@@ -177,7 +177,7 @@ export function TabBar() {
         <button type="button" className="tab-action" disabled={busy} onClick={() => void save(current)}>저장</button>
         <button type="button" className="tab-action" disabled={busy} onClick={() => requestClose(current)}>작업 종료</button>
       </span>}
-      <input ref={file} type="file" accept=".toon,.toonpro" hidden onChange={(e) => { void load(e.target.files?.[0]); e.target.value = ''; }} />
+      <input ref={file} type="file" accept={ACCEPT} hidden onChange={(e) => { void handleFileLoad(e.target.files?.[0]); e.target.value = ''; }} />
     </div>
     {!index.open.length && <div className="welcome">
       <h2>Toon<b>Pro</b></h2>

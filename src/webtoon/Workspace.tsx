@@ -25,6 +25,7 @@ import { EngineBar } from './Engine';
 import { FolderSave } from './FolderSave';
 import { StoryPanel, CutSummary } from './StoryPanel';
 import { Tree } from './Tree';
+import { ACCEPT, handleFileLoad } from './fileLoad';
 import { Preview } from './Preview';
 import { deleteCut } from './cutDelete';
 import { AiDock, Reference, ScriptDialog, BubbleInspector } from './Panels';
@@ -66,7 +67,7 @@ function Workbench(){const s=useStudio();const [stage,setStage]=useState(3);
  <footer className="app-footer"><span className="local-status"><ShieldCheck size={12}/>원고는 이 PC에 보관됩니다</span><span>회차 진행률 <b>{p.done}/{p.total}컷</b><i className="progress-track"><i style={{width:p.percent+'%'}}/></i><b>{p.percent}%</b></span><label className="deadline">{ddayLabel(daysLeft(s.doc.deadline))}<input aria-label="마감일" type="date" value={s.doc.deadline??''} onChange={e=>s.updateDoc('마감일 변경',d=>({...d,deadline:e.target.value||null}))}/></label><span className="footer-hint">Space 이동 · 우클릭 도구 · Ctrl+K 검색</span></footer>
  <CommandDialog open={s.paletteOpen} onOpenChange={s.setPaletteOpen}><DialogTitle className="sr-only">명령 검색</DialogTitle><DialogDescription className="sr-only">작업실 명령을 검색하여 실행합니다.</DialogDescription><CommandInput placeholder="어떤 작업을 할까요?"/><CommandList><CommandEmpty>찾는 명령이 없습니다.</CommandEmpty><CommandGroup heading="작업실 명령">{actions.map(a=><CommandItem key={a.name} onSelect={()=>{a.run();s.setPaletteOpen(false)}}>{a.name}</CommandItem>)}</CommandGroup></CommandList></CommandDialog>
  {overview&&<div className="overview"><div className="panel-title"><b>컷 조감도</b><span>{s.scene?.name}</span><button aria-label="컷 조감도 닫기" onClick={()=>setOverview(false)}><X size={15}/></button></div><div>{s.scene?.cuts.map(c=><button className={s.cut?.id===c.id?'active':''} onClick={()=>{s.selectCut(c.id);setOverview(false)}} key={c.id}><span>{c.name}</span><b>{c.done?'완료':'작업 중'}</b><small>{c.bubbles.length}개 대사 · {c.nodes.filter(n=>n.kind==='layer').length}개 레이어</small><CutSummary cut={c}/></button>)}</div></div>}
- <Reference/><ScriptDialog/><input ref={file} type="file" className="hidden" accept=".psd,.psb" aria-label="PSD 가져오기" onChange={e=>{const f=e.target.files?.[0];if(f)void importFile(f);e.target.value=''}}/>
+ <Reference/><ScriptDialog/><input ref={file} type="file" className="hidden" accept={ACCEPT+",.psb"} aria-label="PSD 가져오기" onChange={e=>{const f=e.target.files?.[0];if(f)void(/\.ps[db]$/i.test(f.name)?importFile(f):handleFileLoad(f));e.target.value=''}}/>
  </div>
 }
 function LayersIcon(){return <span className="grid-icon">▦</span>}

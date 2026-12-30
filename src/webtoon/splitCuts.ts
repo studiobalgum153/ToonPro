@@ -2,13 +2,14 @@
 import { importedToNodes } from './files';
 import { H, W, uid, makeTarget, type Cut, type Point } from './types';
 import type { Rect } from './detect';
+import { smartLayers } from './smart';
 
-export interface Split { line: boolean; bubble: boolean; person: boolean; back: boolean }
+export interface Split { smart?: boolean; line: boolean; bubble: boolean; person: boolean; back: boolean }
 const make = () => Object.assign(document.createElement('canvas'), { width: W, height: H });
 const g = (c: HTMLCanvasElement) => c.getContext('2d', { willReadFrequently: true })!;
 
 /** 테두리에 닿지 않고 글자(어두운 점)를 품은 둥근 흰 영역을 말풍선으로 추정합니다. */
-function bubbleMask(img: ImageData, x0: number, y0: number, w: number, h: number) {
+export function bubbleMask(img: ImageData, x0: number, y0: number, w: number, h: number) {
   const d = img.data, seen = new Uint8Array(w * h), out = new Uint8Array(w * h);
   const bright = (i: number) => { const o = ((y0 + Math.floor(i / w)) * W + x0 + (i % w)) * 4; return d[o]! + d[o + 1]! + d[o + 2]! > 705; };
   for (let s = 0; s < w * h; s++) {
@@ -58,6 +59,15 @@ export function splitCuts(page: HTMLCanvasElement, rects: Rect[], name: string, 
     const { nodes, canvases } = importedToNodes('원본', parts);
     // 선화를 따로 뽑았다면 원본과 겹쳐 진해지지 않게 원본을 숨깁니다.
     if (split.line && lineOnly) for (const n of nodes) if (n.name === '원본 그림') n.visible = false;
+    if (split.smart) {
+      const flat = make(), c = g(flat);
+      c.fillStyle = '#fff'; c.fillRect(0, 0, W, H); c.drawImage(source, 0, 0);
+      const smart = smartLayers(flat);
+      const origin = importedToNodes('원본', [{ group: '원본', name: '원본 그림', canvas: source }]);
+      for (const n of origin.nodes) if (n.name === '원본 그림') n.visible = false;
+      nodes.splice(0, nodes.length, ...origin.nodes, ...smart.nodes);
+      canvases.splice(0, canvases.length, ...origin.canvases, ...smart.canvases);
+    }
     const panel: Point[] = [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
     const cut: Cut = { id: uid('cut'), name: `${name} ${index + 1}`, done: false, bubbles: [], nodes: [...nodes, ...makeTarget('dialogue', '대사')], panels: [panel], frame: { width: 5, color: '#111111', line: 'solid', gap: 20, margin: 20 } };
     return { cut, canvases };
