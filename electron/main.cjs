@@ -16,7 +16,9 @@ const py = args => new Promise((ok, no) => execFile(PYTHON,
 const temp = () => fs.mkdtemp(path.join(app.getPath('temp'), 'webtoon-'));
 const safe = name => String(name).replace(/[\\/:*?"<>|]/g, '-');
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
+  const closeGate = await require('./license.cjs').gate();
+  if (!closeGate) return;
   const win = new BrowserWindow({ width: 1500, height: 900,
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, webviewTag: true } });
   win.webContents.on('will-attach-webview', (e, prefs, params) => {
@@ -35,6 +37,7 @@ app.whenReady().then(() => {
   });
   win.webContents.on('will-navigate', (e, to) => { if (new URL(to).origin !== new URL(DEV ? APP_URL : web.ORIGIN).origin) e.preventDefault(); });
   win.webContents.on('preload-error', (_, file, error) => dialog.showErrorBox('ToonPro 연결 파일 오류', `${file}\n${error.message}`));
+  closeGate();
   if (!DEV) web.serve();
   win.loadURL(DEV ? APP_URL : web.ORIGIN).catch(() => dialog.showErrorBox('ToonPro',
     `${APP_URL} 에 연결하지 못했습니다.\n먼저 프로젝트 폴더에서 "npm run dev" 를 실행하거나, electron 폴더에서 "npm run dev" 로 함께 실행하세요.`));
