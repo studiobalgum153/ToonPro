@@ -71,3 +71,13 @@ ipcMain.handle('open-ai', async (_, url) => {
   aiWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   await aiWin.loadURL(url);
 });
+
+// 설치된 PC 프로그램은 새 버전을 자동으로 받아, 다음에 종료할 때 설치합니다.
+{
+  const { app: toonApp } = require('electron');
+  if (toonApp.isPackaged) toonApp.whenReady().then(() => {
+    const { autoUpdater } = require('electron-updater');
+    autoUpdater.on('error', (e) => console.error('업데이트 확인 실패:', e.message));
+    autoUpdater.checkForUpdatesAndNotify().catch(() => {});
+  });
+}

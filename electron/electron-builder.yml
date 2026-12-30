@@ -9,3 +9,4 @@ extraResources:
   - { from: ../python, to: python }
 win: { target: nsis }
 nsis: { oneClick: true, artifactName: ToonPro-Setup.exe }
+publish: { provider: github, owner: studiobalgum153, repo: ToonPro }
