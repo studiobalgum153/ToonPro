@@ -3,6 +3,7 @@ import workflow from '../../workflows/2_rough.json';
 import * as db from './storage';
 import { comfyUrl } from './ComfyHelper';
 import type { Item, Meta, Status } from './Engine';
+import type { Packed } from './sourceImport';
 
 const STYLE: Record<string, string> = { conti: 'rough sketch, pencil sketch, storyboard, monochrome, greyscale', dessin: 'detailed pencil drawing, sketch, monochrome', lineart: 'clean lineart, ink, monochrome, white background', color: 'webtoon coloring, cel shading, detailed colors' };
 type Stored = Meta & { id: string; images: string[] };
@@ -33,6 +34,15 @@ export const webTp = {
     const images = await Promise.all((await pick()).map(dataUrl));
     const list = await load(work);
     if (images.length) { list.push({ ...meta, id: crypto.randomUUID(), images }); await db.saveMeta(`sources:${work}`, list); }
+    return view(list);
+  },
+  importItems: async (work: string, entries: Packed[]) => {
+    const list = await load(work);
+    for (const { meta, files } of entries) {
+      const urls = await Promise.all(files.map((f) => dataUrl(new Blob([f.data as BlobPart], { type: /png$/i.test(f.name) ? 'image/png' : 'image/jpeg' }))));
+      list.push({ ...meta, id: crypto.randomUUID(), images: urls });
+    }
+    await db.saveMeta(`sources:${work}`, list);
     return view(list);
   },
   removeItem: async (work: string, id: string) => {

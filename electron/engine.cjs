@@ -124,6 +124,20 @@ ipcMain.handle('tp:addItem', async (_e, work, meta) => {
   writeIndex(work, [...readIndex(work), { ...meta, id, folder, files }]);
   return listItems(work);
 });
+// 화면에서 읽은 이미지를 작품 폴더에 복사합니다. 한 번에 여러 항목을 등록합니다.
+ipcMain.handle('tp:importItems', (_e, work, entries) => {
+  const list = readIndex(work), stamp = Date.now().toString(36);
+  entries.forEach(({ meta, files }, n) => {
+    const id = `${stamp}_${n}`;
+    const folder = path.join(meta.kind, `${safe(meta.name)}_${id}`);
+    const dir = path.join(library(work), folder);
+    fs.mkdirSync(dir, { recursive: true });
+    const names = files.map((f, i) => { const out = `${i + 1}${path.extname(f.name).toLowerCase()}`; fs.writeFileSync(path.join(dir, out), Buffer.from(f.data)); return out; });
+    list.push({ ...meta, id, folder, files: names });
+  });
+  writeIndex(work, list);
+  return listItems(work);
+});
 ipcMain.handle('tp:removeItem', async (_e, work, id) => {
   const list = readIndex(work), item = list.find((x) => x.id === id);
   if (item) await shell.trashItem(path.join(library(work), item.folder));

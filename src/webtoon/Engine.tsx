@@ -4,6 +4,8 @@ import { createPortal } from 'react-dom';
 import { CastSlots } from './Cast';
 import { GenerateButtons } from './Generate';
 import { webTp } from './comfy';
+import { toast } from 'sonner';
+import { groupFolder, images, pack, stem, type Entry, type Packed } from './sourceImport';
 
 const tp = () => window.tp ?? webTp;
 const mark = (k: string, v?: string) => { try { if (v) localStorage.setItem(k, v); return localStorage.getItem(k); } catch { return null; } };
@@ -19,7 +21,7 @@ declare global {
     tpProgress?(fn: (p: { message: string; percent: number }) => void): () => void;
     tp?: {
       status(): Promise<Status>; openEngine(): Promise<string>; connect(): Promise<string>;
-      items(work: string): Promise<Item[]>; addItem(work: string, meta: Meta): Promise<Item[]>; removeItem(work: string, id: string): Promise<Item[]>;
+      items(work: string): Promise<Item[]>; addItem(work: string, meta: Meta): Promise<Item[]>; importItems(work: string, entries: Packed[]): Promise<Item[]>; removeItem(work: string, id: string): Promise<Item[]>;
       install(): Promise<void>;
       profile(): Promise<PcSpec>;
       generate(q: { work: string; stage: string; label: string; text: string; cut: number; prompt: string; base: string; cast: string[] }): Promise<{ url: string; skipped: string[] }>;
@@ -38,20 +40,45 @@ function Source({ work }: { work: string }) {
   const [error, setError] = useState('');
   const run = (job: Promise<Item[]>) => job.then((list) => { setItems(list); setError(''); dispatchEvent(new Event('tp-sources')); }, (e) => setError(e.message));
   useEffect(() => { run(tp().items(work)); }, [work]);
-  const add = () => {
-    const meta: Meta = { kind, name: form.name, note: form.note, ...(kind === 'style' && { stage: form.stage }), ...(kind === 'outfits' && { owner: form.owner }), ...(kind === 'backgrounds' && { from: form.from, to: Math.max(form.from, form.to) }) };
-    run(tp().addItem(work, meta));
+  const [pending, setPending] = useState<File>();
+  const [busy, setBusy] = useState(false);
+  const base = (name: string): Meta => ({ kind, name, note: form.note, ...(kind === 'style' && { stage: form.stage }), ...(kind === 'outfits' && { owner: form.owner }), ...(kind === 'backgrounds' && { from: form.from, to: Math.max(form.from, form.to) }) });
+  const register = async (entries: Entry[]) => {
+    if (!entries.length) { setError('등록할 PNG/JPG 이미지가 없습니다.'); return; }
+    setBusy(true);
+    try {
+      setItems(await tp().importItems(work, await pack(entries)));
+      setError(''); setPending(undefined); setForm((f) => ({ ...f, name: '', note: '' }));
+      dispatchEvent(new Event('tp-sources'));
+      toast.success(`총 ${entries.length}개의 ${KINDS.find(([k]) => k === kind)![1]}(이미지 ${entries.reduce((n, x) => n + x.files.length, 0)}장)가 일괄 등록되었습니다.`);
+    } catch (e) { setError(e instanceof Error ? e.message : '등록에 실패했습니다.'); }
+    finally { setBusy(false); }
+  };
+  // 이름을 적었으면 한 묶음, 비웠으면 파일명으로 하나씩 등록합니다.
+  const pickFiles = (files: File[]) => {
+    const name = form.name.trim();
+    if (!files.length) return;
+    if (name) void register([{ meta: base(name), files }]);
+    else if (files.length === 1) { setPending(files[0]); set({ name: stem(files[0]!.name) }); }
+    else void register(files.map((f) => ({ meta: base(stem(f.name)), files: [f] })));
   };
   const set = (p: Partial<typeof form>) => setForm({ ...form, ...p });
   return <section className="space-y-2 [&_button]:rounded-md [&_button]:border [&_button]:px-2 [&_button]:py-1 [&_input]:rounded-md [&_input]:border [&_select]:rounded-md [&_select]:border [&_textarea]:w-full [&_textarea]:rounded-md [&_textarea]:border">
-    <nav>{KINDS.map(([k, label]) => <button key={k} className={k === kind ? 'font-bold border-primary' : ''} onClick={() => setKind(k)}>{label}</button>)}</nav>
+    <nav>{KINDS.map(([k, label]) => <button key={k} className={k === kind ? 'font-bold border-primary' : ''} onClick={() => { setKind(k); setPending(undefined); }}>{label}</button>)}</nav>
     {kind === 'characters' && <CastSlots />}
     <input placeholder="이름" value={form.name} onChange={(e) => set({ name: e.target.value })} />
     <textarea placeholder={kind === 'characters' ? '특징 (머리, 눈, 체형, 말투)' : '설명'} value={form.note} onChange={(e) => set({ note: e.target.value })} />
     {kind === 'style' && <label>적용 단계 <select value={form.stage} onChange={(e) => set({ stage: e.target.value })}>{STAGES.map((s) => <option key={s}>{s}</option>)}</select></label>}
     {kind === 'outfits' && <select aria-label="캐릭터" value={form.owner} onChange={(e) => set({ owner: e.target.value })}><option value="">공용</option>{items.filter((i) => i.kind === 'characters').map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}</select>}
     {kind === 'backgrounds' && <label>적용 컷 <input type="number" min={1} value={form.from} onChange={(e) => set({ from: +e.target.value })} /> ~ <input type="number" min={1} value={form.to} onChange={(e) => set({ to: +e.target.value })} /></label>}
-    <button disabled={!form.name.trim()} onClick={add}>이미지 골라 등록</button>
+    <div className="flex flex-wrap gap-1">
+      {[false, true].map((folder) => <label key={String(folder)} className="cursor-pointer rounded-md border px-2 py-1">
+        {folder ? '📁 폴더 일괄 등록' : '이미지 골라 등록'}
+        <input type="file" className="sr-only" disabled={busy} multiple accept="image/png,image/jpeg" {...(folder && { webkitdirectory: '' })}
+          onChange={(e) => { const files = images(e.target.files); e.target.value = ''; setPending(undefined); if (folder) void register(groupFolder(files, base(''))); else pickFiles(files); }} />
+      </label>)}
+      {pending && <button disabled={busy || !form.name.trim()} onClick={() => void register([{ meta: base(form.name.trim()), files: [pending] }])}>‘{pending.name}’ 등록</button>}
+    </div>
     {error && <p role="alert">{error}</p>}
     <ul>{items.filter((i) => i.kind === kind).map((i) => <li key={i.id}>
       <b>{i.name}</b> {i.stage} {i.from && `${i.from}~${i.to}컷`}
