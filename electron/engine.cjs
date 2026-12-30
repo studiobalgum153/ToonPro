@@ -112,6 +112,7 @@ ipcMain.handle('tp:rules', (_e, op, work, episode, data) => {
   }
   return out;
 });
+ipcMain.handle('tp:restart', async () => { stopEngine(); await startEngine(); await startOllama(); });
 ipcMain.handle('tp:items', (_e, work) => listItems(work));
 ipcMain.handle('tp:addItem', async (_e, work, meta) => {
   const picked = await dialog.showOpenDialog(BrowserWindow.getFocusedWindow(), { properties: ['openFile', 'multiSelections'], filters: [{ name: '이미지', extensions: ['png', 'jpg', 'jpeg'] }] });

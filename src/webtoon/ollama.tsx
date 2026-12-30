@@ -1,3 +1,4 @@
+import { report, taskSignal } from './taskMonitor';
 // 내 PC 글 엔진(Ollama). keep_alive 0: 답한 뒤 모델을 내려 그림 엔진에 그래픽 메모리를 돌려줍니다.
 import { useEffect, useState } from 'react';
 
@@ -5,10 +6,26 @@ import { assembleTextPrompt, EMPTY, type Rules } from './ruleAssembler';
 
 const URL_ = 'http://127.0.0.1:11434';
 const MODEL = 'qwen2.5:7b';
-async function ask(prompt: string, format?: 'json') {
-  const res = await fetch(`${URL_}/api/generate`, { method: 'POST', signal: AbortSignal.timeout(180000), body: JSON.stringify({ model: MODEL, prompt, stream: false, keep_alive: 0, ...(format && { format }) }) });
+async function ask(prompt: string, format?: 'json', cuts = 0) {
+  report('글 모델을 불러오는 중...');
+  const res = await fetch(`${URL_}/api/generate`, { method: 'POST', signal: taskSignal() ?? AbortSignal.timeout(600000), body: JSON.stringify({ model: MODEL, prompt, stream: true, keep_alive: 0, ...(format && { format }) }) })
+    .catch(() => { throw new Error('글 엔진(Ollama)에 연결할 수 없습니다.'); });
   if (!res.ok) throw new Error(`Ollama 오류 ${res.status}: ${(await res.text()).slice(0, 150)}`);
-  return String((await res.json()).response ?? '').trim();
+  const reader = res.body!.getReader(), decoder = new TextDecoder();
+  let rest = '', out = '';
+  for (;;) {
+    const { value, done } = await reader.read();
+    const lines = (rest + decoder.decode(value, { stream: !done })).split('\n');
+    rest = done ? '' : lines.pop()!;
+    for (const line of lines.filter(Boolean)) {
+      const part = JSON.parse(line);
+      if (part.error) throw new Error(part.error);
+      out += part.response ?? '';
+    }
+    const n = out.split('"shot"').length - 1;
+    report(cuts ? `콘티 작성 중 (${n}컷, ${out.length}자)` : `스토리 작성 중 (${out.length}자)`, cuts ? Math.min(95, Math.round((n / cuts) * 100)) : null, out.length > 0);
+    if (done) return out.trim();
+  }
 }
 
 export const writeStory = (o: Record<string, string>, rules: Rules = EMPTY) =>
@@ -22,7 +39,7 @@ JSON만 출력: {"cuts":[{"shot":"풀샷|미디엄샷|바스트샷|클로즈업|
 등록된 인물: ${names.join(', ') || '없음'}. characters에는 그 컷에 실제로 보이는 인물만 넣고, 대명사는 누구인지 판단해 등록된 이름으로 쓴다.
 
 [스토리]
-${story}`), 'json');
+${story}`), 'json', count);
   const list = JSON.parse(text).cuts;
   if (!Array.isArray(list) || !list.length) throw new Error('콘티 목록이 비어 있습니다.');
   const str = (v: unknown) => (typeof v === 'string' ? v : '');

@@ -1,3 +1,4 @@
+import { runTask, taskSignal } from './taskMonitor';
 import { splitShots, writeStory } from './ollama';
 import { AuthorRulePanel } from './AuthorRulePanel';
 import { loadRules } from './ruleAssembler';
@@ -83,12 +84,12 @@ export function StoryStudio({ onConti }: { onConti: (to?: number) => void }) {
     if (story && !confirm('지금 스토리를 새 이야기로 바꿀까요?')) return;
     setBusy(true);
     try {
-      const text = await writeStory(o, await loadRules(s.doc.title, s.doc.episode));
-      s.updateDoc('스토리 작성', (d) => ({ ...d, story: text }));
-    } catch (e) {
-      s.updateDoc('스토리 초안', (d) => ({ ...d, story: outline(o) }));
-      toast.error(`글 엔진을 쓰지 못해 빈 틀을 넣었습니다. ${e instanceof Error ? e.message : ''}`);
-    } finally { setBusy(false); }
+      await runTask('스토리 생성', async () => {
+        const signal = taskSignal()!;
+        const text = await writeStory(o, await loadRules(s.doc.title, s.doc.episode));
+        if (!signal.aborted) s.updateDoc('스토리 작성', (d) => ({ ...d, story: text }));
+      });
+    } catch { /* 작업 표시줄에서 알립니다 */ } finally { setBusy(false); }
   };
   const copy = (conti: boolean) => navigator.clipboard.writeText(prompt(o, story, conti)).then(() => toast.success('프롬프트를 복사했습니다.'), () => toast.error('복사하지 못했습니다.'));
   const [busy, setBusy] = useState(false);
@@ -106,7 +107,8 @@ export function StoryStudio({ onConti }: { onConti: (to?: number) => void }) {
     s.selectCut(scenes[0]!.cuts[0]!.id);
     onConti();
   };
-  const makeConti = async (to = 1) => {
+  const doConti = async (to: number) => {
+    const signal = taskSignal()!;
     if (busy) return;
     let rows: (ReturnType<typeof storyCuts>[number] & { prompt?: string; who?: string[] })[] = storyCuts(story);
     if (!rows.length) { toast.info('스토리를 먼저 적어 주세요.'); return; }
@@ -119,8 +121,8 @@ export function StoryStudio({ onConti }: { onConti: (to?: number) => void }) {
           ...c.dialogue.map((t, i) => ({ id: uid('b'), who: '', text: t, x: i % 2 ? 560 : 240, y: 320 + i * 180, shape: 'normal' as const })),
         ],
       }));
-    } catch { toast.info('글 엔진 분석에 실패해 문장 단위로 나눴습니다.'); }
-    finally { setBusy(false); }
+    } finally { setBusy(false); }
+    if (signal.aborted) return;
     const scenes = Array.from({ length: Math.ceil(rows.length / 6) }, (_, i) => {
       const part = rows.slice(i * 6, i * 6 + 6);
       const sc = makeScene(`콘티 장면 ${i + 1}`, part.length);
@@ -138,6 +140,7 @@ export function StoryStudio({ onConti }: { onConti: (to?: number) => void }) {
       else toast.info('컷은 나눴습니다. 그림 엔진을 켠 뒤 각 컷의 재생성을 눌러 주세요.');
     });
   };
+  const makeConti = (to = 1) => runTask('콘티 생성', () => doConti(to)).catch(() => {});
   const contiRef = useRef(makeConti);
   contiRef.current = makeConti;
   useEffect(() => {

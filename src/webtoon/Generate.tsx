@@ -1,3 +1,5 @@
+import { comfyUrl } from './ComfyHelper';
+import { report, runTask, taskSignal, watchComfy } from './taskMonitor';
 import { applyStyleTransformParams, assembleImagePayload, loadRules, loadTransform } from './ruleAssembler';
 // 컷의 설명·대사·구도를 프롬프트로 바꿔 그림을 만들고, 새 레이어로 컷에 넣습니다.
 import { useEffect, useRef, useState } from 'react';
@@ -24,7 +26,8 @@ export function GenerateButtons({ stage }: { stage: number }) {
     return () => removeEventListener('tp-generate', on);
   }, []);
 
-  const make = async (cut: Cut, index: number) => {
+  const make = async (cut: Cut, index: number, done: number, total: number) => {
+    const signal = taskSignal()!;
     const text = describe(cut);
     const english = cut.prompt || await Promise.race([toEnglish(text).catch(() => ''), new Promise<string>((ok) => setTimeout(() => ok(''), 15000))]);
     const words = WORDS.filter(([re]) => re.test(text)).map(([, w]) => w);
@@ -44,7 +47,11 @@ export function GenerateButtons({ stage }: { stage: number }) {
     const slots = slotIds(s.doc, chars);
     const cast = cutSlots(cut, slots, chars).map((n) => slots[n]!).filter(Boolean);
     const art = assembleImagePayload(await loadRules(s.doc.title, s.doc.episode));
-    const res = await (window.tp ?? webTp).generate({ transform: applyStyleTransformParams(loadTransform()), negative: art.negative, cast, work: s.doc.title, stage: target![0], label: target![1], text, cut: index, prompt: ['masterpiece, best quality, webtoon style, clean rough lineart, dynamic composition, detailed background', english || words.join(', '), art.prompt].filter(Boolean).join(', '), base: drawn ? base.toDataURL() : '' });
+    const clientId = crypto.randomUUID();
+    report(`참조 이미지 준비 중 (${done + 1}/${total}컷)`, Math.round((done / total) * 100));
+    const unwatch = watchComfy(comfyUrl(), clientId, '그림 그리는 중', done, total);
+    const res = await (window.tp ?? webTp).generate({ clientId, transform: applyStyleTransformParams(loadTransform()), negative: art.negative, cast, work: s.doc.title, stage: target![0], label: target![1], text, cut: index, prompt: ['masterpiece, best quality, webtoon style, clean rough lineart, dynamic composition, detailed background', english || words.join(', '), art.prompt].filter(Boolean).join(', '), base: drawn ? base.toDataURL() : '' }).finally(unwatch);
+    if (signal.aborted) return;
     const added = importedToNodes('AI 그림', [{ group: target![1], name: 'AI 그림', canvas: await dataUrlToCanvas(res.url) }]);
     for (const [id, c] of added.canvases) s.layers.set(id, c);
     s.updateDoc('AI 그림 생성', (d) => ({ ...d, scenes: d.scenes.map((sc) => ({ ...sc, cuts: sc.cuts.map((x) => (x.id === cut.id ? { ...x, nodes: [...x.nodes.map((n) => (n.name === 'AI 그림' ? { ...n, visible: false } : n)), ...added.nodes] } : x)) })) }));
@@ -60,11 +67,16 @@ export function GenerateButtons({ stage }: { stage: number }) {
     // 전체 생성은 내용이 있고 AI 그림이 아직 없는 컷만 그립니다.
     const list = cuts.filter(({ cut }) => (ids ? ids.includes(cut.id) : all ? describe(cut) && !cut.nodes.some((n) => n.name === 'AI 그림') : cut.id === s.cut?.id));
     if (!list.length) { toast.info('그릴 컷이 없습니다.'); return; }
+    let done = 0; // 재시도하면 끝난 컷은 건너뜁니다.
     try {
-      for (const [i, { cut, no }] of list.entries()) { setProgress(`그리는 중 ${i + 1}/${list.length}`); await make(cut, no); }
-      toast.success('그림을 컷에 넣었습니다.');
-    } catch (e) { toast.error(e instanceof Error ? e.message : '생성 실패'); }
-    finally { setProgress(''); }
+      await runTask('그림 생성', async () => {
+        const signal = taskSignal()!;
+        try {
+          while (done < list.length && !signal.aborted) { setProgress(`그리는 중 ${done + 1}/${list.length}`); await make(list[done]!.cut, list[done]!.no, done, list.length); if (!signal.aborted) done++; }
+          if (!signal.aborted) toast.success('그림을 컷에 넣었습니다.');
+        } finally { setProgress(''); }
+      });
+    } catch { /* 작업 표시줄에서 알립니다 */ } finally { setProgress(''); }
   };
 
   queue.current = (ids) => void run(false, ids);

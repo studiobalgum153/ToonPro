@@ -51,7 +51,7 @@ export const webTp = {
     await db.saveMeta(`sources:${work}`, list);
     return view(list);
   },
-  generate: async (q: { work: string; stage: string; label: string; text: string; cut: number; prompt: string; base: string; cast: string[]; transform: TransformParams }) => {
+  generate: async (q: { work: string; stage: string; label: string; text: string; cut: number; prompt: string; base: string; cast: string[]; transform: TransformParams; clientId?: string }) => {
     const w: any = structuredClone(workflow);
     const info = await (await api('/object_info')).json();
     const options = (node: string, key: string): string[] => info[node]?.input.required[key]?.[0] ?? [];
@@ -127,7 +127,7 @@ export const webTp = {
         w[5].inputs.negative = [apply, 1];
       }
     }
-    const { prompt_id } = await (await api('/prompt', { method: 'POST', body: JSON.stringify({ prompt: w }) })).json();
+    const { prompt_id } = await (await api('/prompt', { method: 'POST', body: JSON.stringify({ prompt: w, client_id: q.clientId }) })).json();
     // 1초마다 확인합니다. 대기열에서도 기록에서도 60초 동안 안 보이면 포기합니다.
     let seen = Date.now();
     const limit = Date.now() + 10 * 60000;

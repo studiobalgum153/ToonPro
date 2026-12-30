@@ -90,7 +90,7 @@ module.exports = (library, readIndex) => ipcMain.handle('tp:generate', async (_e
         w[5].inputs.negative = [apply, 1];
       }
     }
-  const { prompt_id } = await (await api('/prompt', { method: 'POST', body: JSON.stringify({ prompt: w }) })).json();
+  const { prompt_id } = await (await api('/prompt', { method: 'POST', body: JSON.stringify({ prompt: w, client_id: q.clientId }) })).json();
   const limit = Date.now() + 10 * 60000;
   while (Date.now() < limit) {
     await new Promise((r) => setTimeout(r, 1000));

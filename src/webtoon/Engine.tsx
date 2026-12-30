@@ -24,7 +24,7 @@ declare global {
       items(work: string): Promise<Item[]>; addItem(work: string, meta: Meta): Promise<Item[]>; importItems(work: string, entries: Packed[]): Promise<Item[]>; removeItem(work: string, id: string): Promise<Item[]>;
       install(): Promise<void>;
       profile(): Promise<PcSpec>;
-      generate(q: { work: string; stage: string; label: string; text: string; cut: number; prompt: string; base: string; cast: string[]; transform: import('./ruleAssembler').TransformParams }): Promise<{ url: string; skipped: string[]; warnings: string[] }>;
+      generate(q: { work: string; stage: string; label: string; text: string; cut: number; prompt: string; base: string; cast: string[]; clientId?: string; transform: import('./ruleAssembler').TransformParams }): Promise<{ url: string; skipped: string[]; warnings: string[] }>;
     };
   }
 }
