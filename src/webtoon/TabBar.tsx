@@ -1,4 +1,4 @@
-import { listenDrop } from './fileLoad';
+import { ACCEPT, handleFileLoad, listenDrop } from './fileLoad';
 // 서류철 클립 탭. 현재 탭은 기존 저장소에, 나머지는 IndexedDB의 tab:<id>에 보관합니다.
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
@@ -168,6 +168,8 @@ export function TabBar({ onTabs }: { onTabs: (activeId: string, empty: boolean) 
     await add({ ...d, title: '새 작업', episode: '1', story: '', scenes: [{ ...scene, name: '장면 1', cuts: [{ ...cut, name: '컷 1', bubbles: [] }] }] }, [], true);
   });
   const load = (f?: File) => f && run(async () => {
+    // 이미지·PSD 등은 공용 불러오기로, 작업 파일은 아래에서 새 탭으로 엽니다.
+    if (!/\.(toon|toonpro)$/i.test(f.name)) return handleFileLoad(f);
     const data = JSON.parse(await f.text()) as { app: string; doc: Doc; images: Record<string, string> };
     if (data.app !== 'toonpro' || !data.doc?.scenes) throw new Error('format');
     await add(data.doc, await Promise.all(Object.entries(data.images).map(async ([id, url]) => [id, await (await fetch(url)).blob()] as [string, Blob])));
@@ -201,7 +203,7 @@ export function TabBar({ onTabs }: { onTabs: (activeId: string, empty: boolean) 
       <button className="clip" disabled={busy} onClick={() => void blank()}>＋ 새 작업</button>
       <button className="clip" disabled={busy} onClick={() => file.current?.click()}>📂 불러오기</button>
       {index.open.length > 0 && <button className="clip clip-save" disabled={busy} title="Ctrl+S" onClick={() => void save()}>💾 저장</button>}
-      <input ref={file} type="file" accept=".toonpro" hidden onChange={(e) => { void load(e.target.files?.[0]); e.target.value = ''; }} />
+      <input ref={file} type="file" accept={ACCEPT + ',.toonpro'} hidden onChange={(e) => { void load(e.target.files?.[0]); e.target.value = ''; }} />
     </div>
     {!index.open.length && <div className="welcome">
       <svg width="88" height="88" viewBox="0 0 64 64" fill="none" stroke="#7c6cf4" strokeWidth="3" strokeLinejoin="round" aria-hidden="true"><path d="M6 6h52v52H6zM6 26l52-8M30 22v36" opacity=".45" /><path d="M46 28l12 12-18 16-8 2 2-8zM46 42l-10 12" fill="var(--card)" /></svg>
