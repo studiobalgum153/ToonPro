@@ -343,3 +343,27 @@ input[type=range] { height:3px; accent-color:var(--primary); cursor:pointer; }
 /* 모든 안내 창은 어두운 배경 + 밝은 글씨 */
 [role=dialog], [role=alertdialog] { --background:#1e2026; --foreground:#f3f3f3; --card:#262931; --card-foreground:#f3f3f3; --popover:#1e2026; --popover-foreground:#f3f3f3; --muted:#2e323b; --muted-foreground:#b9bdc7; --border:#464b57; color:#f3f3f3; color-scheme:dark; }
 [role=dialog] > div, [role=alertdialog] { color:#f3f3f3; }
+
+/* ===== 작업 탭과 시작 화면 ===== */
+.clip-root { flex-shrink:0; }
+.clips .tab-action { min-height:30px; padding:4px 12px; border:1px solid var(--border); border-radius:8px; font-size:13px; margin-bottom:3px; }
+.clips .tab-end { margin-left:auto; display:flex; gap:6px; }
+/* 열린 작업이 없으면 편집창과 미리보기를 숨깁니다. */
+.clip-root.empty { flex:1; min-height:0; overflow:auto; }
+.clip-root.empty ~ *, body:has(.clip-root.empty) .folder-save, body:has(.clip-root.empty) .workspace-bar { display:none !important; }
+.welcome { display:flex; flex-direction:column; align-items:center; gap:10px; padding:clamp(28px,9vh,96px) 20px 32px; }
+.welcome h2 { font-size:40px; font-weight:300; letter-spacing:-1px; line-height:1.1; }
+.welcome h2 b { font-weight:750; }
+.welcome > p, .welcome small { color:var(--muted-foreground); font-size:13px; }
+.welcome-actions { display:flex; flex-wrap:wrap; justify-content:center; gap:10px; margin:18px 0 14px; width:min(460px,100%); }
+.welcome-actions button { flex:1; min-width:200px; padding:13px 18px; border-radius:10px; border:1px solid var(--border); background:var(--card); font-size:14px; font-weight:600; }
+.welcome-actions button.primary, .ask button.primary { background:var(--primary); border-color:var(--primary); color:var(--primary-foreground); }
+.welcome section { width:min(460px,100%); margin-bottom:24px; font-size:13px; }
+.welcome h3 { font-size:12px; color:var(--muted-foreground); margin-bottom:4px; }
+.welcome section button { display:flex; justify-content:space-between; width:100%; padding:11px 4px; border-bottom:1px solid var(--border); text-align:left; }
+.welcome section button:hover { background:var(--accent); }
+.ask-back { position:fixed; inset:0; z-index:100; display:grid; place-items:center; padding:16px; background:#0007; }
+.ask { width:min(420px,100%); padding:22px; border-radius:14px; background:var(--card); color:var(--card-foreground); box-shadow:0 20px 60px #0005; }
+.ask p { font-weight:700; margin-bottom:4px; }
+.ask div { display:flex; justify-content:flex-end; flex-wrap:wrap; gap:8px; margin-top:18px; }
+.ask button { padding:8px 14px; border-radius:8px; border:1px solid var(--border); font-size:13px; }

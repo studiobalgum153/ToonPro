@@ -93,7 +93,7 @@ export function FolderSave() {
   };
 
   const style = { padding: '6px 10px', border: '1px solid currentColor', borderRadius: 6, fontSize: 12, cursor: 'pointer', whiteSpace: 'nowrap' } as const;
-  return <div style={{ position: 'fixed', left: 12, bottom: 12, zIndex: 40, display: 'flex', gap: 6 }} className="bg-background text-foreground">
+  return <div style={{ position: 'fixed', left: 12, bottom: 12, zIndex: 40, display: 'flex', gap: 6 }} className="folder-save bg-background text-foreground">
     <button style={style} onClick={() => void connect()}>{ready ? '📁 폴더에 저장' : root ? '📁 폴더 다시 연결' : '📁 저장 폴더 지정'}</button>
   </div>;
 }
