@@ -10,6 +10,24 @@ const ENGINE = path.join(ROOT, 'engine');
 const WORKS = path.join(ROOT, 'works');
 const URL_ = 'http://127.0.0.1:8188';
 let engine = null;
+let writer = null;
+
+// PC에 저장된 CUDA_VISIBLE_DEVICES 설정이 있어도 그림 엔진은 그래픽카드를 볼 수 있게 합니다.
+const gpuEnv = () => { const env = { ...process.env }; delete env.CUDA_VISIBLE_DEVICES; return env; };
+
+// 글 엔진(Ollama). 이미 켜져 있거나 설치되어 있지 않으면 아무것도 하지 않습니다.
+async function startOllama() {
+  if (writer || (await fetch('http://127.0.0.1:11434/api/version', { signal: AbortSignal.timeout(1500) }).then((r) => r.ok, () => false))) return;
+  const local = path.join(process.env.LOCALAPPDATA || '', 'Programs', 'Ollama', 'ollama.exe');
+  const env = { ...process.env, OLLAMA_ORIGINS: require('./web.cjs').ORIGIN };
+  // 그래픽 메모리 16GB 미만이면 글 엔진은 CPU로 돌려 그림 엔진에 양보합니다.
+  if (require('./profile.cjs')().vram < 16) env.CUDA_VISIBLE_DEVICES = '-1';
+  const models = path.join(ROOT, 'ollama', 'models');
+  if (fs.existsSync(models)) env.OLLAMA_MODELS = models;
+  writer = spawn(fs.existsSync(local) ? local : 'ollama', ['serve'], { env, windowsHide: true, stdio: 'ignore' });
+  writer.on('exit', () => { writer = null; });
+  writer.on('error', () => { writer = null; });
+}
 
 const installed = () => ['run_nvidia_gpu.bat', 'python_embeded/python.exe', 'ComfyUI/main.py'].every((f) => fs.existsSync(path.join(ENGINE, f)));
 const alive = () => fetch(`${URL_}/system_stats`, { signal: AbortSignal.timeout(1500) }).then((r) => r.ok, () => false);
@@ -19,13 +37,15 @@ async function startEngine() {
   if (engine || !installed() || (await alive())) return;
   // bat의 pause와 검은 창을 피하려고 python을 직접 실행합니다.
   const log = fs.openSync(path.join(ROOT, 'engine.log'), 'w');
-  engine = spawn(path.join(ENGINE, 'python_embeded', 'python.exe'), ['-s', path.join('ComfyUI', 'main.py'), '--windows-standalone-build', '--disable-auto-launch', '--port', '8188', '--enable-cors-header', origin, ...require('./profile.cjs')().args], { cwd: ENGINE, windowsHide: true, stdio: ['ignore', log, log] });
+  engine = spawn(path.join(ENGINE, 'python_embeded', 'python.exe'), ['-s', path.join('ComfyUI', 'main.py'), '--windows-standalone-build', '--disable-auto-launch', '--port', '8188', '--enable-cors-header', origin, ...require('./profile.cjs')().args], { cwd: ENGINE, env: gpuEnv(), windowsHide: true, stdio: ['ignore', log, log] });
   engine.on('exit', () => { engine = null; });
   engine.on('error', () => { engine = null; });
 }
 function stopEngine() {
   if (engine) spawnSync('taskkill', ['/pid', String(engine.pid), '/T', '/F'], { windowsHide: true });
   engine = null;
+  if (writer) spawnSync('taskkill', ['/pid', String(writer.pid), '/T', '/F'], { windowsHide: true });
+  writer = null;
 }
 
 const safe = (name) => {
@@ -102,5 +122,5 @@ ipcMain.handle('tp:profile', () => {
 });
 require('./installer.cjs')(ROOT, ENGINE, startEngine);
 require('./generate.cjs')(library, readIndex);
-app.whenReady().then(() => { fs.mkdirSync(WORKS, { recursive: true }); startEngine(); });
+app.whenReady().then(() => { fs.mkdirSync(WORKS, { recursive: true }); startEngine(); startOllama(); });
 app.on('will-quit', stopEngine);

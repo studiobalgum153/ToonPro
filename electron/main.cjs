@@ -7,7 +7,10 @@ const EXT = ['psd','psb','ora','tif','tiff','png','jpg','jpeg','webp','bmp'];
 // 화면은 웹 서버(개발: npm run dev → http://localhost:8080)에서 불러옵니다.
 // 다른 주소(예: 배포한 주소)를 쓰려면 WEBTOON_URL 환경 변수를 지정하세요.
 const APP_URL = process.env.WEBTOON_URL || 'http://localhost:8080';
-const PYTHON = process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
+// 다른 PC에 Python이 없어도 되도록, 그림 엔진에 들어 있는 Python을 먼저 씁니다.
+const ROOT = process.env.TOONPRO_HOME || (app.isPackaged ? 'C:\\ToonPro' : path.join(__dirname, '..', '..', 'ToonPro_data'));
+const bundled = path.join(ROOT, 'engine', 'python_embeded', 'python.exe');
+const PYTHON = process.env.PYTHON || (require('fs').existsSync(bundled) ? bundled : process.platform === 'win32' ? 'python' : 'python3');
 const py = args => new Promise((ok, no) => execFile(PYTHON,
   [path.join(web.RES, 'python', 'formats.py'), ...args], (e, _, err) => e ? no(new Error(err || e.message)) : ok()));
 const temp = () => fs.mkdtemp(path.join(app.getPath('temp'), 'webtoon-'));
