@@ -126,6 +126,12 @@ module.exports = (ROOT, ENGINE, startEngine) => {
         await run(path.join(process.env.SystemRoot, 'System32', 'tar.exe'), ['-xf', zip, '-C', nodes]);
         fs.unlinkSync(zip);
       }
+      // 도메인 웹 앱에서도 접속할 수 있게 실행 파일에 CORS 옵션을 넣습니다.
+      for (const bat of ['run_nvidia_gpu.bat']) {
+        const file = path.join(ENGINE, bat);
+        const text = fs.readFileSync(file, 'utf8');
+        if (!text.includes('--enable-cors-header')) fs.writeFileSync(file, text.replace(/^.*main\.py.*$/m, (line) => `${line.trimEnd()} --enable-cors-header *`));
+      }
       say('설치 완료. 엔진을 켜는 중입니다.', 100);
       await startEngine();
     } finally { busy = false; }

@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { toEnglish } from './ai';
+import { webTp } from './comfy';
 import { dataUrlToCanvas, importedToNodes } from './files';
 import { useStudio } from './store';
 import { H, W, type Cut } from './types';
@@ -32,7 +33,7 @@ export function GenerateButtons({ stage }: { stage: number }) {
       g.drawImage(layer, 0, 0);
       drawn ||= layer.getContext('2d')!.getImageData(0, 0, W, H).data.some((v, i) => i % 4 === 3 && v > 0);
     }
-    const res = await window.tp!.generate({ work: s.doc.title, stage: target[0], label: target[1], text, cut: index, prompt: english || words.join(', '), base: drawn ? base.toDataURL() : '' });
+    const res = await (window.tp ?? webTp).generate({ work: s.doc.title, stage: target[0], label: target[1], text, cut: index, prompt: english || words.join(', '), base: drawn ? base.toDataURL() : '' });
     const added = importedToNodes('AI 그림', [{ group: target[1], name: 'AI 그림', canvas: await dataUrlToCanvas(res.url) }]);
     for (const [id, c] of added.canvases) s.layers.set(id, c);
     s.updateDoc('AI 그림 생성', (d) => ({ ...d, scenes: d.scenes.map((sc) => ({ ...sc, cuts: sc.cuts.map((x) => (x.id === cut.id ? { ...x, nodes: [...x.nodes, ...added.nodes] } : x)) })) }));

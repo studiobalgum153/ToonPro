@@ -2,6 +2,10 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { GenerateButtons } from './Generate';
+import { webTp } from './comfy';
+
+const tp = () => window.tp ?? webTp;
+const mark = (k: string, v?: string) => { try { if (v) localStorage.setItem(k, v); return localStorage.getItem(k); } catch { return null; } };
 
 export type Status = 'connected' | 'preparing' | 'missing';
 export type Kind = 'style' | 'characters' | 'outfits' | 'backgrounds';
@@ -32,10 +36,10 @@ function Source({ work }: { work: string }) {
   const [form, setForm] = useState({ name: '', note: '', stage: '전체', owner: '', from: 1, to: 5 });
   const [error, setError] = useState('');
   const run = (job: Promise<Item[]>) => job.then((list) => { setItems(list); setError(''); }, (e) => setError(e.message));
-  useEffect(() => { run(window.tp!.items(work)); }, [work]);
+  useEffect(() => { run(tp().items(work)); }, [work]);
   const add = () => {
     const meta: Meta = { kind, name: form.name, note: form.note, ...(kind === 'style' && { stage: form.stage }), ...(kind === 'outfits' && { owner: form.owner }), ...(kind === 'backgrounds' && { from: form.from, to: Math.max(form.from, form.to) }) };
-    run(window.tp!.addItem(work, meta));
+    run(tp().addItem(work, meta));
   };
   const set = (p: Partial<typeof form>) => setForm({ ...form, ...p });
   return <section className="space-y-2 [&_button]:rounded-md [&_button]:border [&_button]:px-2 [&_button]:py-1 [&_input]:rounded-md [&_input]:border [&_select]:rounded-md [&_select]:border [&_textarea]:w-full [&_textarea]:rounded-md [&_textarea]:border">
@@ -50,7 +54,7 @@ function Source({ work }: { work: string }) {
     <ul>{items.filter((i) => i.kind === kind).map((i) => <li key={i.id}>
       <b>{i.name}</b> {i.stage} {i.from && `${i.from}~${i.to}컷`}
       <div>{i.thumbs.map((t, n) => <img key={n} src={t} alt={i.name} width={80} />)}</div>
-      <small>{i.note}</small> <button onClick={() => run(window.tp!.removeItem(work, i.id))}>삭제</button>
+      <small>{i.note}</small> <button onClick={() => run(tp().removeItem(work, i.id))}>삭제</button>
     </li>)}</ul>
   </section>;
 }
@@ -59,6 +63,16 @@ function Source({ work }: { work: string }) {
 const DOWNLOAD_URL = '';
 
 const LIGHT: Record<Status, string> = { connected: '🟢 로컬 엔진 연결됨', preparing: '🟡 엔진 준비 중', missing: '🔴 엔진 미설치' };
+
+function WebSetup({ onCheck }: { onCheck: () => void }) {
+  const btn = 'rounded-md border px-2 py-1 text-xs w-full block text-center';
+  return <>
+    <p><b>이미 설치한 PC</b>: C:\\ToonPro\\engine의 run_nvidia_gpu.bat을 켠 뒤 아래 버튼을 누르세요. 브라우저가 “로컬 네트워크 접근”을 물으면 <b>허용</b>해 주세요.</p>
+    <button className={btn} onClick={onCheck}>연결 다시 확인</button>
+    <p><b>처음 설치하는 PC</b>: 브라우저는 PC 사양을 읽거나 파일을 설치할 수 없습니다. PC 프로그램의 설치 도우미로 설치해 주세요.</p>
+    {DOWNLOAD_URL ? <a className={btn} href={DOWNLOAD_URL}>⬇ PC 프로그램 내려받기</a> : <p>설치 파일 주소가 아직 등록되지 않았습니다. 제작자에게 설치 파일을 요청해 주세요.</p>}
+  </>;
+}
 
 export function EngineBar({ work, stage }: { work: string; stage: number }) {
   const [desktop, setDesktop] = useState(false);
@@ -74,26 +88,24 @@ export function EngineBar({ work, stage }: { work: string; stage: number }) {
     setError(''); setInstalling(true);
     window.tp!.install().then(check, (e) => setError(e.message)).finally(() => setInstalling(false));
   };
-  const check = () => window.tp?.status().then((s) => { setStatus(s); return s; });
+  const check = () => tp().status().then((s) => { setStatus(s); if (s === 'connected') mark('toonpro.engine.ok', '1'); return s; });
   useEffect(() => {
-    if (!window.tp) return;
-    setDesktop(true);
-    check()?.then((s) => { if (s === 'missing') setPanel('setup'); });
-    const t = setInterval(check, 3000);
+    setDesktop(!!window.tp);
+    // 한 번도 연결된 적 없는 PC에서만 도우미를 자동으로 한 번 띄웁니다.
+    check().then((s) => { if (s === 'missing' && !mark('toonpro.engine.ok') && !mark('toonpro.setup.seen')) { mark('toonpro.setup.seen', '1'); setPanel('setup'); } });
+    const t = setInterval(check, 5000);
     return () => clearInterval(t);
   }, []);
-  if (!desktop && DOWNLOAD_URL) return <a className="rounded-md border px-2 py-1 text-xs" href={DOWNLOAD_URL}>⬇ PC 프로그램 내려받기</a>;
-  if (!desktop) return <span className="text-xs opacity-60">{navigator.userAgent.includes('Electron') ? '🔴 PC 연결 파일(electron/preload.cjs)이 옛 버전입니다' : '⚪ 브라우저에서 열림 · 엔진은 PC 프로그램에서 작동'}</span>;
   const btn = 'rounded-md border px-2 py-1 text-xs';
   return <>
-    <button className={btn} title="엔진 폴더 열기" onClick={() => window.tp!.openEngine()}>{LIGHT[status]}</button>
+    <button className={btn} title={desktop ? "엔진 폴더 열기" : "연결 상태 확인"} onClick={() => (desktop ? window.tp!.openEngine() : check())}>{!desktop && status === 'missing' ? '🔴 엔진 연결 안 됨' : LIGHT[status]}</button>
     <button className={btn} title="엔진 설치 도우미" onClick={() => setPanel('setup')}>🛠 엔진 설치 도우미</button>
     <button className={btn} onClick={() => setPanel('source')}>작품 소스</button>
     {status === 'connected' && <GenerateButtons stage={stage} />}
     {panel && createPortal(<div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-black/60">
       <div style={{ background: '#1e2026', color: '#f3f3f3', colorScheme: 'dark' }} className="max-h-[85vh] w-[520px] space-y-3 overflow-auto rounded-lg border p-4 text-sm [&_input]:bg-transparent [&_textarea]:bg-transparent">
         <div className="flex justify-between"><b>{panel === 'setup' ? '엔진 설치 도우미' : `작품 소스 · ${work}`}</b><button onClick={() => setPanel('')}>✕ 닫기</button></div>
-        {panel === 'setup' ? <>
+        {panel === 'setup' && !desktop ? <WebSetup onCheck={check} /> : panel === 'setup' ? <>
           <p>지금 상태: {LIGHT[status]}</p>
           {spec && <p>{spec.ok ? '✅' : '⚠️'} 내 PC: {spec.name || 'NVIDIA 그래픽카드 없음'} · 그래픽 메모리 {spec.vram}GB · RAM {spec.ram}GB</p>}
           {spec && <p><b>{TIER[spec.tier]}</b><br />남은 저장 공간 {spec.freeGB}GB{!spec.installed && spec.freeGB < 30 ? ' — 30GB 이상이 필요합니다.' : ''}</p>}
