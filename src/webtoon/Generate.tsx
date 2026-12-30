@@ -1,4 +1,4 @@
-import { assembleImagePayload, loadRules } from './ruleAssembler';
+import { applyStyleTransformParams, assembleImagePayload, loadRules, loadTransform } from './ruleAssembler';
 // 컷의 설명·대사·구도를 프롬프트로 바꿔 그림을 만들고, 새 레이어로 컷에 넣습니다.
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
@@ -44,11 +44,12 @@ export function GenerateButtons({ stage }: { stage: number }) {
     const slots = slotIds(s.doc, chars);
     const cast = cutSlots(cut, slots, chars).map((n) => slots[n]!).filter(Boolean);
     const art = assembleImagePayload(await loadRules(s.doc.title, s.doc.episode));
-    const res = await (window.tp ?? webTp).generate({ negative: art.negative, cast, work: s.doc.title, stage: target![0], label: target![1], text, cut: index, prompt: ['masterpiece, best quality, webtoon style, clean rough lineart, dynamic composition, detailed background', english || words.join(', '), art.prompt].filter(Boolean).join(', '), base: drawn ? base.toDataURL() : '' });
+    const res = await (window.tp ?? webTp).generate({ transform: applyStyleTransformParams(loadTransform()), negative: art.negative, cast, work: s.doc.title, stage: target![0], label: target![1], text, cut: index, prompt: ['masterpiece, best quality, webtoon style, clean rough lineart, dynamic composition, detailed background', english || words.join(', '), art.prompt].filter(Boolean).join(', '), base: drawn ? base.toDataURL() : '' });
     const added = importedToNodes('AI 그림', [{ group: target![1], name: 'AI 그림', canvas: await dataUrlToCanvas(res.url) }]);
     for (const [id, c] of added.canvases) s.layers.set(id, c);
     s.updateDoc('AI 그림 생성', (d) => ({ ...d, scenes: d.scenes.map((sc) => ({ ...sc, cuts: sc.cuts.map((x) => (x.id === cut.id ? { ...x, nodes: [...x.nodes.map((n) => (n.name === 'AI 그림' ? { ...n, visible: false } : n)), ...added.nodes] } : x)) })) }));
     for (const [id] of added.canvases) s.touch(cut.id, id);
+    if (res.warnings.length) toast.warning(res.warnings.join(', '));
     if (res.skipped.length) toast.info(`참조 이미지를 쓰지 못했습니다: ${res.skipped.join(', ')}`);
   };
 

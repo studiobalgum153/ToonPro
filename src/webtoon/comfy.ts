@@ -3,6 +3,7 @@ import workflow from '../../workflows/2_rough.json';
 import * as db from './storage';
 import { comfyUrl } from './ComfyHelper';
 import type { Item, Meta, Status } from './Engine';
+import type { TransformParams } from './ruleAssembler';
 import type { Packed } from './sourceImport';
 
 const STYLE: Record<string, string> = { conti: 'rough sketch, pencil sketch, storyboard, monochrome, greyscale', dessin: 'detailed pencil drawing, sketch, monochrome', lineart: 'clean lineart, ink, monochrome, white background', color: 'webtoon coloring, cel shading, detailed colors' };
@@ -50,7 +51,7 @@ export const webTp = {
     await db.saveMeta(`sources:${work}`, list);
     return view(list);
   },
-  generate: async (q: { work: string; stage: string; label: string; text: string; cut: number; prompt: string; base: string; cast: string[] }) => {
+  generate: async (q: { work: string; stage: string; label: string; text: string; cut: number; prompt: string; base: string; cast: string[]; transform: TransformParams }) => {
     const w: any = structuredClone(workflow);
     const info = await (await api('/object_info')).json();
     const options = (node: string, key: string): string[] => info[node]?.input.required[key]?.[0] ?? [];
@@ -68,7 +69,7 @@ export const webTp = {
       for (const o of items.filter((x) => x.kind === 'outfits' && x.owner === item.id && q.text.includes(x.name))) { notes.push(o.note); refs.push({ item: o, face: false, weight: 0.3 }); }
       refs.push({ item, face: item.kind === 'characters', weight: item.kind === 'characters' ? 0.7 : 0.35 });
     }
-    w[2].inputs.text = [q.prompt, ...notes.filter((n) => n && !/[가-힣]/.test(n)), STYLE[q.stage]].filter(Boolean).join(', ');
+    w[2].inputs.text = [q.prompt, q.transform.prompt, ...notes.filter((n) => n && !/[가-힣]/.test(n)), STYLE[q.stage]].filter(Boolean).join(', ');
     if (q.stage === 'color') w[3].inputs.text = 'text, speech bubble, watermark, monochrome, greyscale, worst quality, low quality';
     const vram = (await (await api('/system_stats')).json()).devices?.[0]?.vram_total ?? 0;
     const high = vram >= 10 * 2 ** 30;
@@ -89,25 +90,42 @@ export const webTp = {
   };
   let model: [string, number] = ['1', 0];
     for (const ref of refs) {
+      if (q.transform.styleWeight && (ref.face || ref.item.kind === 'style')) ref.weight = q.transform.styleWeight;
       const file = adapters.find((m) => /face/i.test(m) === ref.face);
       if (!info.IPAdapterAdvanced || !file || !vision) { skipped.push(ref.item.name); continue; }
       const image = add('LoadImage', { image: await upload(ref.item.images[0]!) });
       model = [add('IPAdapterAdvanced', { ...(ref.face && faces.length > 1 && { attn_mask: region(faces.indexOf(ref)) }), model, ipadapter: [add('IPAdapterModelLoader', { ipadapter_file: file }), 0], clip_vision: [add('CLIPVisionLoader', { clip_name: vision }), 0], image: [image, 0], weight: ref.weight, weight_type: 'linear', combine_embeds: 'concat', start_at: 0, end_at: 1, embeds_scaling: 'V only' }), 0];
     }
     w[5].inputs.model = model;
+    const t = q.transform;
+    const warnings: string[] = [];
     if (q.base && q.stage !== 'conti') {
       const src = add('LoadImage', { image: await upload(q.base) });
       const scaled = add('ImageScale', { image: [src, 0], upscale_method: 'lanczos', width: w[4].inputs.width, height: w[4].inputs.height, crop: 'disabled' });
       w[5].inputs.latent_image = [add('VAEEncode', { pixels: [scaled, 0], vae: ['1', 2] }), 0];
-      w[5].inputs.denoise = ({ dessin: 0.65, lineart: 0.6, color: 0.7 } as Record<string, number>)[q.stage] ?? 0.65;
-    }
-    const canny = options('ControlNetLoader', 'control_net_name').find((m) => /canny/i.test(m));
-    if (q.base && q.stage !== 'conti' && canny) {
-      const image = add('LoadImage', { image: await upload(q.base) });
-      const edge = add('Canny', { image: [image, 0], low_threshold: 0.2, high_threshold: 0.6 });
-      const apply = add('ControlNetApplyAdvanced', { positive: ['2', 0], negative: ['3', 0], control_net: [add('ControlNetLoader', { control_net_name: canny }), 0], image: [edge, 0], strength: q.stage === 'dessin' ? 0.5 : 0.8, start_percent: 0, end_percent: 1 });
-      w[5].inputs.positive = [apply, 0];
-      w[5].inputs.negative = [apply, 1];
+      // 채색 단계는 색이 입혀지도록 0.7 이상으로 둡니다.
+      w[5].inputs.denoise = q.stage === 'color' ? Math.max(t.denoise, 0.7) : t.denoise;
+      const nets = options('ControlNetLoader', 'control_net_name');
+      const union = nets.find((m) => /union/i.test(m));
+      const canny = nets.find((m) => /canny|lineart/i.test(m));
+      const PRE: Record<string, string[]> = { softedge: ['HEDPreprocessor', 'PiDiNetPreprocessor', 'TEEDPreprocessor'], openpose: ['DWPreprocessor', 'OpenposePreprocessor'] };
+      for (const c of t.controls as { type: string; strength: number }[]) {
+        let type: string = c.type;
+        let pre = type === 'lineart' ? 'Canny' : PRE[type]!.find((n) => info[n]);
+        let net = type === 'lineart' ? (canny ?? union) : (nets.find((m) => (type === 'openpose' ? /openpose/i : /softedge|hed/i).test(m)) ?? union);
+        if (!pre || !net) {
+          warnings.push(`${type} 도구가 없어 ${type === 'openpose' ? '건너뜁니다' : '윤곽선(Canny)으로 대신합니다'}`);
+          if (type === 'openpose') continue;
+          type = 'lineart'; pre = 'Canny'; net = canny ?? union;
+        }
+        if (!net) continue;
+        const edge = add(pre, pre === 'Canny' ? { image: [src, 0], low_threshold: 0.2, high_threshold: 0.6 } : { image: [src, 0] });
+        let loader = add('ControlNetLoader', { control_net_name: net });
+        if (net === union) loader = add('SetUnionControlNetType', { control_net: [loader, 0], type: { openpose: 'openpose', softedge: 'hed/pidi/scribble/ted', lineart: 'canny/lineart/anime_lineart/mlsd' }[type as 'lineart'] });
+        const apply = add('ControlNetApplyAdvanced', { positive: w[5].inputs.positive, negative: w[5].inputs.negative, control_net: [loader, 0], image: [edge, 0], strength: c.strength, start_percent: 0, end_percent: 1 });
+        w[5].inputs.positive = [apply, 0];
+        w[5].inputs.negative = [apply, 1];
+      }
     }
     const { prompt_id } = await (await api('/prompt', { method: 'POST', body: JSON.stringify({ prompt: w }) })).json();
     // 1초마다 확인합니다. 대기열에서도 기록에서도 60초 동안 안 보이면 포기합니다.
@@ -120,7 +138,7 @@ export const webTp = {
         const failed = job.status?.messages?.find((m: any) => m[0] === 'execution_error')?.[1];
         if (failed) throw new Error(`${failed.node_type} 노드 오류: ${String(failed.exception_message).slice(0, 200)}`);
         const out = Object.values<any>(job.outputs ?? {}).flatMap((o) => o.images ?? [])[0];
-        if (out) return { url: await dataUrl(await (await api(`/view?${new URLSearchParams(out)}`)).blob()), skipped };
+        if (out) return { url: await dataUrl(await (await api(`/view?${new URLSearchParams(out)}`)).blob()), skipped, warnings };
         if (job.status?.completed || job.status?.status_str === 'error') throw new Error('완성된 이미지가 없습니다. ComfyUI 창의 오류를 확인해 주세요.');
       }
       const queue = await (await api('/queue')).json();

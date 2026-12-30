@@ -49,3 +49,23 @@ export function assembleImagePayload(r: Rules) {
     negative: [preset?.negative, ...lines.filter((l) => l.startsWith('-')).map((l) => l.slice(1))].filter(Boolean).join(', '),
   };
 }
+
+export type SketchType = 'line' | 'realistic' | 'rough';
+export interface Transform { sketch: SketchType; level: 1 | 2 | 3; fine: number }
+export interface TransformParams { controls: { type: 'lineart' | 'softedge' | 'openpose'; strength: number }[]; denoise: number; styleWeight: number; prompt: string }
+export const loadTransform = (): Transform => ({ sketch: 'line', level: 1, fine: 0, ...read('toonpro.transform') });
+export const saveTransform = (t: Transform) => localStorage.setItem('toonpro.transform', JSON.stringify(t));
+
+/** 밑그림 유형과 변환 단계를 ControlNet·IP-Adapter 값으로 바꿉니다. fine은 선 구속 강도 보정(-0.2~0.2). */
+export function applyStyleTransformParams({ sketch, level, fine }: Transform): TransformParams {
+  const c = (type: TransformParams['controls'][number]['type'], s: number) => ({ type, strength: Math.round(Math.min(1, Math.max(0.1, s + fine)) * 100) / 100 });
+  const semi = '(semi-realistic, detailed anatomy, dramatic lighting:1.25)';
+  if (level === 1) return { controls: [c('lineart', 0.9)], denoise: 0.45, styleWeight: 0, prompt: '' };
+  if (level === 2) {
+    if (sketch === 'realistic') return { controls: [c('softedge', 0.6)], denoise: 0.75, styleWeight: 0.8, prompt: '' };
+    return { controls: [c('lineart', sketch === 'rough' ? 0.5 : 0.7)], denoise: sketch === 'rough' ? 0.85 : 0.6, styleWeight: 0.8, prompt: '' };
+  }
+  if (sketch === 'realistic') return { controls: [c('openpose', 0.7), c('softedge', 0.45)], denoise: 0.95, styleWeight: 0.95, prompt: '(anime style, stylized proportions, expressive eyes:1.25)' };
+  if (sketch === 'rough') return { controls: [c('lineart', 0.4)], denoise: 0.95, styleWeight: 0.95, prompt: '(highly detailed:1.2)' };
+  return { controls: [c('softedge', 0.5)], denoise: 0.85, styleWeight: 0.95, prompt: semi };
+}

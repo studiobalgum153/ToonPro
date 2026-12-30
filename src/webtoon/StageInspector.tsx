@@ -1,3 +1,4 @@
+import { StyleTransformControl } from './StyleTransformControl';
 // 공정 단계별 옵션 패널: 가이드, 데생 레이어, 팔레트, 말풍선, 효과 일괄 적용.
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { toast } from 'sonner';
@@ -75,7 +76,7 @@ export function StageSide({ stage, tree, exportFile }: { stage: number; tree: Re
   const pen = (name: string, color?: string) => { s.setTool('brush'); s.setPen(name); if (color) s.setColor(color); };
   const size = <label className="flex w-full gap-2">굵기 {s.size}px<input type="range" min="1" max="100" className="flex-1" value={s.size} onChange={(e) => s.setSize(+e.target.value)} /></label>;
 
-  return <div className="flex w-80 shrink-0 flex-col border-l bg-card text-sm">
+  return <div className="flex w-80 shrink-0 flex-col border-l bg-card text-sm"><StyleTransformControl />
     <div className="flex gap-2 p-2"><Btn on={tab === 'opt'} onClick={() => setTab('opt')}>공정 옵션</Btn><Btn on={tab === 'tree'} onClick={() => setTab('tree')}>레이어 트리</Btn></div>
     {tab === 'tree' ? <div className="flex min-h-0 flex-1 justify-center">{tree}</div> : <div className="min-h-0 flex-1 space-y-2 overflow-auto p-2">
       {stage === 2 && <>

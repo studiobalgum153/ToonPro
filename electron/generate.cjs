@@ -31,7 +31,7 @@ module.exports = (library, readIndex) => ipcMain.handle('tp:generate', async (_e
     for (const o of items.filter((x) => x.kind === 'outfits' && x.owner === item.id)) if (q.text.includes(o.name)) notes.push(o.note);
     refs.push({ item, face: item.kind === 'characters', weight: item.kind === 'characters' ? 0.7 : 0.35 });
   }
-  w[2].inputs.text = [q.prompt, ...notes.filter((n) => n && !/[가-힣]/.test(n)), STYLE[q.stage]].filter(Boolean).join(', ');
+  w[2].inputs.text = [q.prompt, q.transform.prompt, ...notes.filter((n) => n && !/[가-힣]/.test(n)), STYLE[q.stage]].filter(Boolean).join(', ');
   if (q.stage === 'color') w[3].inputs.text = 'text, speech bubble, watermark, monochrome, greyscale, worst quality, low quality';
   if (q.negative) w[3].inputs.text += `, ${q.negative}`;
   const { width, height } = require('./profile.cjs')();
@@ -52,6 +52,7 @@ module.exports = (library, readIndex) => ipcMain.handle('tp:generate', async (_e
   };
   let model = ['1', 0];
   for (const ref of refs) {
+      if (q.transform.styleWeight && (ref.face || ref.item.kind === 'style')) ref.weight = q.transform.styleWeight;
     const file = adapters.find((m) => /face/i.test(m) === ref.face);
     if (!info.IPAdapterAdvanced || !file || !vision) { skipped.push(ref.item.name); continue; }
     const image = add('LoadImage', { image: await upload(fs.readFileSync(path.join(library(q.work), ref.item.folder, ref.item.files[0]))) });
@@ -59,23 +60,36 @@ module.exports = (library, readIndex) => ipcMain.handle('tp:generate', async (_e
   }
   w[5].inputs.model = model;
 
-  if (q.base && q.stage !== 'conti') {
-    const src = add('LoadImage', { image: await upload(Buffer.from(q.base.split(',')[1], 'base64')) });
-    const scaled = add('ImageScale', { image: [src, 0], upscale_method: 'lanczos', width, height, crop: 'disabled' });
-    w[5].inputs.latent_image = [add('VAEEncode', { pixels: [scaled, 0], vae: ['1', 2] }), 0];
-    w[5].inputs.denoise = { dessin: 0.65, lineart: 0.6, color: 0.7 }[q.stage] ?? 0.65;
-  }
-
-  const canny = options('ControlNetLoader', 'control_net_name').find((m) => /canny/i.test(m));
-  if (q.base && q.stage !== 'conti' && canny) {
-    const image = add('LoadImage', { image: await upload(Buffer.from(q.base.split(',')[1], 'base64')) });
-    // 선은 어두운 색이라 그대로 외곽선 검출에 씁니다.
-    const edge = add('Canny', { image: [image, 0], low_threshold: 0.2, high_threshold: 0.6 });
-    const apply = add('ControlNetApplyAdvanced', { positive: ['2', 0], negative: ['3', 0], control_net: [add('ControlNetLoader', { control_net_name: canny }), 0], image: [edge, 0], strength: q.stage === 'dessin' ? 0.5 : 0.8, start_percent: 0, end_percent: 1 });
-    w[5].inputs.positive = [apply, 0];
-    w[5].inputs.negative = [apply, 1];
-  }
-
+    const t = q.transform;
+    const warnings = [];
+    if (q.base && q.stage !== 'conti') {
+      const src = add('LoadImage', { image: await upload(Buffer.from(q.base.split(',')[1], 'base64')) });
+      const scaled = add('ImageScale', { image: [src, 0], upscale_method: 'lanczos', width: w[4].inputs.width, height: w[4].inputs.height, crop: 'disabled' });
+      w[5].inputs.latent_image = [add('VAEEncode', { pixels: [scaled, 0], vae: ['1', 2] }), 0];
+      // 채색 단계는 색이 입혀지도록 0.7 이상으로 둡니다.
+      w[5].inputs.denoise = q.stage === 'color' ? Math.max(t.denoise, 0.7) : t.denoise;
+      const nets = options('ControlNetLoader', 'control_net_name');
+      const union = nets.find((m) => /union/i.test(m));
+      const canny = nets.find((m) => /canny|lineart/i.test(m));
+      const PRE = { softedge: ['HEDPreprocessor', 'PiDiNetPreprocessor', 'TEEDPreprocessor'], openpose: ['DWPreprocessor', 'OpenposePreprocessor'] };
+      for (const c of t.controls) {
+        let type = c.type;
+        let pre = type === 'lineart' ? 'Canny' : PRE[type].find((n) => info[n]);
+        let net = type === 'lineart' ? (canny ?? union) : (nets.find((m) => (type === 'openpose' ? /openpose/i : /softedge|hed/i).test(m)) ?? union);
+        if (!pre || !net) {
+          warnings.push(`${type} 도구가 없어 ${type === 'openpose' ? '건너뜁니다' : '윤곽선(Canny)으로 대신합니다'}`);
+          if (type === 'openpose') continue;
+          type = 'lineart'; pre = 'Canny'; net = canny ?? union;
+        }
+        if (!net) continue;
+        const edge = add(pre, pre === 'Canny' ? { image: [src, 0], low_threshold: 0.2, high_threshold: 0.6 } : { image: [src, 0] });
+        let loader = add('ControlNetLoader', { control_net_name: net });
+        if (net === union) loader = add('SetUnionControlNetType', { control_net: [loader, 0], type: { openpose: 'openpose', softedge: 'hed/pidi/scribble/ted', lineart: 'canny/lineart/anime_lineart/mlsd' }[type] });
+        const apply = add('ControlNetApplyAdvanced', { positive: w[5].inputs.positive, negative: w[5].inputs.negative, control_net: [loader, 0], image: [edge, 0], strength: c.strength, start_percent: 0, end_percent: 1 });
+        w[5].inputs.positive = [apply, 0];
+        w[5].inputs.negative = [apply, 1];
+      }
+    }
   const { prompt_id } = await (await api('/prompt', { method: 'POST', body: JSON.stringify({ prompt: w }) })).json();
   const limit = Date.now() + 10 * 60000;
   while (Date.now() < limit) {
@@ -87,7 +101,7 @@ module.exports = (library, readIndex) => ipcMain.handle('tp:generate', async (_e
     const out = Object.values(job.outputs ?? {}).flatMap((o) => o.images ?? [])[0];
     if (!out) throw new Error('완성된 이미지가 없습니다. engine.log를 확인해 주세요.');
     const png = Buffer.from(await (await api(`/view?${new URLSearchParams(out)}`)).arrayBuffer());
-    return { url: `data:image/png;base64,${png.toString('base64')}`, skipped };
+    return { url: `data:image/png;base64,${png.toString('base64')}`, skipped, warnings };
   }
   throw new Error('10분 안에 끝나지 않았습니다.');
 });
