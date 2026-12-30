@@ -1,6 +1,7 @@
 // PC 프로그램 전용: 엔진 상태등, 초기 세팅, 작품 소스 창.
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { CastSlots } from './Cast';
 import { GenerateButtons } from './Generate';
 import { webTp } from './comfy';
 
@@ -21,7 +22,7 @@ declare global {
       items(work: string): Promise<Item[]>; addItem(work: string, meta: Meta): Promise<Item[]>; removeItem(work: string, id: string): Promise<Item[]>;
       install(): Promise<void>;
       profile(): Promise<PcSpec>;
-      generate(q: { work: string; stage: string; label: string; text: string; cut: number; prompt: string; base: string }): Promise<{ url: string; skipped: string[] }>;
+      generate(q: { work: string; stage: string; label: string; text: string; cut: number; prompt: string; base: string; cast: string[] }): Promise<{ url: string; skipped: string[] }>;
     };
   }
 }
@@ -35,7 +36,7 @@ function Source({ work }: { work: string }) {
   const [items, setItems] = useState<Item[]>([]);
   const [form, setForm] = useState({ name: '', note: '', stage: '전체', owner: '', from: 1, to: 5 });
   const [error, setError] = useState('');
-  const run = (job: Promise<Item[]>) => job.then((list) => { setItems(list); setError(''); }, (e) => setError(e.message));
+  const run = (job: Promise<Item[]>) => job.then((list) => { setItems(list); setError(''); dispatchEvent(new Event('tp-sources')); }, (e) => setError(e.message));
   useEffect(() => { run(tp().items(work)); }, [work]);
   const add = () => {
     const meta: Meta = { kind, name: form.name, note: form.note, ...(kind === 'style' && { stage: form.stage }), ...(kind === 'outfits' && { owner: form.owner }), ...(kind === 'backgrounds' && { from: form.from, to: Math.max(form.from, form.to) }) };
@@ -44,6 +45,7 @@ function Source({ work }: { work: string }) {
   const set = (p: Partial<typeof form>) => setForm({ ...form, ...p });
   return <section className="space-y-2 [&_button]:rounded-md [&_button]:border [&_button]:px-2 [&_button]:py-1 [&_input]:rounded-md [&_input]:border [&_select]:rounded-md [&_select]:border [&_textarea]:w-full [&_textarea]:rounded-md [&_textarea]:border">
     <nav>{KINDS.map(([k, label]) => <button key={k} className={k === kind ? 'font-bold border-primary' : ''} onClick={() => setKind(k)}>{label}</button>)}</nav>
+    {kind === 'characters' && <CastSlots />}
     <input placeholder="이름" value={form.name} onChange={(e) => set({ name: e.target.value })} />
     <textarea placeholder={kind === 'characters' ? '특징 (머리, 눈, 체형, 말투)' : '설명'} value={form.note} onChange={(e) => set({ note: e.target.value })} />
     {kind === 'style' && <label>적용 단계 <select value={form.stage} onChange={(e) => set({ stage: e.target.value })}>{STAGES.map((s) => <option key={s}>{s}</option>)}</select></label>}

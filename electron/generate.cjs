@@ -24,8 +24,8 @@ module.exports = (library, readIndex) => ipcMain.handle('tp:generate', async (_e
   const items = readIndex(q.work), notes = [], refs = [], skipped = [];
   const style = items.find((i) => i.kind === 'style' && i.stage === q.label) ?? items.find((i) => i.kind === 'style' && i.stage === '전체');
   if (style) refs.push({ item: style, face: false, weight: 0.6 });
-  for (const item of items) {
-    const here = item.kind === 'characters' ? q.text.includes(item.name) : item.kind === 'backgrounds' ? q.cut >= item.from && q.cut <= item.to : false;
+  for (const item of [...items].sort((a, b) => q.cast.indexOf(a.id) - q.cast.indexOf(b.id))) {
+    const here = item.kind === 'characters' ? q.cast.includes(item.id) : item.kind === 'backgrounds' ? q.cut >= item.from && q.cut <= item.to : false;
     if (!here) continue;
     notes.push(item.note);
     for (const o of items.filter((x) => x.kind === 'outfits' && x.owner === item.id)) if (q.text.includes(o.name)) notes.push(o.note);
@@ -41,12 +41,20 @@ module.exports = (library, readIndex) => ipcMain.handle('tp:generate', async (_e
   const add = (class_type, inputs) => { w[++id] = { class_type, inputs }; return String(id); };
   const adapters = options('IPAdapterModelLoader', 'ipadapter_file').filter((m) => /sdxl/i.test(m));
   const vision = options('CLIPVisionLoader', 'clip_name').find((m) => /ViT-H/i.test(m));
+  // 인물이 둘 이상이면 얼굴이 섞이지 않도록 화면을 좌우로 나눠 각자에게 적용합니다.
+  const faces = refs.filter((r) => r.face);
+  const region = (i) => {
+    const part = Math.floor(width / faces.length);
+    const none = add('SolidMask', { value: 0, width, height });
+    const one = add('SolidMask', { value: 1, width: part, height });
+    return [add('MaskComposite', { destination: [none, 0], source: [one, 0], x: i * part, y: 0, operation: 'add' }), 0];
+  };
   let model = ['1', 0];
   for (const ref of refs) {
     const file = adapters.find((m) => /face/i.test(m) === ref.face);
     if (!info.IPAdapterAdvanced || !file || !vision) { skipped.push(ref.item.name); continue; }
     const image = add('LoadImage', { image: await upload(fs.readFileSync(path.join(library(q.work), ref.item.folder, ref.item.files[0]))) });
-    model = [add('IPAdapterAdvanced', { model, ipadapter: [add('IPAdapterModelLoader', { ipadapter_file: file }), 0], clip_vision: [add('CLIPVisionLoader', { clip_name: vision }), 0], image: [image, 0], weight: ref.weight, weight_type: 'linear', combine_embeds: 'concat', start_at: 0, end_at: 1, embeds_scaling: 'V only' }), 0];
+    model = [add('IPAdapterAdvanced', { ...(ref.face && faces.length > 1 && { attn_mask: region(faces.indexOf(ref)) }), model, ipadapter: [add('IPAdapterModelLoader', { ipadapter_file: file }), 0], clip_vision: [add('CLIPVisionLoader', { clip_name: vision }), 0], image: [image, 0], weight: ref.weight, weight_type: 'linear', combine_embeds: 'concat', start_at: 0, end_at: 1, embeds_scaling: 'V only' }), 0];
   }
   w[5].inputs.model = model;
 

@@ -33,6 +33,8 @@ export interface Bubble {
 }
 
 export interface Cut {
+  cast?: number[];
+  who?: string[];
   id: string;
   name: string;
   done: boolean;
@@ -72,6 +74,8 @@ export interface Scene {
 }
 
 export interface Doc {
+  cast?: string[];
+  autoDraw?: boolean;
   version: 1;
   title: string;
   episode: string;

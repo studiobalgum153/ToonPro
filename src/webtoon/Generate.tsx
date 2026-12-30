@@ -1,6 +1,7 @@
 // 컷의 설명·대사·구도를 프롬프트로 바꿔 그림을 만들고, 새 레이어로 컷에 넣습니다.
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { cutSlots, loadCharacters, slotIds } from './Cast';
 import { toEnglish } from './ai';
 import { webTp } from './comfy';
 import { dataUrlToCanvas, importedToNodes } from './files';
@@ -38,7 +39,10 @@ export function GenerateButtons({ stage }: { stage: number }) {
       g.drawImage(layer, 0, 0);
       drawn ||= layer.getContext('2d')!.getImageData(0, 0, W, H).data.some((v, i) => i % 4 === 3 && v > 0);
     }
-    const res = await (window.tp ?? webTp).generate({ work: s.doc.title, stage: target![0], label: target![1], text, cut: index, prompt: ['masterpiece, best quality, webtoon style, clean rough lineart, dynamic composition, detailed background', english || words.join(', ')].filter(Boolean).join(', '), base: drawn ? base.toDataURL() : '' });
+    const chars = await loadCharacters(s.doc.title);
+    const slots = slotIds(s.doc, chars);
+    const cast = cutSlots(cut, slots, chars).map((n) => slots[n]!).filter(Boolean);
+    const res = await (window.tp ?? webTp).generate({ cast, work: s.doc.title, stage: target![0], label: target![1], text, cut: index, prompt: ['masterpiece, best quality, webtoon style, clean rough lineart, dynamic composition, detailed background', english || words.join(', ')].filter(Boolean).join(', '), base: drawn ? base.toDataURL() : '' });
     const added = importedToNodes('AI 그림', [{ group: target![1], name: 'AI 그림', canvas: await dataUrlToCanvas(res.url) }]);
     for (const [id, c] of added.canvases) s.layers.set(id, c);
     s.updateDoc('AI 그림 생성', (d) => ({ ...d, scenes: d.scenes.map((sc) => ({ ...sc, cuts: sc.cuts.map((x) => (x.id === cut.id ? { ...x, nodes: [...x.nodes.map((n) => (n.name === 'AI 그림' ? { ...n, visible: false } : n)), ...added.nodes] } : x)) })) }));

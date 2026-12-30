@@ -1,5 +1,6 @@
 import { splitShots, writeStory } from './ollama';
 import { uid } from './types';
+import { loadCharacters } from './Cast';
 import { storyCuts } from './storyCuts';
 import { webTp } from './comfy';
 // 스토리 단계: 옵션 패널, 오프라인 초안, 콘티 3가지 보기. AI는 호출하지 않습니다.
@@ -105,12 +106,12 @@ export function StoryStudio({ onConti }: { onConti: (to?: number) => void }) {
   };
   const makeConti = async (to = 1) => {
     if (busy) return;
-    let rows: (ReturnType<typeof storyCuts>[number] & { prompt?: string })[] = storyCuts(story);
+    let rows: (ReturnType<typeof storyCuts>[number] & { prompt?: string; who?: string[] })[] = storyCuts(story);
     if (!rows.length) { toast.info('스토리를 먼저 적어 주세요.'); return; }
     setBusy(true);
     try {
-      rows = (await splitShots(story, Math.min(30, cutCount(o)))).map((c) => ({
-        text: c.narration, shot: c.shot, prompt: c.prompt,
+      rows = (await splitShots(story, Math.min(30, cutCount(o)), (await loadCharacters(s.doc.title).catch(() => [])).map((c) => c.name))).map((c) => ({
+        text: c.narration, shot: c.shot, prompt: c.prompt, who: c.characters,
         bubbles: [
           ...(c.narration ? [{ id: uid('b'), who: '', text: c.narration, x: 400, y: 100, shape: 'box' as const }] : []),
           ...c.dialogue.map((t, i) => ({ id: uid('b'), who: '', text: t, x: i % 2 ? 560 : 240, y: 320 + i * 180, shape: 'normal' as const })),
@@ -121,7 +122,7 @@ export function StoryStudio({ onConti }: { onConti: (to?: number) => void }) {
     const scenes = Array.from({ length: Math.ceil(rows.length / 6) }, (_, i) => {
       const part = rows.slice(i * 6, i * 6 + 6);
       const sc = makeScene(`콘티 장면 ${i + 1}`, part.length);
-      return { ...sc, cuts: sc.cuts.map((c, j) => ({ ...c, shot: part[j]!.shot, note: part[j]!.text, prompt: part[j]!.prompt ?? '', bubbles: part[j]!.bubbles, figures: [] })) };
+      return { ...sc, cuts: sc.cuts.map((c, j) => ({ ...c, shot: part[j]!.shot, note: part[j]!.text, prompt: part[j]!.prompt ?? '', bubbles: part[j]!.bubbles, who: part[j]!.who, figures: [] })) };
     });
     // 그림이 없는 이전 콘티 장면은 새 결과로 바꿉니다.
     const old = (sc: { name: string; cuts: { nodes: { id: string }[] }[] }) => sc.name.startsWith('콘티 장면') && !sc.cuts.some((c) => c.nodes.some((n) => s.layers.has(n.id)));
@@ -130,7 +131,8 @@ export function StoryStudio({ onConti }: { onConti: (to?: number) => void }) {
     onConti(to);
     const ids = scenes.flatMap((sc) => sc.cuts.map((c) => c.id));
     void (window.tp ?? webTp).status().then((st) => {
-      if (st === 'connected') dispatchEvent(new CustomEvent('tp-generate', { detail: ids }));
+      if (s.doc.autoDraw === false) toast.info('오토가 꺼져 있어 그림은 그리지 않았습니다.');
+      else if (st === 'connected') dispatchEvent(new CustomEvent('tp-generate', { detail: ids }));
       else toast.info('컷은 나눴습니다. 그림 엔진을 켠 뒤 각 컷의 재생성을 눌러 주세요.');
     });
   };
