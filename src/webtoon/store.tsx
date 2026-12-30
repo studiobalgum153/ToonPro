@@ -412,7 +412,7 @@ function useStudioState() {
     layers, versions, ensureLayer, recordPixels, touch, updateDoc, updateCut,
     undo, redo, jumpTo, history,
     addBubble, patchBubble, removeBubble, placeImage,
-    loaded, saveState: ws.autosave || saveState !== "dirty" ? saveState : ("off" as SaveState), savedAt, saveNow, resetAll, openDoc, editGroup,
+    loaded, edits: dirtyTick, saveState: ws.autosave || saveState !== "dirty" ? saveState : ("off" as SaveState), savedAt, saveNow, resetAll, openDoc, editGroup,
   };
 }
 

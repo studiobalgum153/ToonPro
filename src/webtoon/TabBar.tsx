@@ -1,4 +1,3 @@
-import { ACCEPT, handleFileLoad, listenDrop } from './fileLoad';
 // 서류철 클립 탭. 현재 탭은 기존 저장소에, 나머지는 IndexedDB의 tab:<id>에 보관합니다.
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
@@ -7,17 +6,18 @@ import * as db from './storage';
 import { sampleDoc } from './types';
 import { folderAutosave } from './FolderSave';
 import type { Doc } from './types';
+import { Button } from '@/components/ui/button';
+import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 
-interface Tab { id: string; title: string; dirty?: boolean }
+// dirty: 마지막 저장 뒤 바뀜, fresh: 한 번도 저장하지 않은 새 작업
+interface Tab { id: string; title: string; dirty?: boolean; fresh?: boolean }
 interface Saved { doc: Doc; images: [string, Blob][]; sel?: any; zoom: number }
 interface Index { open: Tab[]; recent: Tab[]; active: string }
 let opener: ((doc: Doc, images: [string, Blob][]) => Promise<void>) | null = null;
-let tabCount = 0;
-export const openTabCount = () => tabCount;
 export const openInNewTab = (doc: Doc, images: [string, Blob][]) => opener ? opener(doc, images) : Promise.reject(new Error('탭 준비 전'));
 const label = (d: Doc) => `${d.title} · ${d.episode}${/^\d+$/.test(d.episode) ? '회' : ''}`;
 
-export function TabBar() {
+export function TabBar({ onTabs }: { onTabs: (activeId: string, empty: boolean) => void }) {
   const s = useStudio();
   const latest = useRef(s);
   latest.current = s;
@@ -25,14 +25,31 @@ export function TabBar() {
   const [busy, setBusy] = useState(false);
   const file = useRef<HTMLInputElement>(null);
   const [editing, setEditing] = useState<string | null>(null); // 이름을 바꾸는 탭 id
+  const [closing, setClosing] = useState<Tab | null>(null); // 저장 여부를 묻는 탭
+  const seen = useRef(0);
 
   useEffect(() => {
     if (!s.loaded) return;
-    void db.loadMeta<Index>('tabs').then((v) => {
+    void (async () => {
       const id = crypto.randomUUID();
-      setIndex(v ?? { open: [{ id, title: label(latest.current.doc) }], recent: [], active: id });
-    });
+      const list = (await db.loadMeta<Index>('tabs')) ?? { open: [{ id, title: label(latest.current.doc) }], recent: [], active: id };
+      // 저장본이 없는 기존 탭은 지금 상태를 저장본으로 삼습니다.
+      for (const t of list.open) {
+        if (await db.loadMeta<Saved>(`saved:${t.id}`)) continue;
+        const data = t.id === list.active ? await snapshot() : await db.loadMeta<Saved>(`tab:${t.id}`);
+        if (data) await db.saveMeta(`saved:${t.id}`, data);
+      }
+      seen.current = latest.current.edits;
+      setIndex(list);
+    })().catch((e) => { console.error(e); toast.error('작업 탭 목록을 불러오지 못했습니다.'); });
   }, [s.loaded]);
+  // 원고나 그림이 바뀌면 현재 탭에 ● 표시
+  useEffect(() => {
+    if (!index || s.edits === seen.current) return;
+    seen.current = s.edits;
+    setIndex((v) => v && { ...v, open: v.open.map((t) => t.id === v.active ? { ...t, dirty: true } : t) });
+  }, [s.edits, index]);
+  useEffect(() => { if (index) onTabs(index.active, !index.open.length); }, [index?.active, index?.open.length, onTabs]);
   useEffect(() => { if (index) void db.saveMeta('tabs', index); }, [index]);
 
   const run = async (job: () => Promise<void>) => {
@@ -42,8 +59,7 @@ export function TabBar() {
     finally { setBusy(false); }
   };
   // 현재 탭을 보관합니다. 실패하면 예외를 던져 전환하지 않습니다.
-  const stash = async () => {
-    if (!index?.active) return;
+  const snapshot = async (): Promise<Saved> => {
     const { doc, layers, sel, zoom, saveNow } = latest.current;
     await saveNow();
     const images: [string, Blob][] = [];
@@ -52,8 +68,20 @@ export function TabBar() {
       if (!blob) throw new Error('레이어 변환 실패');
       images.push([id, blob]);
     }
-    await db.saveMeta(`tab:${index.active}`, { doc, images, sel, zoom } satisfies Saved);
+    return { doc, images, sel, zoom };
   };
+  const stash = async () => {
+    if (index?.active) await db.saveMeta(`tab:${index.active}`, await snapshot());
+  };
+  // 저장: 현재 상태를 저장본으로 남기고 ● 표시를 지웁니다.
+  const save = () => run(async () => {
+    if (!index?.active) return;
+    const data = await snapshot();
+    await folderAutosave?.();
+    await db.saveMeta(`saved:${index.active}`, data);
+    setIndex((v) => v && { ...v, open: v.open.map((t) => t.id === v.active ? { ...t, title: label(data.doc), dirty: false, fresh: false } : t) });
+    toast.success('작업을 저장했습니다.');
+  });
   const show = async (data: Saved) => {
     await latest.current.openDoc(data.doc, data.images, data.sel);
     latest.current.setZoom(data.zoom);
@@ -65,57 +93,80 @@ export function TabBar() {
     await stash();
     const data = await db.loadMeta<Saved>(`tab:${tab.id}`);
     if (!data) throw new Error('보관본 없음');
+    if (!(await db.loadMeta<Saved>(`saved:${tab.id}`))) await db.saveMeta(`saved:${tab.id}`, data);
     const base = titled(index);
-    skip.current = true;
     await show(data);
     setIndex({ open: base.open.some((t) => t.id === tab.id) ? base.open : [...base.open, tab], recent: base.recent.filter((t) => t.id !== tab.id), active: tab.id });
   });
-  const add = async (doc: Doc, images: [string, Blob][]) => {
+  const add = async (doc: Doc, images: [string, Blob][], fresh = false) => {
     if (!index) throw new Error('탭 준비 전');
     await stash();
     const names = [...index.open, ...index.recent].map((t) => t.title);
     let title = doc.title;
-    for (let n = 2; names.includes(label({ ...doc, title })); n++) title = `${doc.title} (${n})`;
+    for (let n = 2; names.includes(label({ ...doc, title })); n++) title = `${doc.title} ${n}`;
     const next = { ...doc, title };
     const id = crypto.randomUUID();
     const base = titled(index);
-    skip.current = true;
+    await db.saveMeta(`saved:${id}`, { doc: next, images, zoom: 0.55 } satisfies Saved);
     await show({ doc: next, images, zoom: 0.55 });
-    setIndex({ ...base, open: [...base.open, { id, title: label(next) }], active: id });
+    setIndex({ ...base, open: [...base.open, { id, title: label(next), fresh }], active: id });
   };
   opener = index ? add : null;
-  tabCount = index?.open.length ?? 0;
-  useEffect(() => listenDrop(), []);
 
-  const close = (tab: Tab, keepChanges: boolean) => run(async () => {
+  const close = (tab: Tab, choice?: 'save' | 'discard') => run(async () => {
     if (!index) return;
     const active = tab.id === index.active;
-    if (keepChanges) {
-      if (active) { await stash(); await folderAutosave?.(); }
-      await db.saveMeta(`saved:${tab.id}`, await db.loadMeta(`tab:${tab.id}`));
-    } else if (tab.dirty) {
-      const last = await db.loadMeta<Saved>(`saved:${tab.id}`);
-      if (!last) throw new Error('되돌릴 저장본 없음');
-      await db.saveMeta(`tab:${tab.id}`, last);
+    if (active) await latest.current.saveNow();
+    if (choice === 'save') {
+      const data = active ? await snapshot() : await db.loadMeta<Saved>(`tab:${tab.id}`);
+      if (!data) throw new Error('보관본 없음');
+      if (active) await folderAutosave?.();
+      await db.saveMeta(`saved:${tab.id}`, data);
+      await db.saveMeta(`tab:${tab.id}`, data);
+    } else if (choice === 'discard') {
+      // 마지막 저장 상태로 되돌립니다. 저장한 적 없는 새 작업은 버립니다.
+      await db.saveMeta(`tab:${tab.id}`, tab.fresh ? null : (await db.loadMeta<Saved>(`saved:${tab.id}`)) ?? null);
+      if (tab.fresh) await db.saveMeta(`saved:${tab.id}`, null);
     } else if (active) await stash();
-    setAsking(null);
     const base = titled(index);
-    const closed = { ...base.open.find((t) => t.id === tab.id)!, dirty: false };
+    const found = base.open.find((t) => t.id === tab.id)!;
     const open = base.open.filter((t) => t.id !== tab.id);
     let next = base.active;
     if (active) {
       next = open[0]?.id ?? '';
       const data = next ? await db.loadMeta<Saved>(`tab:${next}`) : undefined;
-      if (data) { skip.current = true; await show(data); } else if (next) throw new Error('보관본 없음');
+      if (data) await show(data); else if (next) throw new Error('보관본 없음');
     }
-    setIndex({ open, recent: [closed, ...base.recent], active: next });
+    const closed = { id: found.id, title: choice === 'discard' ? tab.title : found.title };
+    setIndex({ open, recent: choice === 'discard' && tab.fresh ? base.recent : [closed, ...base.recent], active: next });
   });
+  const requestClose = (tab: Tab) => { if (tab.dirty) setClosing(tab); else void close(tab); };
+  const answer = (choice: 'save' | 'discard') => { const tab = closing; setClosing(null); if (tab) void close(tab, choice); };
+
+  // 상단 [작업 종료] 버튼과 Ctrl+S
+  const commands = useRef({ save: () => {}, closeCurrent: () => {} });
+  commands.current = {
+    save: () => void save(),
+    closeCurrent: () => { const tab = index?.open.find((t) => t.id === index.active); if (tab) requestClose(tab); },
+  };
+  useEffect(() => {
+    const onSave = () => commands.current.save();
+    const onClose = () => commands.current.closeCurrent();
+    addEventListener('tp-tab-save', onSave);
+    addEventListener('tp-tab-close', onClose);
+    return () => { removeEventListener('tp-tab-save', onSave); removeEventListener('tp-tab-close', onClose); };
+  }, []);
 
   const blank = () => run(async () => {
     const d = sampleDoc();
     const scene = d.scenes[0]!;
     const cut = scene.cuts[0]!;
-    await add({ ...d, title: '새 작품', episode: '1', story: '', scenes: [{ ...scene, name: '장면 1', cuts: [{ ...cut, name: '컷 1', bubbles: [] }] }] }, []);
+    await add({ ...d, title: '새 작업', episode: '1', story: '', scenes: [{ ...scene, name: '장면 1', cuts: [{ ...cut, name: '컷 1', bubbles: [] }] }] }, [], true);
+  });
+  const load = (f?: File) => f && run(async () => {
+    const data = JSON.parse(await f.text()) as { app: string; doc: Doc; images: Record<string, string> };
+    if (data.app !== 'toonpro' || !data.doc?.scenes) throw new Error('format');
+    await add(data.doc, await Promise.all(Object.entries(data.images).map(async ([id, url]) => [id, await (await fetch(url)).blob()] as [string, Blob])));
   });
 
   const rename = (value: string) => {
@@ -130,76 +181,48 @@ export function TabBar() {
     updateDoc('작품 이름 변경', (d) => ({ ...d, title }));
   };
 
-  const [asking, setAsking] = useState<Tab | null>(null);
-  const skip = useRef(false); // 탭을 불러올 때의 변화는 '수정'으로 보지 않습니다.
-  useEffect(() => {
-    if (!s.loaded || !index) return;
-    if (skip.current) { skip.current = false; return; }
-    setIndex((v) => v && { ...v, open: v.open.map((x) => (x.id === v.active ? { ...x, dirty: true } : x)) });
-  }, [s.doc, s.versions, s.loaded]);
-  // 마지막으로 '저장'한 상태가 없으면 지금 상태를 기준으로 남깁니다.
-  useEffect(() => {
-    const tab = index?.open.find((x) => x.id === index.active);
-    if (!tab || tab.dirty || busy) return;
-    void db.loadMeta(`saved:${tab.id}`).then(async (v) => { if (!v) { await stash(); await keep(tab.id); } });
-  }, [index?.active, busy]);
-  const keep = async (id: string) => db.saveMeta(`saved:${id}`, await db.loadMeta(`tab:${id}`));
-  const markSaved = (id: string) => setIndex((v) => v && { ...v, open: v.open.map((x) => (x.id === id ? { ...x, dirty: false } : x)) });
-  const save = (tab: Tab) => run(async () => {
-    if (tab.id === index?.active) { await stash(); await folderAutosave?.(); }
-    await keep(tab.id);
-    markSaved(tab.id);
-    toast.success('저장했습니다.');
-  });
-  useEffect(() => {
-    const key = (e: KeyboardEvent) => {
-      const tab = index?.open.find((x) => x.id === index.active);
-      if (tab && (e.ctrlKey || e.metaKey) && e.code === 'KeyS') { e.preventDefault(); void save(tab); }
-    };
-    addEventListener('keydown', key);
-    return () => removeEventListener('keydown', key);
-  });
-  const requestClose = (tab: Tab) => (tab.dirty ? setAsking(tab) : void close(tab, false));
-
   if (!index) return null;
-  const current = index.open.find((x) => x.id === index.active);
-  return <div className={'clip-root' + (index.open.length ? '' : ' empty')}>
+  return <div style={{ position: 'relative' }}>
     <div role="tablist" className="clips">
-      <button type="button" className="tab-action" disabled={busy} onClick={() => void blank()}>+ 새 작업</button>
-      <button type="button" className="tab-action" disabled={busy} onClick={() => file.current?.click()}>불러오기</button>
       {index.open.map((t) => <div key={t.id} className={'clip' + (t.id === index.active ? ' on' : '')}>
         {editing === t.id && t.id === index.active
-          ? <input autoFocus aria-label="작품 이름" defaultValue={s.doc.title} maxLength={60} style={{ width: 160, background: 'transparent', color: 'inherit' }} onFocus={(e) => e.target.select()} onBlur={(e) => rename(e.target.value)} onKeyDown={(e) => { if (!e.nativeEvent.isComposing && e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') setEditing(null); }} />
-          : <button type="button" role="tab" aria-selected={t.id === index.active} disabled={busy} title="더블클릭하면 이름 변경" onDoubleClick={() => t.id === index.active && setEditing(t.id)} onClick={() => void activate(t)}>{t.id === index.active ? label(s.doc) : t.title}{t.dirty ? ' ●' : ''}</button>}
-        <button type="button" className="clip-x" aria-label={`${t.title} 닫기`} disabled={busy} onClick={() => requestClose(t)}>×</button>
+          ? <input autoFocus aria-label="작품 이름" defaultValue={s.doc.title} maxLength={60} style={{ width: 160, background: 'transparent', color: 'inherit' }} onFocus={(e) => e.target.select()} onBlur={(e) => rename(e.target.value)}
+              onKeyDown={(e) => { if (e.nativeEvent.isComposing) return; if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { e.currentTarget.value = s.doc.title; e.currentTarget.blur(); } }} />
+          : <button role="tab" aria-selected={t.id === index.active} disabled={busy} title="더블클릭하면 이름 변경" onDoubleClick={() => t.id === index.active && setEditing(t.id)} onClick={() => void activate(t)}>{t.id === index.active ? label(s.doc) : t.title}{t.dirty && <span className="clip-dot" aria-label="저장 안 됨">●</span>}</button>}
+        <button className="clip-x" aria-label={`${t.title} 닫기`} disabled={busy} onClick={() => requestClose(t)}>×</button>
       </div>)}
-      {current && <span className="tab-end">
-        <button type="button" className="tab-action" disabled={busy} onClick={() => void save(current)}>저장</button>
-        <button type="button" className="tab-action" disabled={busy} onClick={() => requestClose(current)}>작업 종료</button>
-      </span>}
-      <input ref={file} type="file" accept={ACCEPT} hidden onChange={(e) => { void handleFileLoad(e.target.files?.[0]); e.target.value = ''; }} />
+      <button className="clip" disabled={busy} onClick={() => void blank()}>＋ 새 작업</button>
+      <button className="clip" disabled={busy} onClick={() => file.current?.click()}>📂 불러오기</button>
+      {index.open.length > 0 && <button className="clip clip-save" disabled={busy} title="Ctrl+S" onClick={() => void save()}>💾 저장</button>}
+      <input ref={file} type="file" accept=".toonpro" hidden onChange={(e) => { void load(e.target.files?.[0]); e.target.value = ''; }} />
     </div>
     {!index.open.length && <div className="welcome">
-      <h2>Toon<b>Pro</b></h2>
-      <p>StudioBalgum 웹툰 스튜디오</p>
-      <div className="welcome-actions">
-        <button type="button" className="primary" disabled={busy} onClick={() => void blank()}>+ 새 작품 시작하기</button>
-        <button type="button" disabled={busy} onClick={() => file.current?.click()}>내 컴퓨터에서 원고 불러오기</button>
+      <svg width="88" height="88" viewBox="0 0 64 64" fill="none" stroke="#7c6cf4" strokeWidth="3" strokeLinejoin="round" aria-hidden="true"><path d="M6 6h52v52H6zM6 26l52-8M30 22v36" opacity=".45" /><path d="M46 28l12 12-18 16-8 2 2-8zM46 42l-10 12" fill="var(--card)" /></svg>
+      <h2>ToonPro</h2>
+      <div className="launch">
+        <button disabled={busy} onClick={() => void blank()}><span>✨</span>새 작품 시작하기</button>
+        <button disabled={busy} onClick={() => file.current?.click()}><span>📂</span>내 컴퓨터에서 원고 불러오기</button>
       </div>
-      <section><h3>최근 작업 열기</h3>
-        {index.recent.length ? index.recent.slice(0, 6).map((t) => <button type="button" key={t.id} disabled={busy} onClick={() => void activate(t)}><span>{t.title}</span><span aria-hidden="true">→</span></button>) : <p>아직 최근 작업이 없습니다.</p>}
+      <section className="recent" aria-label="최근 작업 열기">
+        <h3>최근 작업 열기</h3>
+        {index.recent.length
+          ? index.recent.slice(0, 8).map((t) => <button key={t.id} disabled={busy} onClick={() => void activate(t)}>📁 {t.title}</button>)
+          : <p>닫은 작업이 여기에 표시됩니다.</p>}
       </section>
-      <small>© 2026 StudioBalgum. All rights reserved.</small>
+      <p className="brand-sign">© 2026 <b>StudioBalgum</b>. All rights reserved.</p>
     </div>}
-    {asking && <div className="ask-back">
-      <div role="alertdialog" aria-modal="true" aria-label="작업 종료 확인" className="ask">
-        <p>변경 사항을 저장하고 종료하시겠습니까?</p><small>{asking.title}</small>
-        <div>
-          <button type="button" autoFocus onClick={() => setAsking(null)}>취소</button>
-          <button type="button" disabled={busy} onClick={() => void close(asking, false)}>저장 안 함</button>
-          <button type="button" className="primary" disabled={busy} onClick={() => void close(asking, true)}>저장 후 종료</button>
-        </div>
-      </div>
-    </div>}
+    <AlertDialog open={!!closing} onOpenChange={(v) => { if (!v) setClosing(null); }}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>변경 사항을 저장하고 종료하시겠습니까?</AlertDialogTitle>
+          <AlertDialogDescription>{closing?.title} — 저장하지 않으면 마지막 저장 뒤의 변경이 사라집니다.</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>취소</AlertDialogCancel>
+          <Button variant="outline" onClick={() => answer('discard')}>저장 안 함</Button>
+          <Button onClick={() => answer('save')}>저장 후 종료</Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   </div>;
 }
