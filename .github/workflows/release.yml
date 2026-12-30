@@ -1,5 +1,7 @@
 name: ToonPro 설치 파일 만들기
 on: workflow_dispatch
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: windows-latest
@@ -14,7 +16,13 @@ jobs:
         working-directory: electron
       - run: npm install --save-dev electron-builder
         working-directory: electron
+      - run: npm version 1.0.${{ github.run_number }} --no-git-tag-version
+        working-directory: electron
       - run: npx electron-builder --win --publish never
         working-directory: electron
       - uses: actions/upload-artifact@v4
         with: { name: ToonPro-Setup, path: release/ToonPro-Setup.exe }
+      - name: 누구나 받을 수 있는 곳에 올리기
+        run: gh release create "v${{ github.run_number }}" release/ToonPro-Setup.exe release/ToonPro-Setup.exe.blockmap release/latest.yml --title "ToonPro v${{ github.run_number }}" --notes "ToonPro 설치 파일" --latest
+        env:
+          GH_TOKEN: ${{ github.token }}
