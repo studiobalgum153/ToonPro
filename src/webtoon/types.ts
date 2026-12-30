@@ -4,7 +4,7 @@ export const H = 1200;
 
 export type NodeKind = "target" | "part" | "layer";
 export type TargetKind = "character" | "background" | "dialogue" | "effect";
-export type BubbleShape = "normal" | "shout" | "question" | "whisper" | "thought";
+export type BubbleShape = "normal" | "shout" | "question" | "whisper" | "thought" | "box" | "none";
 
 export interface LayerNode {
   id: string;
@@ -25,6 +25,11 @@ export interface Bubble {
   x: number;
   y: number;
   shape: BubbleShape;
+  /** 크기 배율, 글자색, 테두리 두께, 꼬리 끝(말풍선 중심 기준) */
+  scale?: number;
+  color?: string;
+  stroke?: number;
+  tail?: [number, number] | null;
 }
 
 export interface Cut {
@@ -83,6 +88,8 @@ export const TARGET_LABEL: Record<TargetKind, string> = {
 
 export const SHAPE_LABEL: Record<BubbleShape, string> = {
   normal: "기본",
+  box: "나레이션",
+  none: "투명 글자",
   shout: "외침",
   question: "물음",
   whisper: "속삭임",

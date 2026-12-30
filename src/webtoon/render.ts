@@ -51,8 +51,9 @@ export function hitBubble(ctx: CanvasRenderingContext2D, cut: Cut, x: number, y:
     const b = cut.bubbles[i];
     if (!b) continue;
     const { rx, ry } = measureBubble(ctx, b);
-    const dx = (x - b.x) / rx;
-    const dy = (y - b.y) / ry;
+    const k = b.scale ?? 1;
+    const dx = (x - b.x) / (rx * k);
+    const dy = (y - b.y) / (ry * k);
     if (dx * dx + dy * dy <= 1) return b;
   }
   return null;
@@ -62,12 +63,30 @@ export function drawBubble(ctx: CanvasRenderingContext2D, b: Bubble, selected = 
   const { lines, rx, ry } = measureBubble(ctx, b);
   ctx.save();
   ctx.translate(b.x, b.y);
+  const k = b.scale ?? 1, line = b.stroke ?? 3;
+  ctx.scale(k, k);
+  if (b.tail && b.shape !== "none") {
+    // 꼬리를 먼저 그리고 몸통으로 밑동을 덮습니다.
+    const [tx, ty] = [b.tail[0] / k, b.tail[1] / k];
+    const a = Math.atan2(ty, tx), r = Math.min(rx, ry) * 0.6;
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(a + 1.57) * r * 0.45, Math.sin(a + 1.57) * r * 0.45);
+    ctx.lineTo(tx, ty);
+    ctx.lineTo(Math.cos(a - 1.57) * r * 0.45, Math.sin(a - 1.57) * r * 0.45);
+    ctx.fillStyle = "#fff"; ctx.strokeStyle = "#1b1b1f"; ctx.lineWidth = line; ctx.lineJoin = "round";
+    ctx.fill(); if (line) ctx.stroke();
+  }
   ctx.fillStyle = "#fff";
   ctx.strokeStyle = "#1b1b1f";
-  ctx.lineWidth = 3;
+  ctx.lineWidth = line || 0.01;
+  if (!line) ctx.strokeStyle = "transparent";
   ctx.lineJoin = "round";
   ctx.beginPath();
-  if (b.shape === "shout") {
+  if (b.shape === "none") {
+    // 몸통 없이 글자만
+  } else if (b.shape === "box") {
+    ctx.rect(-rx * 0.9, -ry * 0.8, rx * 1.8, ry * 1.6);
+  } else if (b.shape === "shout") {
     const spikes = 18;
     for (let i = 0; i < spikes * 2; i++) {
       const a = (i / (spikes * 2)) * Math.PI * 2;
@@ -105,7 +124,7 @@ export function drawBubble(ctx: CanvasRenderingContext2D, b: Bubble, selected = 
     ctx.fill();
     ctx.stroke();
   }
-  ctx.fillStyle = "#1b1b1f";
+  ctx.fillStyle = b.color ?? "#1b1b1f";
   ctx.font = (b.shape === "shout" ? "bold " : "") + FONT;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
