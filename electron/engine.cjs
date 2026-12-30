@@ -17,7 +17,11 @@ const gpuEnv = () => { const env = { ...process.env }; delete env.CUDA_VISIBLE_D
 
 // 글 엔진(Ollama). 이미 켜져 있거나 설치되어 있지 않으면 아무것도 하지 않습니다.
 async function startOllama() {
-  if (writer || (await fetch('http://127.0.0.1:11434/api/version', { signal: AbortSignal.timeout(1500) }).then((r) => r.ok, () => false))) return;
+  if (writer) return;
+  // 이미 켜진 글 엔진이 ToonPro의 접속을 거절하면(403) 끄고 다시 켭니다.
+  const status = await fetch('http://127.0.0.1:11434/api/version', { headers: { Origin: require('./web.cjs').ORIGIN }, signal: AbortSignal.timeout(1500) }).then((r) => r.status, () => 0);
+  if (status && status !== 403) return;
+  if (status === 403) spawnSync('taskkill', ['/f', '/im', 'ollama app.exe', '/im', 'ollama.exe'], { windowsHide: true });
   const local = path.join(process.env.LOCALAPPDATA || '', 'Programs', 'Ollama', 'ollama.exe');
   const env = { ...process.env, OLLAMA_ORIGINS: require('./web.cjs').ORIGIN };
   // 그래픽 메모리 16GB 미만이면 글 엔진은 CPU로 돌려 그림 엔진에 양보합니다.
@@ -120,7 +124,7 @@ ipcMain.handle('tp:profile', () => {
   const d = fs.statfsSync(path.parse(ROOT).root);
   return { ...require('./profile.cjs')(), freeGB: Math.floor((d.bavail * d.bsize) / 1e9), installed: installed() };
 });
-require('./installer.cjs')(ROOT, ENGINE, startEngine);
+require('./installer.cjs')(ROOT, ENGINE, startEngine, startOllama);
 require('./generate.cjs')(library, readIndex);
 app.whenReady().then(() => { fs.mkdirSync(WORKS, { recursive: true }); startEngine(); startOllama(); });
 app.on('will-quit', stopEngine);

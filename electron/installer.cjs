@@ -89,7 +89,44 @@ async function fetchPart(url, part, report) {
   } finally { clearTimeout(timer); }
 }
 
-module.exports = (ROOT, ENGINE, startEngine) => {
+// 글 엔진(Ollama)과 글 모델. 모델 이름은 src/webtoon/ollama.tsx의 MODEL과 같아야 합니다.
+const TEXT_MODEL = 'qwen2.5:7b';
+const OLLAMA = 'http://127.0.0.1:11434';
+async function installWriter(ROOT, startOllama, say) {
+  const exe = path.join(process.env.LOCALAPPDATA, 'Programs', 'Ollama', 'ollama.exe');
+  const up = () => fetch(`${OLLAMA}/api/version`, { signal: AbortSignal.timeout(1500) }).then((r) => r.ok, () => false);
+  if (!fs.existsSync(exe) && !(await up())) {
+    const setup = path.join(ROOT, 'OllamaSetup.exe');
+    await download('https://ollama.com/download/OllamaSetup.exe', setup, (p) => say('글 엔진 받는 중', p));
+    say('글 엔진 설치 중', 0);
+    await new Promise((ok, no) => execFile(setup, ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-'], (e) => (e ? no(new Error('글 엔진 설치 실패: ' + e.message)) : ok())));
+    // 설치 직후 자동으로 켜지는 프로그램을 끄고, ToonPro 설정으로 다시 켭니다.
+    try { execFileSync('taskkill', ['/f', '/im', 'ollama app.exe', '/im', 'ollama.exe'], { windowsHide: true }); } catch { /* 켜진 것 없음 */ }
+    fs.unlinkSync(setup);
+  }
+  await startOllama();
+  for (let i = 0; !(await up()); i++) {
+    if (i >= 60) throw new Error('글 엔진이 켜지지 않았습니다.');
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  const res = await fetch(`${OLLAMA}/api/pull`, { method: 'POST', body: JSON.stringify({ model: TEXT_MODEL }) });
+  if (!res.ok) throw new Error(`글 모델 받기 실패 (${res.status})`);
+  const text = new TextDecoder();
+  let rest = '', done = false;
+  for await (const chunk of res.body) {
+    const lines = (rest + text.decode(chunk, { stream: true })).split('\n');
+    rest = lines.pop();
+    for (const line of lines.filter(Boolean)) {
+      const s = JSON.parse(line);
+      if (s.error) throw new Error('글 모델 받기 실패: ' + s.error);
+      if (s.status === 'success') done = true;
+      say('글 모델 받는 중', s.total ? Math.floor(((s.completed || 0) / s.total) * 100) : 0);
+    }
+  }
+  if (!done) throw new Error('글 모델 받기가 끊겼습니다. 설치를 다시 눌러 주세요.');
+}
+
+module.exports = (ROOT, ENGINE, startEngine, startOllama) => {
   let busy = false;
   ipcMain.handle('tp:install', async (e) => {
     if (busy) throw new Error('이미 설치 중입니다.');
@@ -132,6 +169,7 @@ module.exports = (ROOT, ENGINE, startEngine) => {
         const text = fs.readFileSync(file, 'utf8');
         if (!text.includes('--enable-cors-header')) fs.writeFileSync(file, text.replace(/^.*main\.py.*$/m, (line) => `${line.trimEnd()} --enable-cors-header *`));
       }
+      await installWriter(ROOT, startOllama, say);
       say('설치 완료. 엔진을 켜는 중입니다.', 100);
       await startEngine();
     } finally { busy = false; }

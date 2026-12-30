@@ -114,7 +114,7 @@ export function EngineBar({ work, stage }: { work: string; stage: number }) {
           {spec && <p>{spec.ok ? '✅' : '⚠️'} 내 PC: {spec.name || 'NVIDIA 그래픽카드 없음'} · 그래픽 메모리 {spec.vram}GB · RAM {spec.ram}GB</p>}
           {spec && <p><b>{TIER[spec.tier]}</b><br />남은 저장 공간 {spec.freeGB}GB{!spec.installed && spec.freeGB < 30 ? ' — 30GB 이상이 필요합니다.' : ''}</p>}
           <button className={btn + ' w-full'} disabled={installing || !spec?.ok || (!spec.installed && spec.freeGB < 30)} onClick={install}>① 원클릭 자동 설치 시작 (권장)</button>
-          <p className="text-xs">약 16GB를 받습니다. 저장 공간 30GB 이상, NVIDIA 그래픽카드가 필요합니다. 설치를 누르면 각 배포처의 사용 조건을 확인한 것으로 진행합니다.</p>
+          <p className="text-xs">그림·글 엔진과 모델을 받습니다(20GB 이상). 저장 공간 40GB 이상, NVIDIA 그래픽카드가 필요합니다. 설치를 누르면 각 배포처의 사용 조건을 확인한 것으로 진행합니다.</p>
           {progress && <div><div>{progress.message} {progress.percent}%</div><progress className="w-full" max={100} value={progress.percent} /></div>}
           <button className={btn + ' w-full'} disabled={installing} onClick={() => { setError(''); window.tp!.connect().then(check, (e) => setError(e.message)); }}>② 기존 폴더 직접 연결</button>
           {error && <p role="alert">{error}</p>}
