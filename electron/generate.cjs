@@ -23,7 +23,7 @@ module.exports = (library, readIndex) => ipcMain.handle('tp:generate', async (_e
   if (!models.includes(w[1].inputs.ckpt_name)) w[1].inputs.ckpt_name = models.find((m) => /xl/i.test(m)) ?? models[0];
   const items = readIndex(q.work), notes = [], refs = [], skipped = [];
   const style = items.find((i) => i.kind === 'style' && i.stage === q.label) ?? items.find((i) => i.kind === 'style' && i.stage === '전체');
-  if (style) refs.push({ item: style, face: false, weight: 0.6 });
+  if (style && !q.styleRef) refs.push({ item: style, face: false, weight: 0.6 });
   for (const item of [...items].sort((a, b) => q.cast.indexOf(a.id) - q.cast.indexOf(b.id))) {
     const here = item.kind === 'characters' ? q.cast.includes(item.id) : item.kind === 'backgrounds' ? q.cut >= item.from && q.cut <= item.to : false;
     if (!here) continue;
@@ -58,7 +58,17 @@ module.exports = (library, readIndex) => ipcMain.handle('tp:generate', async (_e
     const image = add('LoadImage', { image: await upload(fs.readFileSync(path.join(library(q.work), ref.item.folder, ref.item.files[0]))) });
     model = [add('IPAdapterAdvanced', { ...(ref.face && faces.length > 1 && { attn_mask: region(faces.indexOf(ref)) }), model, ipadapter: [add('IPAdapterModelLoader', { ipadapter_file: file }), 0], clip_vision: [add('CLIPVisionLoader', { clip_name: vision }), 0], image: [image, 0], weight: ref.weight, weight_type: 'linear', combine_embeds: 'concat', start_at: 0, end_at: 1, embeds_scaling: 'V only' }), 0];
   }
-  w[5].inputs.model = model;
+  // 화풍 스튜디오의 대표 샘플을 화풍 참조로 적용
+    const styleRef = q.styleRef;
+    if (styleRef) {
+      const file = adapters.find((m) => !/face/i.test(m));
+      if (!info.IPAdapterAdvanced || !file || !vision) skipped.push('화풍 대표 샘플');
+      else {
+        const image = add('LoadImage', { image: await upload(Buffer.from(styleRef.split(',')[1], 'base64')) });
+        model = [add('IPAdapterAdvanced', { model, ipadapter: [add('IPAdapterModelLoader', { ipadapter_file: file }), 0], clip_vision: [add('CLIPVisionLoader', { clip_name: vision }), 0], image: [image, 0], weight: q.transform.styleWeight || 0.6, weight_type: 'linear', combine_embeds: 'concat', start_at: 0, end_at: 1, embeds_scaling: 'V only' }), 0];
+      }
+    }
+    w[5].inputs.model = model;
 
     const t = q.transform;
     const warnings = [];

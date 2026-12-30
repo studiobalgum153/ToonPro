@@ -1,3 +1,4 @@
+import { listenDrop } from './fileLoad';
 // 서류철 클립 탭. 현재 탭은 기존 저장소에, 나머지는 IndexedDB의 tab:<id>에 보관합니다.
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
@@ -16,6 +17,9 @@ interface Index { open: Tab[]; recent: Tab[]; active: string }
 let opener: ((doc: Doc, images: [string, Blob][]) => Promise<void>) | null = null;
 export const openInNewTab = (doc: Doc, images: [string, Blob][]) => opener ? opener(doc, images) : Promise.reject(new Error('탭 준비 전'));
 const label = (d: Doc) => `${d.title} · ${d.episode}${/^\d+$/.test(d.episode) ? '회' : ''}`;
+
+let tabCount = 0;
+export const openTabCount = () => tabCount;
 
 export function TabBar({ onTabs }: { onTabs: (activeId: string, empty: boolean) => void }) {
   const s = useStudio();
@@ -180,6 +184,9 @@ export function TabBar({ onTabs }: { onTabs: (activeId: string, empty: boolean) 
     if (others.includes(label({ ...doc, title }))) { toast.error('같은 이름의 작업이 이미 있습니다.'); return; }
     updateDoc('작품 이름 변경', (d) => ({ ...d, title }));
   };
+
+  tabCount = index?.open.length ?? 0;
+  useEffect(() => listenDrop(), []);
 
   if (!index) return null;
   return <div style={{ position: 'relative' }}>
