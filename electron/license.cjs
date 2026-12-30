@@ -62,7 +62,6 @@ async function gate() {
   const offlineKey = state.key.startsWith('TP1.');
   const net = cloud.enabled ? await cloud.status(code, offlineKey ? '' : state.key) : null;
   const blocked = net?.kind === 'blocked';
-  if (net?.notice) await require('electron').dialog.showMessageBox({ title: 'ToonPro 공지', message: net.notice });
   if (net?.allowed || (!blocked && offlineKey && verify(state.key, code, state.lastSeen))) return () => {};
   // 관제실에 한 번도 연결하지 못한 PC만 로컬 체험을 씁니다.
   const days = net ? 0 : Math.max(0, Math.ceil((state.installedAt + DAYS * DAY - state.lastSeen) / DAY));

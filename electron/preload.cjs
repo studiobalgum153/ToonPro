@@ -10,3 +10,5 @@ contextBridge.exposeInMainWorld('webtoon', {
 
 contextBridge.exposeInMainWorld('tp', Object.fromEntries(['status', 'openEngine', 'connect', 'items', 'addItem', 'removeItem', 'generate', 'install', 'profile', 'rules', 'importItems', 'restart'].map(n => [n, (...args) => ipc.invoke('tp:' + n, ...args)])));
 contextBridge.exposeInMainWorld('tpProgress', fn => { const h = (_, v) => fn(v); ipc.on('tp:progress', h); return () => ipc.off('tp:progress', h); });
+
+contextBridge.exposeInMainWorld('tpAdmin', { open: (password) => ipc.invoke('tp:admin-open', password), notice: () => ipc.invoke('tp:notice') });
