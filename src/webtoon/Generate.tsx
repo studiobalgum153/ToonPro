@@ -24,7 +24,7 @@ export function GenerateButtons({ stage }: { stage: number }) {
 
   const make = async (cut: Cut, index: number) => {
     const text = describe(cut);
-    const english = await toEnglish(text).catch(() => '');
+    const english = cut.prompt || await Promise.race([toEnglish(text).catch(() => ''), new Promise<string>((ok) => setTimeout(() => ok(''), 15000))]);
     const words = WORDS.filter(([re]) => re.test(text)).map(([, w]) => w);
     // 직접 그린 선이 있으면 윤곽 참조로 넘깁니다.
     const base = document.createElement('canvas');

@@ -40,6 +40,8 @@ export interface Cut {
   nodes: LayerNode[];
   bubbles: Bubble[];
   /** 콘티: 인물 위치(0~1), 배경, 인물별 행동, 상황 설명 */
+  /** 그림 AI용 영어 프롬프트 */
+  prompt?: string;
   marks?: Mark[];
   /** 콘티 러프 인물: x는 가로 중심, size는 높이 (0~1) */
   figures?: Figure[];

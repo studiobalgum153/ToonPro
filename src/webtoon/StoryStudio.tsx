@@ -1,7 +1,9 @@
+import { splitShots, writeStory } from './ollama';
+import { uid } from './types';
 import { storyCuts } from './storyCuts';
 import { webTp } from './comfy';
 // 스토리 단계: 옵션 패널, 오프라인 초안, 콘티 3가지 보기. AI는 호출하지 않습니다.
-import { useState, type ReactNode } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useStudio } from './store';
 import { makeScene, type Figure } from './types';
@@ -69,12 +71,22 @@ function Chips({ list, value, onPick, multi }: { list: string[]; value: string; 
 }
 const Group = ({ title, children, open }: { title: string; children: ReactNode; open?: boolean }) => <details open={open} className="rounded-md border p-2"><summary className="cursor-pointer font-bold">{title}</summary><div className="mt-2 space-y-2">{children}</div></details>;
 
-export function StoryStudio({ onConti }: { onConti: () => void }) {
+export function StoryStudio({ onConti }: { onConti: (to?: number) => void }) {
   const s = useStudio();
   const o = { ...DEF, ...s.doc.plan?.opt };
   const story = s.doc.story ?? '';
   const set = (p: Record<string, string>) => s.updateDoc('기획 옵션', (d) => ({ ...d, plan: { rows: d.plan?.rows ?? [], opt: { ...d.plan?.opt, ...p } } }));
-  const makeStory = () => { if (!story || confirm('지금 스토리를 새 초안 틀로 바꿀까요?')) s.updateDoc('스토리 초안', (d) => ({ ...d, story: outline(o) })); };
+  const makeStory = async () => {
+    if (story && !confirm('지금 스토리를 새 이야기로 바꿀까요?')) return;
+    setBusy(true);
+    try {
+      const text = await writeStory(o);
+      s.updateDoc('스토리 작성', (d) => ({ ...d, story: text }));
+    } catch (e) {
+      s.updateDoc('스토리 초안', (d) => ({ ...d, story: outline(o) }));
+      toast.error(`글 엔진을 쓰지 못해 빈 틀을 넣었습니다. ${e instanceof Error ? e.message : ''}`);
+    } finally { setBusy(false); }
+  };
   const copy = (conti: boolean) => navigator.clipboard.writeText(prompt(o, story, conti)).then(() => toast.success('프롬프트를 복사했습니다.'), () => toast.error('복사하지 못했습니다.'));
   const [busy, setBusy] = useState(false);
   const addConti = (list: Row[]) => {
@@ -91,25 +103,44 @@ export function StoryStudio({ onConti }: { onConti: () => void }) {
     s.selectCut(scenes[0]!.cuts[0]!.id);
     onConti();
   };
-  const makeConti = () => {
-    const rows = storyCuts(story);
+  const makeConti = async (to = 1) => {
+    if (busy) return;
+    let rows: (ReturnType<typeof storyCuts>[number] & { prompt?: string })[] = storyCuts(story);
     if (!rows.length) { toast.info('스토리를 먼저 적어 주세요.'); return; }
+    setBusy(true);
+    try {
+      rows = (await splitShots(story, Math.min(30, cutCount(o)))).map((c) => ({
+        text: c.narration, shot: c.shot, prompt: c.prompt,
+        bubbles: [
+          ...(c.narration ? [{ id: uid('b'), who: '', text: c.narration, x: 400, y: 100, shape: 'box' as const }] : []),
+          ...c.dialogue.map((t, i) => ({ id: uid('b'), who: '', text: t, x: i % 2 ? 560 : 240, y: 320 + i * 180, shape: 'normal' as const })),
+        ],
+      }));
+    } catch { toast.info('글 엔진 분석에 실패해 문장 단위로 나눴습니다.'); }
+    finally { setBusy(false); }
     const scenes = Array.from({ length: Math.ceil(rows.length / 6) }, (_, i) => {
       const part = rows.slice(i * 6, i * 6 + 6);
       const sc = makeScene(`콘티 장면 ${i + 1}`, part.length);
-      return { ...sc, cuts: sc.cuts.map((c, j) => ({ ...c, shot: part[j]!.shot, note: part[j]!.text, bubbles: part[j]!.bubbles, figures: [] })) };
+      return { ...sc, cuts: sc.cuts.map((c, j) => ({ ...c, shot: part[j]!.shot, note: part[j]!.text, prompt: part[j]!.prompt ?? '', bubbles: part[j]!.bubbles, figures: [] })) };
     });
     // 그림이 없는 이전 콘티 장면은 새 결과로 바꿉니다.
     const old = (sc: { name: string; cuts: { nodes: { id: string }[] }[] }) => sc.name.startsWith('콘티 장면') && !sc.cuts.some((c) => c.nodes.some((n) => s.layers.has(n.id)));
     s.updateDoc('콘티 생성', (d) => ({ ...d, scenes: [...d.scenes.filter((x) => !old(x)), ...scenes] }));
     s.selectCut(scenes[0]!.cuts[0]!.id);
-    onConti();
+    onConti(to);
     const ids = scenes.flatMap((sc) => sc.cuts.map((c) => c.id));
     void (window.tp ?? webTp).status().then((st) => {
       if (st === 'connected') dispatchEvent(new CustomEvent('tp-generate', { detail: ids }));
       else toast.info('컷은 나눴습니다. 그림 엔진을 켠 뒤 각 컷의 재생성을 눌러 주세요.');
     });
   };
+  const contiRef = useRef(makeConti);
+  contiRef.current = makeConti;
+  useEffect(() => {
+    const on = (e: Event) => contiRef.current((e as CustomEvent<number>).detail);
+    addEventListener('tp-conti', on);
+    return () => removeEventListener('tp-conti', on);
+  }, []);
   const main = 'w-full rounded-md border border-primary px-2 py-2 font-bold';
 
   return <div className="flex min-h-0 flex-1 text-sm">
@@ -139,7 +170,7 @@ export function StoryStudio({ onConti }: { onConti: () => void }) {
           <AiSettings />
         </div>
         <div className="space-y-2 border-t p-3">
-          <button className={main} disabled={busy} onClick={makeConti}>{busy ? '콘티 만드는 중…' : '🎬 콘티로 변환하기'}</button>
+          <button className={main} disabled={busy} onClick={() => makeConti()}>{busy ? '콘티 만드는 중…' : '🎬 콘티로 변환하기'}</button>
           <button className="w-full rounded-md border py-1" onClick={() => copy(true)}>AI용 콘티 프롬프트 복사</button>
         </div>
       </section>
