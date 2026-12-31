@@ -9,6 +9,7 @@ import { comfyUrl } from './ComfyHelper';
 import { cutSlots, slotIds } from './Cast';
 import { assembleTextPrompt, loadRules } from './ruleAssembler';
 import { toEnglish } from './ai';
+import { picked } from './studio';
 import { dataUrlToCanvas } from './files';
 import { H, W, uid, type Cut, type LayerNode } from './types';
 
@@ -132,7 +133,7 @@ export function AiHub() {
     const cast = cutSlots(cut, slots, chars).map((i) => chars.find((c) => c.id === slots[i])).filter((c) => !!c);
     const rules = assembleTextPrompt(await loadRules(doc.title, doc.episode), text || '첨부한 컷을 다음 단계로 발전시켜 주세요.');
     const note = cast.length ? `\n첫 번째 이미지는 현재 컷, 나머지는 캐릭터 시트입니다: ${cast.map((c) => c.name).join(', ')}` : '';
-    return { images: [flatten(cut, layers).toDataURL('image/png'), ...cast.flatMap((c) => c.thumbs.slice(0, 1))], text: rules + note };
+    return { images: [flatten(cut, layers).toDataURL('image/png'), ...cast.flatMap((c) => c.thumbs.slice(0, 1))], text: [rules + note, picked(doc.cast ?? [])].filter(Boolean).join('\n선택 프리셋: ') };
   };
 
   const send = async (url: string, win: Window) => {

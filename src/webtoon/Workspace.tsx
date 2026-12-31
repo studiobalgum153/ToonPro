@@ -1,4 +1,5 @@
 import { usePrefs, Welcome } from './prefs';
+import { ProjectMenu, codes } from './studio';
 import { AiHub } from './aiSystems';
 import { TaskBar } from './TaskBar';
 import { Fragment, useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
@@ -65,6 +66,8 @@ function Workbench(){const s=useStudio();const [stage,setStage]=useState(3);
  const [w,setW]=useSaved('tp.widths',{p:200,t:220,r:270});const [swapped,setSwapped]=useSaved('tp.swap',false);const [rtab,setRtab]=useState(0);const L=usePrefs();
  useEffect(()=>{const swap=()=>setSwapped(v=>!v),reset=()=>{setSwapped(false);setW({p:200,t:220,r:270})};addEventListener('tp-swap',swap);addEventListener('tp-layout-reset',reset);return()=>{removeEventListener('tp-swap',swap);removeEventListener('tp-layout-reset',reset)}},[]);const [menu,setMenu]=useState(false);
  useEffect(()=>{const k=(e:KeyboardEvent)=>{if(e.key!=='Tab'||e.shiftKey||(e.target as HTMLElement).closest('input,select,textarea,button,[role=dialog]'))return;e.preventDefault();s.setFocus(v=>!v)};addEventListener('keydown',k);return()=>removeEventListener('keydown',k)},[s.setFocus]);
+ useEffect(()=>{const c=codes(mode);if(!c.includes(stage))goStage(c[0]!)},[mode]);
+ useEffect(()=>{const on=(e:Event)=>setMode((e as CustomEvent<string>).detail);addEventListener('tp-mode',on);return()=>removeEventListener('tp-mode',on)},[setMode]);
  const draw=!empty&&stage>=2;
  const toolBtn=(k:Tool)=>{const Icon=toolIcons[k];return <button key={k} className={'tp-chip '+(!hand&&s.tool===k&&s.pen!=='연필'?'on':'')} onClick={()=>{pick(k);if(k==='brush'&&s.pen==='연필')s.setPen('G펜')}}><Icon size={14} className="inline"/> {TOOLS[k]}</button>};
  const main:Tool[]=stage===2?['eraser','lasso']:stage===3?['brush','eraser','lasso']:stage===4?['fill','brush','picker','eraser']:['text','bubble','brush','eraser'];const rest=(Object.keys(TOOLS) as Tool[]).filter(k=>!main.includes(k));
@@ -76,7 +79,7 @@ function Workbench(){const s=useStudio();const [stage,setStage]=useState(3);
  <TaskBar/>
  <header className="tp-top"><AdminGate><h1>Toon<em>Pro</em> <small>v3.2</small></h1></AdminGate><Clock/><div><EngineLed><OllamaLight/><EngineBar work={s.doc.title} stage={stage}/></EngineLed></div></header>
  <div className="tp-head" style={{'--right':w.r+'px'} as CSSProperties}>
-  <div className="tp-card"><b>프로젝트</b><br/><button onClick={()=>{const v=prompt('작품명',s.doc.title);if(v)s.updateDoc('작품명 변경',d=>({...d,title:v}))}}>{s.doc.title} · {s.doc.episode}</button></div>
+  <ProjectMenu mode={mode}/>
   <StageBar mode={mode} setMode={setMode} stage={stage} goStage={goStage} picking={picking} editing={editing} closePick={()=>setPicking(false)}/>
   <button className={'tp-card '+(editing?'edit':'')} title="클릭: 분야 선택 · 더블클릭: 편집 모드" onClick={()=>{clearTimeout(clickT.current);clickT.current=window.setTimeout(()=>setPicking(v=>!v),220)}} onDoubleClick={()=>{clearTimeout(clickT.current);setEditing(v=>!v)}}><b>콘텐츠 모드 / {editing?'편집 중':'선택'}</b><br/>{mode}</button>
  </div>

@@ -1,4 +1,5 @@
 // Step 2: 7번 패널(시작 메뉴 / 7-1 / 7-2), 원클릭 공정 전환, 단계 전용 선 보정
+import { codes } from './studio';
 import { useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { useStudio } from './store';
@@ -113,20 +114,22 @@ export function LineFix({ only }: { only?: 'clean' }) {
 /** 7번 패널 맨 아래 고정 버튼 */
 export function AdvanceBar({ stage, goStage }: { stage: number; goStage: (i: number) => void }) {
   const s = useStudio();
+  const mode: string = (() => { try { return JSON.parse(localStorage.getItem('tp.mode') ?? '"웹툰"'); } catch { return '웹툰'; } })();
+  const seq = codes(mode), next = seq[seq.indexOf(stage) + 1], last = seq[seq.length - 1]!;
   const go = (to: number) => {
     if (stage === 0) return void fire('tp-conti', to);
     const ids = s.doc.scenes.flatMap((sc) => sc.cuts).filter((c) => c.note || c.bubbles.length || c.nodes.some((n) => n.name === '원본 그림' || n.name === 'AI 그림')).map((c) => c.id);
     try {
       const look = JSON.parse(localStorage.getItem('tp.look') ?? '{}') as Look;
-      const next = look[stage + 1];
-      if (next && to > stage + 1) localStorage.setItem('tp.look', JSON.stringify({ ...look, [to]: next }));
+      const carry = look[stage + 1];
+      if (carry && to > stage + 1) localStorage.setItem('tp.look', JSON.stringify({ ...look, [to]: carry }));
     } catch { /* 설정 저장 불가 */ }
     goStage(to);
-    if (to > 1) setTimeout(() => fire('tp-generate', ids), 300);
+    if (to > 1 && mode !== '사운드') setTimeout(() => fire('tp-generate', ids), 300);
   };
   return <div className="tp-advance">
-    <button className="tp-primary" disabled={stage > 4} onClick={() => go(stage + 1)}>{stage > 4 ? '마지막 단계입니다' : '적용 / 다음단계 실행'}</button>
-    {stage < 4 && <button className="tp-chip" onClick={() => go(5)}>최종 완성본으로 직행</button>}
+    <button className="tp-primary" disabled={next === undefined} onClick={() => go(next!)}>{next === undefined ? '마지막 단계입니다' : '적용 / 다음단계 실행'}</button>
+    {next !== undefined && next !== last && <button className="tp-chip" onClick={() => go(last)}>최종 완성본으로 직행</button>}
   </div>;
 }
 

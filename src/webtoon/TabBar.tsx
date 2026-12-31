@@ -56,6 +56,19 @@ export function TabBar({ onTabs }: { onTabs: (activeId: string, empty: boolean) 
   useEffect(() => { if (index) onTabs(index.active, !index.open.length); }, [index?.active, index?.open.length, onTabs]);
   useEffect(() => { if (index) void db.saveMeta('tabs', index); }, [index]);
 
+  // 탭마다 콘텐츠 분야를 기억하고, 9번 목록에서 고른 작품을 엽니다.
+  useEffect(() => {
+    if (!index?.active) return;
+    try {
+      const modes = JSON.parse(localStorage.getItem('tp.tabModes') ?? '{}');
+      if (modes[index.active]) dispatchEvent(new CustomEvent('tp-mode', { detail: modes[index.active] }));
+      else localStorage.setItem('tp.tabModes', JSON.stringify({ ...modes, [index.active]: JSON.parse(localStorage.getItem('tp.mode') ?? '"웹툰"') }));
+    } catch { /* 저장 불가 */ }
+  }, [index?.active]);
+  const pickTab = useRef((_: string) => {});
+  pickTab.current = (id) => { const tab = [...(index?.open ?? []), ...(index?.recent ?? [])].find((t) => t.id === id); if (tab) void activate(tab); };
+  useEffect(() => { const on = (e: Event) => pickTab.current((e as CustomEvent<string>).detail); addEventListener('tp-tab-activate', on); return () => removeEventListener('tp-tab-activate', on); }, []);
+
   const run = async (job: () => Promise<void>) => {
     if (busy) return;
     setBusy(true);

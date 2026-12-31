@@ -10,6 +10,7 @@ import { toEnglish } from './ai';
 import { webTp } from './comfy';
 import { dataUrlToCanvas } from './files';
 import { useStudio } from './store';
+import { picked } from './studio';
 import { shown, splitNodes } from './aiSystems';
 import { H, W, type Cut } from './types';
 
@@ -32,7 +33,7 @@ export function GenerateButtons({ stage }: { stage: number }) {
 
   const make = async (cut: Cut, index: number, done: number, total: number) => {
     const signal = taskSignal()!;
-    const text = describe(cut);
+    const text = [describe(cut), picked(s.doc.cast ?? [])].filter(Boolean).join(' ');
     const english = cut.prompt || await Promise.race([toEnglish(text).catch(() => ''), new Promise<string>((ok) => setTimeout(() => ok(''), 15000))]);
     const words = WORDS.filter(([re]) => re.test(text)).map(([, w]) => w);
     // 직접 그린 선이 있으면 윤곽 참조로 넘깁니다.

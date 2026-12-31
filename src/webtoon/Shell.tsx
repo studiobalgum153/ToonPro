@@ -6,6 +6,7 @@ import type { Status } from './Engine';
 import { LineFix, InkBar } from './Pipeline';
 import { FloatWindow } from './FloatWindow';
 import { RecipeChips } from './aiSystems';
+import { FLOW, modeLabel, stepName, Presets } from './studio';
 import './shell.css';
 
 export function useSaved<T>(key: string, base: T) {
@@ -88,15 +89,15 @@ export function StageBar({ mode, setMode, stage, goStage, picking, editing, clos
   const [edit, setEdit] = useState<Item | null>(null);
   const put = (it: Item) => setAll({ ...all, [key]: items.some((x) => x.id === it.id) ? items.map((x) => (x.id === it.id ? it : x)) : [...items, it] });
   return <>
-    <div className="tp-card tp-stages"><nav aria-label="진행 단계">{MODES[mode]!.map((n, i) => <button key={n} className={i === stage ? 'on' : ''} onClick={() => goStage(i)}>{n}{i < 5 && <em>→</em>}</button>)}</nav></div>
+    <div className="tp-card tp-stages"><nav aria-label="진행 단계">{FLOW[mode]!.map((x, i) => <button key={x.name} className={x.code === stage ? 'on' : ''} onClick={() => goStage(x.code)}>{x.name}{i < FLOW[mode]!.length - 1 && <em>→</em>}</button>)}</nav></div>
     <div className="tp-card tp-items" aria-label={picking ? '콘텐츠 분야' : '단계별 설정'}>{picking
-      ? Object.keys(MODES).map((m) => <button key={m} className={'tp-chip ' + (m === mode ? 'on' : '')} onClick={() => { setMode(m); closePick(); }}>{m}</button>)
-      : <>{stage===2&&!editing&&<LineFix/>}{stage===3&&!editing&&<InkBar/>}{items.filter((i) => i.on || editing).map((it) => <span key={it.id}>
+      ? Object.keys(FLOW).map((m) => <button key={m} className={'tp-chip ' + (m === mode ? 'on' : '')} onClick={() => { setMode(m); closePick(); }}>{modeLabel(m)}</button>)
+      : <><Presets key={key} mode={mode} stage={stage} />{stage===2&&!editing&&<LineFix/>}{stage===3&&!editing&&<InkBar/>}{items.filter((i) => i.on || editing).map((it) => <span key={it.id}>
       <button className={'tp-chip ' + (it.on ? '' : 'off')} onClick={(e) => { if (editing) return setEdit(it); const r = e.currentTarget.getBoundingClientRect(); setAt({ left: r.left, top: r.bottom + 4 }); setOpen(open === it.id ? '' : it.id); }}>{it.name}: {it.pick}</button>
       {open === it.id && !editing && <div className="tp-glass tp-drop" style={at}>{it.options.map((o) => <button key={o} onClick={() => { put({ ...it, pick: o }); if (PENS[o]) s.setPen(o); setOpen(''); }}>{o}</button>)}</div>}
     </span>)}
       {editing && <button className="tp-chip" onClick={() => setEdit({ ...item('새 항목', ['기본']), id: crypto.randomUUID() })}>＋ 등록</button>}<RecipeChips/></>}</div>
-    {edit && <Modal title={`${mode} · ${MODES[mode]![stage]} 항목 설정`} onClose={() => setEdit(null)}>
+    {edit && <Modal title={`${mode} · ${stepName(mode, stage)} 항목 설정`} onClose={() => setEdit(null)}>
       <label>이름<input value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></label>
       <label>프리셋 (쉼표로 구분)<input value={edit.options.join(',')} onChange={(e) => setEdit({ ...edit, options: e.target.value.split(',') })} /></label>
       <label><input type="checkbox" checked={edit.on} onChange={(e) => setEdit({ ...edit, on: e.target.checked })} /> 작업창에 표시</label>
