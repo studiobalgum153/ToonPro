@@ -14,6 +14,7 @@ import { ContiBoard } from './ContiBoard';
 import { StageSide } from './StageInspector';
 import { PanelButton } from './PanelTool';
 import { ImportSheet } from './ImportSheet';
+import { ImageFx, Timeline, VoiceBar, KeyPreset } from './ProTools';
 import { HomeMenu, TextStage, ArtStage } from './Pipeline';
 import { Clock, EngineLed, StageBar, Splitter, useSaved } from './Shell';
 import { OllamaLight } from './ollama';
@@ -70,7 +71,7 @@ function Workbench(){const s=useStudio();const [stage,setStage]=useState(3);
  const left=swapped?[['t',tree],['p',preview]] as const:[['p',preview],['t',tree]] as const;
  return <div className={'tp-shell '+(s.focus?'focus':'')}>
  <TaskBar/>
- <header className="tp-top"><AdminGate><h1>Toon<em>Pro</em></h1></AdminGate><Clock/><div><Settings/> <EngineLed><OllamaLight/><EngineBar work={s.doc.title} stage={stage}/></EngineLed></div></header>
+ <header className="tp-top"><AdminGate><h1>Toon<em>Pro</em></h1></AdminGate><Clock/><div><KeyPreset/> <Settings/> <EngineLed><OllamaLight/><EngineBar work={s.doc.title} stage={stage}/></EngineLed></div></header>
  <div className="tp-head">
   <button className={'tp-card '+(editing?'edit':'')} title="클릭: 분야 선택 · 더블클릭: 편집 모드" onClick={()=>{clearTimeout(clickT.current);clickT.current=window.setTimeout(()=>setPicking(v=>!v),220)}} onDoubleClick={()=>{clearTimeout(clickT.current);setEditing(v=>!v)}}><b>콘텐츠 모드 / {editing?'편집 중':'선택'}</b><br/>{mode}</button>
   <div className="tp-card"><b>프로젝트</b><br/><button onClick={()=>{const v=prompt('작품명',s.doc.title);if(v)s.updateDoc('작품명 변경',d=>({...d,title:v}))}}>{s.doc.title} · {s.doc.episode}</button></div>
@@ -91,9 +92,11 @@ function Workbench(){const s=useStudio();const [stage,setStage]=useState(3);
     <label>색상<input type="color" value={s.color} onChange={e=>s.setColor(e.target.value)}/></label>
     <label>컷 간격 {s.ws.gap}px<input type="range" min="0" max="200" value={s.ws.gap} onChange={e=>s.patchWs({gap:+e.target.value})}/></label>
     <label><span><input type="checkbox" checked={s.ws.onion} onChange={e=>s.patchWs({onion:e.target.checked})}/> 어니언 스킨</span></label>
-    <StageSide stage={stage} tree={null} exportFile={exportFile}/></>}</div>}</div></section></>}
+    <ImageFx/><StageSide stage={stage} tree={null} exportFile={exportFile}/></>}</div>}</div></section></>}
   {s.dock&&!s.focus&&<AiDock/>}
  </div>
+ {!empty&&['애니메이션','동영상','광고','유튜브'].includes(mode)&&<Timeline/>}
+ {!empty&&(mode==='사운드'||stage===5)&&<VoiceBar/>}
  <footer className="tp-dock">
   <button className="tp-chip" aria-expanded={menu} onClick={()=>setMenu(v=>!v)}>☰ 시작</button>
   <button className={'tp-chip '+(s.dock?'on':'')} onClick={()=>s.setDock(v=>!v)}><Sparkles size={14} className="inline"/> AI 허브</button>

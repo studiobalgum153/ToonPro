@@ -31,3 +31,5 @@
 .tp-menu{position:absolute;right:6px;bottom:110%;z-index:40;width:300px;max-height:65vh;overflow:auto;display:grid;padding:8px}
 .tp-shell.focus .tp-head,.tp-shell.focus .side,.tp-shell.focus .tp-split,.tp-shell.focus .tp-strip{display:none}
 .tp-next{grid-template-columns:minmax(0,1fr)}.tp-panel aside{min-width:0;border:0}.tp-panel .scroll aside *{min-width:0;max-width:100%}
+.tp-time{display:flex;gap:6px;align-items:center;overflow-x:auto;padding:6px 10px;margin:6px 6px 0;background:#1e2026;border:1px solid var(--border);border-radius:8px;flex:none}
+.tp-time canvas{height:72px;width:48px;background:#fff;flex:none}.tp-time .tp-chip{display:flex;gap:4px;align-items:center;white-space:nowrap}.tp-time select,.tp-time input[type=number]{width:auto!important}.tp-time input[type=number]{width:52px!important;background:#121316}.tp-shell.focus .tp-time{display:none}
