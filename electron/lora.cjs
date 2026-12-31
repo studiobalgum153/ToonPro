@@ -33,41 +33,85 @@ async function setup(root) {
   return { src, py };
 }
 
-async function train({ images, steps }, id) {
+const KIND = {
+  webtoon: ['1e-4', 'korean webtoon, full color, cel shading'],
+  manga: ['8e-5', 'manga, monochrome, screentone, ink lineart'],
+  action: ['1e-4', 'thick outlines, gekiga, dramatic shadows'],
+  sd: ['8e-5', 'chibi, simple shading, cute'],
+  water: ['6e-5', 'watercolor (medium), soft colors, illustration'],
+};
+const jobDir = (id) => {
+  if (!/^tpstyle_\d+$/.test(id)) throw new Error('잘못된 작업 번호');
+  return path.join(app.getPath('userData'), 'lora', 'jobs', id);
+};
+function vramMB() {
+  const r = spawnSync('nvidia-smi', ['--query-gpu=memory.total', '--format=csv,noheader,nounits'], { windowsHide: true, encoding: 'utf8' });
+  return r.status === 0 ? parseInt(r.stdout, 10) || 0 : 0;
+}
+
+async function train({ steps, kind, focus, grow }, id) {
   const models = path.join(ENGINE, 'ComfyUI', 'models');
   const ckpts = fs.existsSync(path.join(models, 'checkpoints')) ? fs.readdirSync(path.join(models, 'checkpoints')).filter((f) => /\.(safetensors|ckpt)$/i.test(f)) : [];
-  const base = ckpts.find((f) => /xl/i.test(f)) ?? ckpts[0];
+  const base = grow ? ckpts.find((f) => f === grow.base) : ckpts.find((f) => /xl/i.test(f)) ?? ckpts[0];
   if (!base) throw new Error('ComfyUI/models/checkpoints에 그림 모델이 없습니다.');
   const xl = /xl|pony|illustrious|noob|animagine/i.test(base);
-  const root = path.join(app.getPath('userData'), 'lora'), work = path.join(root, 'jobs', id), img = path.join(work, 'img'), out = path.join(models, 'loras');
+  const root = path.join(app.getPath('userData'), 'lora'), work = jobDir(id), img = path.join(work, 'img'), out = path.join(models, 'loras');
   const { src, py } = await setup(root);
   fs.mkdirSync(img, { recursive: true }); fs.mkdirSync(out, { recursive: true });
-  images.forEach((u, i) => fs.writeFileSync(path.join(img, `${i}.jpg`), Buffer.from(u.split(',')[1], 'base64')));
+  const [lr, tags] = KIND[kind] ?? KIND.webtoon;
+  const vram = vramMB(), res = vram >= 7500 ? 768 : 512;
+  const py_dir = app.isPackaged ? path.join(process.resourcesPath, 'python') : path.join(__dirname, '..', 'python');
+  Object.assign(job, { step: 1, message: `1단계: 원고 분할·리사이징 (VRAM ${vram ? Math.round(vram / 1024) + 'GB' : '감지 실패'}, ${res}px)` });
+  await run(py, [path.join(py_dir, 'lora_prep.py'), path.join(work, 'raw'), img, String(res), kind === 'manga' ? '1' : '0'], work);
   await fetch('http://127.0.0.1:8188/free', { method: 'POST', body: JSON.stringify({ unload_models: true, free_memory: true }) }).catch(() => {});
 
-  job.message = '1단계: 이미지 전처리 및 AI 자동 태깅';
+  Object.assign(job, { step: 2, message: '2단계: AI 화풍 특징 태깅' });
   await run(py, [path.join('finetune', 'tag_images_by_wd14_tagger.py'), img, '--onnx', '--repo_id', 'SmilingWolf/wd-v1-4-convnextv2-tagger-v2', '--batch_size', '1', '--caption_extension', '.txt', '--thresh', '0.35'], src);
-  images.forEach((_, i) => { const f = path.join(img, `${i}.txt`); fs.writeFileSync(f, [id, fs.existsSync(f) ? fs.readFileSync(f, 'utf8').trim() : ''].filter(Boolean).join(', ')); });
+  // 캡션 순서: 트리거 → 집중 포인트 → 화풍 유형 → 자동 태그
+  const trigger = grow?.trigger ?? id;
+  const points = [grow?.focus, focus].filter(Boolean).join(', ');
+  const first = focus && !xl ? focus.split(",").map((t) => `(${t.trim()}:1.2)`).join(", ") : focus;
+  for (const name of fs.readdirSync(img).filter((f) => f.endsWith('.png'))) {
+    const f = path.join(img, name.replace(/png$/, 'txt'));
+    fs.writeFileSync(f, [trigger, first, tags, fs.existsSync(f) ? fs.readFileSync(f, 'utf8').trim() : ''].filter(Boolean).join(', '));
+  }
 
   const toml = path.join(work, 'data.toml');
-  fs.writeFileSync(toml, `[general]\nenable_bucket = true\ncaption_extension = ".txt"\n[[datasets]]\nresolution = ${xl ? 768 : 512}\nbatch_size = 1\n[[datasets.subsets]]\nimage_dir = '${img}'\nnum_repeats = 10\n`);
-  job.message = '2단계: GPU 화풍 신경망 학습';
+  fs.writeFileSync(toml, `[general]\nenable_bucket = true\ncaption_extension = ".txt"\n[[datasets]]\nresolution = ${res}\nbatch_size = 1\n[[datasets.subsets]]\nimage_dir = '${img}'\nnum_repeats = 10\n`);
+  Object.assign(job, { step: 3, message: '3단계: GPU 신경망 학습' });
   const args = [xl ? 'sdxl_train_network.py' : 'train_network.py', '--pretrained_model_name_or_path', path.join(models, 'checkpoints', base), '--dataset_config', toml,
     '--output_dir', out, '--output_name', id, '--save_model_as', 'safetensors', '--network_module', 'networks.lora', '--network_dim', '16', '--network_alpha', '8',
-    '--learning_rate', '1e-4', '--optimizer_type', 'AdamW', '--max_train_steps', String(steps), '--mixed_precision', 'fp16', '--save_precision', 'fp16',
+    '--learning_rate', lr, '--optimizer_type', 'AdamW', '--max_train_steps', String(steps), '--mixed_precision', 'fp16', '--save_precision', 'fp16',
     '--gradient_checkpointing', '--sdpa', '--cache_latents', '--cache_latents_to_disk', '--max_data_loader_n_workers', '0'];
   if (xl) args.push('--network_train_unet_only', '--cache_text_encoder_outputs', '--no_half_vae');
+  if (grow) {
+    const prev = path.join(out, path.basename(grow.file));
+    if (!fs.existsSync(prev)) throw new Error(`기존 화풍 파일이 없습니다: ${grow.file}`);
+    args.push('--network_weights', prev, '--dim_from_weights');
+  }
+  // 가중 캡션은 SDXL의 텍스트 인코더 캐시와 함께 쓸 수 없어 SD1.5에만 적용합니다.
+  if (focus && !xl) args.push('--weighted_captions');
   await run(py, args, src, (t) => {
     const m = [...t.matchAll(/steps:.*?(\d+)\/(\d+) \[[\d:]+<([\d:]+)/g)].pop();
     if (m) Object.assign(job, { pct: Math.floor((m[1] / m[2]) * 100), eta: m[3] });
   });
   fs.rmSync(work, { recursive: true, force: true });
-  return { file: `${id}.safetensors`, trigger: id, base };
+  return { file: `${id}.safetensors`, trigger, base, focus: points };
 }
 
+ipcMain.handle('tp:loraBegin', () => {
+  if (job.phase === 'running') throw new Error('이미 학습 중입니다.');
+  return `tpstyle_${Date.now()}`;
+});
+ipcMain.handle('tp:loraUpload', (_e, id, i, url) => {
+  const dir = path.join(jobDir(id), 'raw');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, `${String(Number(i)).padStart(4, '0')}.img`), Buffer.from(url.split(',')[1], 'base64'));
+});
 ipcMain.handle('tp:loraStart', (_e, q) => {
   if (job.phase === 'running') throw new Error('이미 학습 중입니다.');
-  const id = `tpstyle_${Date.now()}`;
+  const id = q.id;
+  jobDir(id);
   stopped = false; job = { phase: 'running', id, pct: 0, message: '준비 중' };
   train(q, id).then((lora) => { job = { phase: 'done', id, lora }; }, (e) => { job = { phase: 'error', id, message: e.message }; });
   return id;

@@ -1,3 +1,4 @@
+import { H, W } from './types';
 // 웹/PWA에서 내 PC의 ComfyUI(8188)와 직접 통신합니다. electron/generate.cjs의 브라우저판입니다.
 import workflow from '../../workflows/2_rough.json';
 import * as db from './storage';
@@ -74,6 +75,11 @@ export const webTp = {
     const vram = (await (await api('/system_stats')).json()).devices?.[0]?.vram_total ?? 0;
     const high = vram >= 10 * 2 ** 30;
     Object.assign(w[4].inputs, { width: high ? 832 : 640, height: high ? 1216 : 960, batch_size: 1 });
+    if (q.styleStrength) {
+      // 빠른 참조: 실제 컷(캔버스) 비율로 생성합니다.
+      const area = w[4].inputs.width * w[4].inputs.height, snap = (n: number) => Math.round(n / 64) * 64;
+      Object.assign(w[4].inputs, { width: snap(Math.sqrt((area * W) / H)), height: snap(Math.sqrt((area * H) / W)) });
+    }
     w[5].inputs.seed = Math.floor(Math.random() * 1e9);
     let id = 10;
     const add = (class_type: string, inputs: object) => { w[++id] = { class_type, inputs }; return String(id); };

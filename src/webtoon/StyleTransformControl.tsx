@@ -8,6 +8,7 @@ const HINT: Record<SketchType, string> = { line: '적극 변환: 극화체·반�
 
 export function StyleTransformControl() {
   const [t, setT] = useState(loadTransform);
+  const [lora, setLora] = useState(() => Number(localStorage.getItem('tp.loraStrength') ?? 0.85));
   const set = (p: Partial<Transform>) => { const next = { ...t, ...p }; setT(next); saveTransform(next); };
   return <><StyleVaultCard />
   <fieldset className="space-y-2 border-b p-2 text-xs">
@@ -20,6 +21,8 @@ export function StyleTransformControl() {
       className={`flex-1 rounded-md border px-1 py-1 ${t.level === n ? 'bg-primary text-primary-foreground' : ''}`} onClick={() => set({ level: n, fine: 0 })}>{label}</button>)}</div>
     <label className="block">선 유지 미세조절 {t.fine > 0 ? '+' : ''}{t.fine.toFixed(2)}
       <input type="range" className="w-full" min={-0.2} max={0.2} step={0.05} value={t.fine} onChange={(e) => set({ fine: +e.target.value })} /></label>
+    <label className="block">학습 화풍(LoRA) 강도 {lora.toFixed(2)}
+      <input type="range" className="w-full" min={0.3} max={1.2} step={0.05} value={lora} onChange={(e) => { setLora(+e.target.value); localStorage.setItem('tp.loraStrength', e.target.value); }} /></label>
     <p className="text-muted-foreground">{HINT[t.sketch]}</p>
   </fieldset></>;
 }

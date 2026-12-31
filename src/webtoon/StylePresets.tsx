@@ -79,11 +79,40 @@ async function analyze(images: string[]) {
   return { memo: text(j.memo, BASE.memo), line: text(j.line, BASE.line), color: text(j.color, BASE.color) };
 }
 
-async function addTrained(p: { id: string; name: string; images: string[] }, lora: Lora) {
+async function addTrained(p: { id: string; name: string; images: string[]; growId?: string }, lora: Lora) {
   await load();
+  const old = list.find((x) => x.id === p.growId);
+  if (old) { const grown = { ...old, lora }; await commit(list.map((x) => (x === old ? grown : x)), grown); return; }
   const name = list.some((x) => folder(x.name) === folder(p.name)) ? `${p.name} ${list.length + 1}` : p.name;
   const next: ArtStyle = { ...BASE, id: p.id, name, images: p.images, rep: 0, thumb: await shrink(p.images[0]!, 64, true), lora };
   await commit([...list, next], next);
+}
+/** 세로로 긴 웹툰 페이지는 여백을 기준으로 한 장면씩 잘라 참조합니다. */
+async function scenes(url: string) {
+  const img = await createImageBitmap(await (await fetch(url)).blob());
+  const { width: w, height: h } = img;
+  if (h <= w * 1.8) { img.close(); return [url]; }
+  const probe = Object.assign(document.createElement('canvas'), { width: 64, height: h });
+  const g = probe.getContext('2d', { willReadFrequently: true })!;
+  g.drawImage(img, 0, 0, 64, h);
+  const d = g.getImageData(0, 0, 64, h).data;
+  const blank = (y: number) => { let lo = 255, hi = 0; for (let x = 0; x < 64; x++) { const v = d[(y * 64 + x) * 4 + 1]!; lo = Math.min(lo, v); hi = Math.max(hi, v); } return hi - lo < 12 && (lo > 235 || hi < 20); };
+  const out: string[] = [];
+  for (let y = 0, start = -1; y <= h && out.length < 5; y++) {
+    const ink = y < h && !blank(y);
+    if (ink && start < 0) start = y;
+    else if (!ink && start >= 0) {
+      if (y - start > w * 0.4) {
+        const size = Math.min(y - start, Math.round(w * 1.4)), k = Math.min(1, 1024 / w);
+        const c = Object.assign(document.createElement('canvas'), { width: Math.round(w * k), height: Math.round(size * k) });
+        c.getContext('2d')!.drawImage(img, 0, start, w, size, 0, 0, c.width, c.height);
+        out.push(c.toDataURL('image/jpeg', 0.92));
+      }
+      start = -1;
+    }
+  }
+  img.close();
+  return out.length ? out : [url];
 }
 const empty = (): ArtStyle => ({ id: '', name: '', images: [], rep: 0, thumb: '', ...BASE });
 export const MiniIcon = ({ name }: { name: string }) => <span aria-hidden style={{ display: 'inline-grid', placeItems: 'center', width: 18, height: 18, marginRight: 4, borderRadius: 4, verticalAlign: 'middle', fontSize: 10, color: '#fff', background: `hsl(${[...name].reduce((a, c) => a + c.charCodeAt(0), 0) % 360} 55% 42%)` }}>{name[0]}</span>;
@@ -100,7 +129,8 @@ export function StylePresets({ del, onTextPreset }: { del: boolean; onTextPreset
   const patch = (p: Partial<ArtStyle>) => setForm((f) => f && { ...f, ...p });
   const addFiles = async (files: FileList | null) => {
     const urls = await Promise.all(Array.from(files ?? []).filter((f) => /^image\/(png|jpeg|webp)$/.test(f.type)).map(dataUrl));
-    setForm((f) => f && { ...f, images: [...f.images, ...urls].slice(0, f.id ? undefined : 5) });
+    const cut = (await Promise.all(urls.map(scenes))).flat();
+    setForm((f) => f && { ...f, images: [...f.images, ...cut].slice(0, f.id ? undefined : 5) });
   };
   const remove = async (id: string) => { await load(); await commit(list.filter((x) => x.id !== id)); if (active === id) setActive(''); };
   const save = async (run: boolean) => {
@@ -133,7 +163,7 @@ export function StylePresets({ del, onTextPreset }: { del: boolean; onTextPreset
     <FloatWindow open={!!form} title="새 스타일/프리셋 등록" onClose={() => setForm(null)}>
       {form && <div className="tp-modal" onKeyDown={(e) => e.stopPropagation()} onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); }} onDrop={(e) => { e.preventDefault(); e.stopPropagation(); void addFiles(e.dataTransfer.files); }}>
         {!form.id && ['빠른 스타일 참조 (1~5장, 즉시 사용)', '작가 화풍 정밀 학습 (LoRA)'].map((t, i) => <button key={t} className={'tp-chip ' + (tab === i ? 'on' : '')} aria-pressed={tab === i} onClick={() => setTab(i)}>{t}</button>)}
-        {tab === 1 ? <LoraTrainer /> : <>
+        {tab === 1 ? <LoraTrainer trained={list.flatMap((s) => (s.lora ? [{ id: s.id, name: s.name, lora: s.lora }] : []))} /> : <>
         <p>① 스타일 이름</p>
         <input style={{ width: '100%' }} value={form.name} placeholder="내 고유 웹툰 화풍, 거친 액션 펜선" onChange={(e) => patch({ name: e.target.value })} />
         <p>② 작가 원고 샘플 그림 (PNG · JPG · WebP)</p>
