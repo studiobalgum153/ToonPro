@@ -4,6 +4,7 @@ const { execFile, execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const { createHash } = require('crypto');
+const createProgress = require('./install-progress.cjs');
 const HF = 'https://huggingface.co';
 const M = 'ComfyUI/models';
 const MODELS = [
@@ -75,7 +76,7 @@ async function fetchPart(url, part, report) {
     if (res.status !== 206) have = 0;
     const total = have + Number(res.headers.get('content-length') || 0);
     const out = await fs.promises.open(part, have ? 'a' : 'w');
-    let last = -1;
+    let last = -1, sent = 0;
     try {
       for await (const chunk of res.body) {
         clearTimeout(timer);
@@ -83,7 +84,8 @@ async function fetchPart(url, part, report) {
         await out.write(chunk);
         have += chunk.length;
         const pct = total ? Math.floor((have / total) * 100) : 0;
-        if (pct !== last) report((last = pct));
+        // 1%가 바뀌거나 0.5초가 지나면 받은 용량을 알립니다(속도 표시용).
+        if (pct !== last || Date.now() - sent >= 500) { last = pct; sent = Date.now(); report(pct, have, total); }
       }
     } finally { await out.close(); }
   } finally { clearTimeout(timer); }
@@ -92,13 +94,13 @@ async function fetchPart(url, part, report) {
 // 글 엔진(Ollama)과 글 모델. 모델 이름은 src/webtoon/ollama.tsx의 MODEL과 같아야 합니다.
 const TEXT_MODEL = 'qwen2.5:7b';
 const OLLAMA = 'http://127.0.0.1:11434';
-async function installWriter(ROOT, startOllama, say, setupUrl) {
+async function installWriter(ROOT, startOllama, at, setupUrl) {
   const exe = path.join(process.env.LOCALAPPDATA, 'Programs', 'Ollama', 'ollama.exe');
   const up = () => fetch(`${OLLAMA}/api/version`, { signal: AbortSignal.timeout(1500) }).then((r) => r.ok, () => false);
   if (!fs.existsSync(exe) && !(await up())) {
     const setup = path.join(ROOT, 'OllamaSetup.exe');
-    await download(setupUrl, setup, (p) => say('글 엔진 받는 중', p));
-    say('글 엔진 설치 중', 0);
+    await download(setupUrl, setup, at('writer-download'));
+    at('writer-install')(0);
     await new Promise((ok, no) => execFile(setup, ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-'], (e) => (e ? no(new Error('글 엔진 설치 실패: ' + e.message)) : ok())));
     // 설치 직후 자동으로 켜지는 프로그램을 끄고, ToonPro 설정으로 다시 켭니다.
     try { execFileSync('taskkill', ['/f', '/im', 'ollama app.exe', '/im', 'ollama.exe'], { windowsHide: true }); } catch { /* 켜진 것 없음 */ }
@@ -112,6 +114,7 @@ async function installWriter(ROOT, startOllama, say, setupUrl) {
   const res = await fetch(`${OLLAMA}/api/pull`, { method: 'POST', body: JSON.stringify({ model: TEXT_MODEL }) });
   if (!res.ok) throw new Error(`글 모델 받기 실패 (${res.status})`);
   const text = new TextDecoder();
+  const pull = at('writer-model');
   let rest = '', done = false;
   for await (const chunk of res.body) {
     const lines = (rest + text.decode(chunk, { stream: true })).split('\n');
@@ -120,7 +123,7 @@ async function installWriter(ROOT, startOllama, say, setupUrl) {
       const s = JSON.parse(line);
       if (s.error) throw new Error('글 모델 받기 실패: ' + s.error);
       if (s.status === 'success') done = true;
-      say('글 모델 받는 중', s.total ? Math.floor(((s.completed || 0) / s.total) * 100) : 0);
+      pull(s.total ? Math.floor(((s.completed || 0) / s.total) * 100) : 0, s.completed || 0, s.total || 0);
     }
   }
   if (!done) throw new Error('글 모델 받기가 끊겼습니다. 설치를 다시 눌러 주세요.');
@@ -131,8 +134,11 @@ module.exports = (ROOT, ENGINE, startEngine, startOllama) => {
   ipcMain.handle('tp:install', async (e, options) => {
     if (busy) throw new Error('이미 설치 중입니다.');
     busy = true;
-    const say = (message, percent) => e.sender.send('tp:progress', { message, percent });
+    // 단계명·전체 진행률·용량·속도를 설치 도우미 창으로 보냅니다.
+    const progress = createProgress((v) => e.sender.send('tp:progress', v), MODELS.map((m) => m[0]));
+    const at = progress.at;
     try {
+      progress.start();
       let gpu;
       try { gpu = execFileSync('nvidia-smi', ['--query-gpu=name', '--format=csv,noheader'], { encoding: 'utf8', windowsHide: true }); }
       catch { throw new Error('NVIDIA 그래픽카드(드라이버)를 찾지 못했습니다. 이 PC에서는 자동 설치를 할 수 없습니다.'); }
@@ -150,19 +156,19 @@ module.exports = (ROOT, ENGINE, startEngine, startOllama) => {
         // GTX 10 시리즈 이하는 별도 패키지가 필요합니다.
         const old = /GTX? ?(10[1-8]0|9\d0)/i.test(gpu);
         const pack = path.join(ROOT, 'comfyui.7z'), tool = path.join(ROOT, '7zr.exe');
-        await download(from('sevenzip', 'https://www.7-zip.org/a/7zr.exe'), tool, (p) => say('압축 도구 받는 중', p));
-        await download(from(old ? 'comfyui_old' : 'comfyui', `https://github.com/Comfy-Org/ComfyUI/releases/latest/download/ComfyUI_windows_portable_nvidia${old ? '_cu126' : ''}.7z`), pack, (p) => say('ComfyUI 받는 중', p));
-        say('압축 푸는 중 (몇 분 걸립니다)', 0);
+        await download(from('sevenzip', 'https://www.7-zip.org/a/7zr.exe'), tool, at('tool'));
+        await download(from(old ? 'comfyui_old' : 'comfyui', `https://github.com/Comfy-Org/ComfyUI/releases/latest/download/ComfyUI_windows_portable_nvidia${old ? '_cu126' : ''}.7z`), pack, at('comfy'));
+        at('extract')(0);
         await run(tool, ['x', pack, `-o${ROOT}`, '-y']);
         if (fs.existsSync(ENGINE)) fs.rmdirSync(ENGINE);
         fs.renameSync(path.join(ROOT, 'ComfyUI_windows_portable'), ENGINE);
         fs.unlinkSync(pack);
       }
-      for (const [i, [name, url, to]] of MODELS.entries()) await download(from(name, url), path.join(ENGINE, to), (p) => say(`${name} 받는 중 (${i + 1}/${MODELS.length})`, p));
+      for (const [i, [name, url, to]] of MODELS.entries()) await download(from(name, url), path.join(ENGINE, to), at(`model:${i}`));
       const nodes = path.join(ENGINE, 'ComfyUI', 'custom_nodes');
       if (!fs.existsSync(path.join(nodes, 'ComfyUI_IPAdapter_plus')) && !fs.existsSync(path.join(nodes, 'ComfyUI_IPAdapter_plus-main'))) {
         const zip = path.join(ROOT, 'ipadapter.zip');
-        await download(from('ipadapter', 'https://github.com/cubiq/ComfyUI_IPAdapter_plus/archive/refs/heads/main.zip'), zip, (p) => say('참조 확장 받는 중', p));
+        await download(from('ipadapter', 'https://github.com/cubiq/ComfyUI_IPAdapter_plus/archive/refs/heads/main.zip'), zip, at('extension'));
         await run(path.join(process.env.SystemRoot, 'System32', 'tar.exe'), ['-xf', zip, '-C', nodes]);
         fs.unlinkSync(zip);
       }
@@ -172,9 +178,9 @@ module.exports = (ROOT, ENGINE, startEngine, startOllama) => {
         const text = fs.readFileSync(file, 'utf8');
         if (!text.includes('--enable-cors-header')) fs.writeFileSync(file, text.replace(/^.*main\.py.*$/m, (line) => `${line.trimEnd()} --enable-cors-header *`));
       }
-      await installWriter(ROOT, startOllama, say, from('ollama', 'https://ollama.com/download/OllamaSetup.exe'));
-      say('설치 완료. 엔진을 켜는 중입니다.', 100);
+      await installWriter(ROOT, startOllama, at, from('ollama', 'https://ollama.com/download/OllamaSetup.exe'));
       await startEngine();
+      progress.done(); // "모든 엔진 설치가 완료되었습니다!" → 화면이 엔진에 다시 연결합니다.
     } finally { busy = false; }
   });
 };

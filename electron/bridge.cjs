@@ -53,11 +53,14 @@ function serve() {
 app.whenReady().then(async () => {
   const close = await require('./license.cjs').gate(); // 기존 앱과 같은 라이선스 확인
   if (close === false) return app.quit();
+  // 처음 실행하면 윈도우 시작프로그램에 등록합니다. 이후에는 아래 메뉴에서 고른 값을 유지합니다.
+  const auto = require('./autostart.cjs')(app);
+  const openAtLogin = auto.init();
   tray = new Tray(await app.getFileIcon(process.execPath));
   tray.setToolTip('ToonPro Bridge');
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: '연결 상태 확인', click: async () => dialog.showMessageBox({ message: `브릿지 실행 중 (포트 ${PORT})\n그림 엔진: ${await handlers['tp:status']()}` }) },
-    { label: '윈도우 시작 시 자동 실행', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin, click: (i) => app.setLoginItemSettings({ openAtLogin: i.checked }) },
+    { label: '윈도우 시작 시 자동 실행', type: 'checkbox', checked: openAtLogin, click: (i) => { i.checked = auto.set(i.checked); } },
     { label: '작업 폴더(toonpro) 열기', click: () => local['fs:open']('toonpro') },
     { type: 'separator' },
     { label: '종료', click: () => app.quit() },

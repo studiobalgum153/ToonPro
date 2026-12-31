@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { engineOff } from './engineOff';
 import { FloatWindow } from './FloatWindow';
 import { EngineInstall } from './EngineInstall';
+import { InstallProgress, reconnectEngine, DONE_MESSAGE, type InstallProgressInfo } from './InstallProgress';
 import { CastSlots } from './Cast';
 import { GenerateButtons } from './Generate';
 import { BridgeBanner, connectBridge } from './bridge';
@@ -21,7 +22,7 @@ export interface PcSpec { name: string; vram: number; ram: number; ok: boolean; 
 const TIER = { high: '고사양: 전체 모델 + 빠른 실행', mid: '보급형: 메모리 절약(FP8) + 튕김 방지 실행', none: '로컬 생성 비권장: 온라인 AI 모드를 사용해 주세요' };
 declare global {
   interface Window {
-    tpProgress?(fn: (p: { message: string; percent: number }) => void): () => void;
+    tpProgress?(fn: (p: InstallProgressInfo) => void): () => void;
     tp?: {
       enable?: (id: string, on: boolean) => Promise<void>;
       diagnose?: () => Promise<{ installed: boolean; running: boolean; dir: string; log: string }>;
@@ -115,15 +116,22 @@ export function EngineBar({ work, stage }: { work: string; stage: number }) {
   const [status, setStatus] = useState<Status>('preparing');
   const [panel, setPanel] = useState<'' | 'setup' | 'source'>('');
   const [error, setError] = useState('');
-  const [progress, setProgress] = useState<{ message: string; percent: number }>();
+  const [progress, setProgress] = useState<InstallProgressInfo>();
   const [installing, setInstalling] = useState(false);
-  useEffect(() => window.tpProgress?.(setProgress), []);
+  const [finished, setFinished] = useState(false);
+  const [reconnecting, setReconnecting] = useState(false);
+  // 연결 도우미는 나중에 연결되므로, 연결된 뒤에 진행 상황을 다시 구독합니다.
+  useEffect(() => window.tpProgress?.(setProgress), [desktop]);
   useEffect(() => { const on = () => setPanel('setup'); addEventListener('tp-engine-setup', on); return () => removeEventListener('tp-engine-setup', on); }, []);
   const [spec, setSpec] = useState<PcSpec>();
   useEffect(() => { if (panel === 'setup') window.tp?.profile().then(setSpec); }, [panel]);
   const install = (forceLowVram: boolean) => {
-    setError(''); setInstalling(true);
-    window.tp!.install({ forceLowVram }).then(check, (e) => setError(e.message)).finally(() => setInstalling(false));
+    setError(''); setFinished(false); setProgress(undefined); setInstalling(true);
+    window.tp!.install({ forceLowVram }).then(() => {
+      // 설치가 끝나면 안내를 띄우고 엔진에 자동으로 다시 연결합니다.
+      setFinished(true); setReconnecting(true); toast.success(DONE_MESSAGE);
+      return reconnectEngine(check).finally(() => setReconnecting(false));
+    }, (e) => setError(e.message)).finally(() => setInstalling(false));
   };
   const check = async () => (await connectBridge(), setDesktop(!!window.tp), engineOff('image') ? Promise.resolve().then((): Status => { setStatus('missing'); return 'preparing'; }) : tp().status().then((s) => { setStatus(s); if (s === 'connected') mark('toonpro.engine.ok', '1'); return s; }));
   useEffect(() => {
@@ -149,7 +157,7 @@ export function EngineBar({ work, stage }: { work: string; stage: number }) {
           {spec && <p><b>{TIER[spec.tier]}</b><br />남은 저장 공간 {spec.freeGB}GB{!spec.installed && spec.freeGB < 30 ? ' — 30GB 이상이 필요합니다.' : ''}</p>}
           <EngineInstall spec={spec} installing={installing} onInstall={install} />
           <p className="text-xs">그림·글 엔진과 모델을 받습니다(20GB 이상). 저장 공간 40GB 이상, NVIDIA 그래픽카드가 필요합니다. 설치를 누르면 각 배포처의 사용 조건을 확인한 것으로 진행합니다.</p>
-          {progress && <div><div>{progress.message} {progress.percent}%</div><progress className="w-full" max={100} value={progress.percent} /></div>}
+          <InstallProgress progress={progress} installing={installing} finished={finished} reconnecting={reconnecting} connected={status === 'connected'} />
           <button className={btn + ' w-full'} disabled={installing} onClick={() => { setError(''); window.tp!.connect().then(check, (e) => setError(e.message)); }}>② 기존 폴더 직접 연결</button>
           {error && <p role="alert">{error}</p>}
         </> : <Source work={work} />}
