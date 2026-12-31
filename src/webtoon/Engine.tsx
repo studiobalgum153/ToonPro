@@ -20,9 +20,10 @@ declare global {
   interface Window {
     tpProgress?(fn: (p: { message: string; percent: number }) => void): () => void;
     tp?: {
+      diagnose?: () => Promise<{ installed: boolean; running: boolean; dir: string; log: string }>;
       status(): Promise<Status>; openEngine(): Promise<string>; connect(): Promise<string>;
       items(work: string): Promise<Item[]>; addItem(work: string, meta: Meta): Promise<Item[]>; importItems(work: string, entries: Packed[]): Promise<Item[]>; removeItem(work: string, id: string): Promise<Item[]>;
-      install(): Promise<void>;
+      install(): Promise<void>; restart(): Promise<void>;
       profile(): Promise<PcSpec>;
       generate(q: { work: string; stage: string; label: string; text: string; cut: number; prompt: string; base: string; cast: string[]; clientId?: string; transform: import('./ruleAssembler').TransformParams }): Promise<{ url: string; skipped: string[]; warnings: string[] }>;
     };
@@ -113,6 +114,7 @@ export function EngineBar({ work, stage }: { work: string; stage: number }) {
   const [progress, setProgress] = useState<{ message: string; percent: number }>();
   const [installing, setInstalling] = useState(false);
   useEffect(() => window.tpProgress?.(setProgress), []);
+  useEffect(() => { const on = () => setPanel('setup'); addEventListener('tp-engine-setup', on); return () => removeEventListener('tp-engine-setup', on); }, []);
   const [spec, setSpec] = useState<PcSpec>();
   useEffect(() => { if (panel === 'setup') window.tp?.profile().then(setSpec); }, [panel]);
   const install = () => {

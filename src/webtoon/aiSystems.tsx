@@ -1,5 +1,5 @@
 // Step 4: 컨텍스트 포장, 웹 AI 브릿지, 부분 인페인팅, 레이어 삽입, 내 레시피
-import { useEffect, useRef, useState, type PointerEvent as RPE } from 'react';
+import { useEffect, useRef, useState, type PointerEvent as RPE, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { FloatWindow } from './FloatWindow';
 import { useStudio } from './store';
@@ -96,7 +96,7 @@ export function RecipeChips() {
   return <>{latest.map((r) => <button key={r.name} className="tp-chip" onClick={() => dispatchEvent(new CustomEvent('tp-ai', { detail: r }))}>★ {r.name}</button>)}</>;
 }
 
-export function AiHub() {
+export function AiHub({ children }: { children?: ReactNode }) {
   const s = useStudio();
   const [open, setOpen] = useState(false);
   const [text, setText] = useState('');
@@ -194,6 +194,7 @@ export function AiHub() {
   return <FloatWindow open={open} title="AI 허브" onClose={() => setOpen(false)} width={520} height={860}>
     <div className="tp-modal">
       <header><b>AI 허브</b><button onClick={() => { s.setDock((v) => !v); }}>사이드 도크</button></header>
+      <div className="tp-row" style={{ flexWrap: 'wrap', justifyContent: 'flex-start' }}>{children}</div>
       <textarea rows={3} value={text} onChange={(e) => setText(e.target.value)} placeholder="지시어 (예: 오른손 손가락을 자연스럽게)" />
       <div className="tp-row">{AIS.map(([name, url]) => <button key={url} className="tp-chip" onClick={(e) => void send(url, e.currentTarget.ownerDocument.defaultView!)}>{name}</button>)}</div>
       <label>웹 AI 결과 파일을 레이어로 넣기<input type="file" accept="image/*" onChange={(e) => { const f = e.target.files?.[0]; if (f) { const r = new FileReader(); r.onload = () => void split(r.result as string); r.readAsDataURL(f); } e.target.value = ''; }} /></label>

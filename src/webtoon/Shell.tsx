@@ -1,8 +1,7 @@
 // Step 1: ToonPro 스튜디오 셸 (설계도 A, 1, 5, 7-2, 8, 4-1, 4-2 구역)
 import { useEffect, useRef, useState, type PointerEvent as RPE, type ReactNode } from 'react';
 import { useStudio, PENS } from './store';
-import { webTp } from './comfy';
-import type { Status } from './Engine';
+import { comfyUrl } from './ComfyHelper';
 import { LineFix, InkBar } from './Pipeline';
 import { FloatWindow } from './FloatWindow';
 import { RecipeChips } from './aiSystems';
@@ -32,34 +31,66 @@ export function Modal({ title, onClose, children, open = true }: { title: string
 }
 
 interface Extra { id: string; name: string; url: string }
-export function EngineLed({ children }: { children: ReactNode }) {
+type Light = 'green' | 'yellow' | 'red';
+interface Row { id: string; name: string; url: string; state: Light; note: string; extra?: boolean }
+const SAY = { green: '정상연동', yellow: '준비중', red: '연결안됨' };
+const get = (url: string, init?: RequestInit) => fetch(url, { signal: AbortSignal.timeout(3000), ...init }).then((r) => r.type === 'opaque' || r.ok, () => false);
+/** 응답은 있는데 접속이 거절되면(CORS) 노란불로 구분합니다. */
+async function probe(url: string): Promise<[Light, string]> {
+  if (await get(url)) return ['green', ''];
+  if (await get(url, { mode: 'no-cors' })) return ['yellow', `켜져 있지만 접속이 차단됐습니다. 엔진의 CORS 허용 주소에 ${location.origin} 을 추가하세요.`];
+  return ['red', '응답이 없습니다. 엔진이 꺼져 있는지 확인하세요.'];
+}
+async function picture(): Promise<[Light, string]> {
+  if (!window.tp) return probe(`${comfyUrl()}/system_stats`);
+  if ((await window.tp.status()) === 'connected') return ['green', ''];
+  const d = await window.tp.diagnose?.();
+  if (!d) return ['red', '응답이 없습니다. PC 프로그램을 다시 시작해 주세요.'];
+  if (!d.installed) return ['red', `그림 엔진 파일을 찾지 못했습니다: ${d.dir}`];
+  return d.running ? ['yellow', '실행 중입니다. 모델을 읽는 동안 기다려 주세요.'] : ['red', `실행이 멈췄습니다. ${d.log}`];
+}
+
+export function EngineLed() {
   const [open, setOpen] = useState(false);
-  const [main, setMain] = useState<Status>('preparing');
+  const [rows, setRows] = useState<Row[]>([]);
   const [list, setList] = useSaved<Extra[]>('tp.engines', []);
-  const [up, setUp] = useState<Record<string, boolean>>({});
   const [form, setForm] = useState({ name: '', url: '' });
+  const [busy, setBusy] = useState('');
+  const [tick, setTick] = useState(0);
   useEffect(() => {
     let live = true;
     const check = async () => {
-      const m = await (window.tp ?? webTp).status().catch(() => 'missing' as const);
-      const res = await Promise.all(list.map(async (e) => [e.id, await fetch(e.url, { mode: 'no-cors', signal: AbortSignal.timeout(4000) }).then(() => true, () => false)] as const));
-      if (live) { setMain(m); setUp(Object.fromEntries(res)); }
+      const fail = (): [Light, string] => ['red', '상태를 확인하지 못했습니다.'];
+      const next: Row[] = await Promise.all([
+        probe('http://127.0.0.1:11434/api/version').then(([state, note]) => ({ id: 'text', name: '글 엔진 (Ollama)', url: 'http://127.0.0.1:11434', state, note })),
+        picture().catch(fail).then(([state, note]) => ({ id: 'image', name: '그림 엔진 (ComfyUI)', url: window.tp ? 'http://127.0.0.1:8188' : comfyUrl(), state, note })),
+        ...list.map(async (e) => { const ok = await get(e.url, { mode: 'no-cors' }); return { ...e, state: (ok ? 'green' : 'red') as Light, note: '', extra: true }; }),
+      ]);
+      if (live) setRows(next);
     };
     void check();
-    const t = setInterval(check, 10000);
+    const t = setInterval(check, 5000);
     return () => { live = false; clearInterval(t); };
-  }, [list]);
-  const total = main === 'missing' ? 'red' : main === 'preparing' || list.some((e) => !up[e.id]) ? 'yellow' : 'green';
-  const text = { green: '모두 정상 연동', yellow: '준비 중', red: '연결 안 됨' }[total];
+  }, [list, tick]);
+  const retry = async (id: string) => {
+    setBusy(id);
+    try { if (id === 'image') await window.tp?.restart(); } catch { /* 상태 표시로 알립니다 */ }
+    setBusy(''); setTick((v) => v + 1);
+  };
   return <>
-    <button className="tp-led" aria-label={`엔진 상태: ${text}`} title={`엔진 상태: ${text} · 눌러서 엔진 세팅`} onClick={() => setOpen(true)}><i className={total} /></button>
-    {/* 엔진 버튼은 자동 생성 이벤트를 받으므로 항상 마운트합니다 */}
+    <button className="tp-led" aria-label="엔진 세팅 열기" onClick={() => setOpen(true)}>{rows.map((r) => <span key={r.id} title={`${r.name}: ${SAY[r.state]}`}><i className={r.state} /></span>)}</button>
     <Modal open={open} title="엔진 세팅" onClose={() => setOpen(false)}>
-      {children}
-      {list.map((e) => <div className="tp-row" key={e.id}><i className={up[e.id] ? 'green' : 'red'} /><b>{e.name}</b><small>{e.url}</small><button onClick={() => setList(list.filter((x) => x.id !== e.id))}>삭제</button></div>)}
-      <div className="tp-row"><input placeholder="이름" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /><input placeholder="http://127.0.0.1:11434" value={form.url} onChange={(e) => setForm({ ...form, url: e.target.value })} />
-        <button disabled={!form.name || !/^https?:\/\//.test(form.url)} onClick={() => { setList([...list, { ...form, id: crypto.randomUUID() }]); setForm({ name: '', url: '' }); }}>추가</button></div>
-      <small>추가한 엔진은 주소 응답 여부만 확인합니다.</small>
+      {rows.map((r) => <div key={r.id}>
+        <div className="tp-row"><i className={r.state} title={SAY[r.state]} /><b>{r.name}</b><small>{r.url}</small>
+          {r.state !== 'green' && <button className="tp-chip" disabled={busy === r.id} onClick={() => void retry(r.id)}>{r.id === 'image' && window.tp ? '실행 / 재연결' : '재연결'}</button>}
+          {r.id === 'image' && r.state === 'red' && window.tp && <button className="tp-chip" onClick={() => void window.tp!.connect().then(() => setTick((v) => v + 1), (e) => alert(e.message))}>폴더 연결</button>}
+          {r.extra && <button className="tp-chip" onClick={() => setList(list.filter((x) => x.id !== r.id))}>삭제</button>}
+        </div>
+        {r.note && <small style={{ display: 'block', wordBreak: 'break-all' }}>{r.note}</small>}
+      </div>)}
+      <button className="tp-primary" onClick={() => dispatchEvent(new Event('tp-engine-setup'))}>엔진 설치 도우미</button>
+      <div className="tp-row"><input placeholder="이름" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /><input placeholder="주소 URL" value={form.url} onChange={(e) => setForm({ ...form, url: e.target.value })} />
+        <button className="tp-chip" disabled={!form.name || !/^https?:\/\//.test(form.url)} onClick={() => { setList([...list, { ...form, id: crypto.randomUUID() }]); setForm({ name: '', url: '' }); }}>추가</button></div>
     </Modal>
   </>;
 }

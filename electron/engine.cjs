@@ -77,6 +77,11 @@ ipcMain.handle('tp:status', async () => {
   if (!installed()) return 'missing';
   return 'preparing';
 });
+ipcMain.handle('tp:diagnose', () => {
+  let log = '';
+  try { log = fs.readFileSync(path.join(ROOT, 'engine.log'), 'utf8').trim().split('\n').slice(-3).join(' ').slice(-300); } catch { /* 기록 없음 */ }
+  return { installed: installed(), running: !!engine, dir: ENGINE, log };
+});
 ipcMain.handle('tp:openEngine', () => { fs.mkdirSync(ENGINE, { recursive: true }); return shell.openPath(ENGINE); });
 ipcMain.handle('tp:connect', async () => {
   const picked = await dialog.showOpenDialog(BrowserWindow.getFocusedWindow(), { title: 'ComfyUI_windows_portable 폴더 선택', properties: ['openDirectory'] });

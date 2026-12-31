@@ -67,3 +67,4 @@
 .tp-dock.start-left .tp-tools{flex-direction:row}
 .tp-dock.start-left .tp-menu{left:0;right:auto;transform-origin:bottom left}
 .tp-welcome{margin:auto;display:grid;gap:10px;text-align:center;width:240px}.tp-welcome h2{font-size:28px;font-weight:800}
+.tp-led{display:inline-flex;gap:2px;background:transparent;border-color:transparent;padding:4px 6px}.tp-led span{padding:2px}.tp-led i{margin:0}
