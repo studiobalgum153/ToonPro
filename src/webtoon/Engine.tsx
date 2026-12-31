@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { engineOff } from './engineOff';
 import { FloatWindow } from './FloatWindow';
 import { EngineInstall } from './EngineInstall';
+import { ExtraEngines } from './ExtraEngines';
 import { InstallProgress, reconnectEngine, DONE_MESSAGE, type InstallProgressInfo } from './InstallProgress';
 import { CastSlots } from './Cast';
 import { GenerateButtons } from './Generate';
@@ -156,6 +157,7 @@ export function EngineBar({ work, stage }: { work: string; stage: number }) {
           {spec && <p>{spec.ok ? '✅' : '⚠️'} 내 PC: {spec.name || 'NVIDIA 그래픽카드 없음'} · 그래픽 메모리 {spec.vram}GB · RAM {spec.ram}GB</p>}
           {spec && <p><b>{TIER[spec.tier]}</b><br />남은 저장 공간 {spec.freeGB}GB{!spec.installed && spec.freeGB < 30 ? ' — 30GB 이상이 필요합니다.' : ''}</p>}
           <EngineInstall spec={spec} installing={installing} onInstall={install} />
+          <ExtraEngines />
           <p className="text-xs">그림·글 엔진과 모델을 받습니다(20GB 이상). 저장 공간 40GB 이상, NVIDIA 그래픽카드가 필요합니다. 설치를 누르면 각 배포처의 사용 조건을 확인한 것으로 진행합니다.</p>
           <InstallProgress progress={progress} installing={installing} finished={finished} reconnecting={reconnecting} connected={status === 'connected'} />
           <button className={btn + ' w-full'} disabled={installing} onClick={() => { setError(''); window.tp!.connect().then(check, (e) => setError(e.message)); }}>② 기존 폴더 직접 연결</button>

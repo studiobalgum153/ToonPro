@@ -35,6 +35,7 @@ import { Preview } from './Preview';
 import { AiDock, Reference, ScriptDialog, BubbleInspector } from './Panels';
 import { StudioProvider, useStudio, TOOLS, PENS, BEGINNER_TOOLS, type Tool } from './store';
 import { AdminGate } from './AdminGate';
+import { MotionTransfer } from './MotionTransfer';
 import { combo, loadHidden, loadMap, SHORTCUT_LABEL } from './shortcuts';
 import { progress, daysLeft, ddayLabel } from './types';
 import { dataUrlToCanvas, exportPng, exportPsd, exportScenePng, importedToNodes, layersForExport, readPsdFile, flatten, download } from './files';
@@ -106,6 +107,7 @@ function Workbench(){const s=useStudio();const [stage,setStage]=useState(3);
   {s.dock&&!s.focus&&<AiDock/>}
  </div>
  {!empty&&!track&&['애니메이션','동영상','광고','유튜브'].includes(mode)&&<Timeline/>}
+ {mode==='애니메이션'&&<MotionTransfer/>}
  {!empty&&!track&&(mode==='사운드'||stage===5)&&<VoiceBar/>}
  <footer className={'tp-dock '+(L.startLeft?'start-left':'')}>
   <button className={'tp-chip tp-ai '+(s.dock?'on':'')} onClick={()=>dispatchEvent(new CustomEvent('tp-ai'))}><Sparkles size={14} className="inline"/> AI 허브</button>

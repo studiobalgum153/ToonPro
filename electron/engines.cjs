@@ -1,0 +1,103 @@
+// 추가 엔진: 관제실 목록, 승인 코드, 설치(이미 있으면 건너뜀), ON/OFF
+const { app, ipcMain } = require('electron');
+const fs = require('fs'), path = require('path'), { execFile } = require('child_process');
+const cfg = require('./toonpro.config.json');
+const { ENGINE } = require('./engine.cjs');
+const { download } = require('./installer.cjs');
+
+const file = () => path.join(app.getPath('userData'), 'engines.json');
+const read = () => { try { return JSON.parse(fs.readFileSync(file(), 'utf8')); } catch { return { codes: {}, on: {}, installed: {}, list: [] }; } };
+const save = (s) => fs.writeFileSync(file(), JSON.stringify(s));
+async function rpc(name, body) {
+  const res = await fetch(`${cfg.supabaseUrl}/rest/v1/rpc/${name}`, { method: 'POST', signal: AbortSignal.timeout(6000), body: JSON.stringify(body),
+    headers: { apikey: cfg.supabaseKey, Authorization: `Bearer ${cfg.supabaseKey}`, 'Content-Type': 'application/json' } });
+  if (!res.ok) throw new Error(`관제실 응답 ${res.status}`);
+  return res.json();
+}
+async function list() {
+  const s = read();
+  try { s.list = await rpc('list_engines', {}); save(s); } catch { /* 오프라인: 마지막 목록 사용 */ }
+  return s.list.map((e) => ({ ...e, unlocked: !e.locked || !!s.codes[e.id], installed: !!s.installed[e.id], on: !!s.on[e.id] }));
+}
+async function allowed(id) {
+  const e = (await list()).find((x) => x.id === id);
+  if (!e) throw new Error('제작자가 공개하지 않은 엔진입니다.');
+  if (e.locked && !(await rpc('redeem_code', { p_engine: id, p_code: read().codes[id] ?? '' }))) throw new Error('승인 코드를 입력해 주세요.');
+  return e;
+}
+
+const HF = 'https://huggingface.co', GH = 'https://github.com';
+const PACK = {
+  motion: {
+    nodes: ['Fannovel16/comfyui_controlnet_aux', 'Kosinkadink/ComfyUI-AnimateDiff-Evolved', 'Kosinkadink/ComfyUI-VideoHelperSuite'],
+    models: [
+      [`${HF}/guoyww/animatediff/resolve/main/mm_sdxl_v10_beta.ckpt`, 'animatediff_models/mm_sdxl_v10_beta.ckpt'],
+      [`${HF}/xinsir/controlnet-openpose-sdxl-1.0/resolve/main/diffusion_pytorch_model.safetensors`, 'controlnet/controlnet-openpose-sdxl.safetensors'],
+      [`${HF}/diffusers/controlnet-depth-sdxl-1.0/resolve/main/diffusion_pytorch_model.fp16.safetensors`, 'controlnet/controlnet-depth-sdxl.safetensors'],
+    ],
+  },
+};
+const run = (cmd, args) => new Promise((ok, no) => execFile(cmd, args, { windowsHide: true, maxBuffer: 1 << 26 }, (e, _o, err) => (e ? no(new Error(String(err || e.message).slice(-400))) : ok())));
+
+async function install(id, report) {
+  if (id === 'lora') return require('./lora.cjs').prepare();
+  const pack = PACK[id];
+  if (!pack) throw new Error('아직 설치 패키지가 지정되지 않은 엔진입니다.');
+  const py = path.join(ENGINE, 'python_embeded', 'python.exe');
+  if (!fs.existsSync(py)) throw new Error('기본 그림 엔진을 먼저 설치해 주세요.');
+  const total = pack.models.length + pack.nodes.length;
+  let n = 0;
+  const at = (label) => (p = 0) => report(Math.floor(((n + p / 100) / total) * 100), label);
+  for (const [url, to] of pack.models) { at(to)(); await download(url, path.join(ENGINE, 'ComfyUI', 'models', to), at(to)); n++; }
+  const root = path.join(ENGINE, 'ComfyUI', 'custom_nodes');
+  for (const repo of pack.nodes) {
+    at(repo)();
+    const dir = path.join(root, `${repo.split('/')[1]}-main`), mark = path.join(dir, '.tp-ok');
+    if (!fs.existsSync(mark)) {
+      const zip = path.join(root, `${repo.split('/')[1]}.zip`);
+      await download(`${GH}/${repo}/archive/refs/heads/main.zip`, zip, at(repo));
+      await run(path.join(process.env.SystemRoot, 'System32', 'tar.exe'), ['-xf', zip, '-C', root]);
+      fs.unlinkSync(zip);
+      const req = path.join(dir, 'requirements.txt');
+      if (fs.existsSync(req)) await run(py, ['-m', 'pip', 'install', '--retries', '5', '-r', req]);
+      fs.writeFileSync(mark, '');
+    }
+    n++;
+  }
+}
+
+let busy = false;
+ipcMain.handle('tp:engineList', list);
+ipcMain.handle('tp:engineRedeem', async (_e, id, code) => {
+  if (!(await rpc('redeem_code', { p_engine: id, p_code: String(code).trim() }))) throw new Error('승인 코드가 맞지 않습니다.');
+  const s = read(); s.codes[id] = String(code).trim(); save(s);
+});
+ipcMain.handle('tp:engineToggle', async (_e, id, on) => {
+  if (on) await allowed(id);
+  const s = read(); s.on[id] = !!on; save(s);
+});
+ipcMain.handle('tp:engineInstall', async (e, ids) => {
+  if (busy) throw new Error('이미 설치 중입니다.');
+  busy = true;
+  const send = (pct, message) => e.sender.send('tp:progress', { pct, message });
+  try {
+    for (const [i, id] of ids.entries()) {
+      const item = await allowed(id);
+      if (read().installed[id]) continue;
+      const report = (p, label) => send(Math.floor((i * 100 + p) / ids.length), `${item.name}: ${label}`);
+      report(0, '설치 중');
+      await install(id, report);
+      const s = read(); s.installed[id] = true; s.on[id] = true; save(s);
+    }
+    send(100, '선택한 엔진 설치 완료. 그림 엔진을 다시 시작해 주세요.');
+  } finally { busy = false; }
+});
+module.exports = {
+  /** 목록을 한 번도 받지 못한 PC(관제실 v5 적용 전)는 기존처럼 허용합니다. */
+  async assertOn(id) {
+    await list();
+    if (!read().list.length) return;
+    await allowed(id);
+    if (read().on[id] === false) throw new Error('엔진 세팅에서 해당 엔진을 켜 주세요.');
+  },
+};

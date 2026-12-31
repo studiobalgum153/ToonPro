@@ -99,7 +99,9 @@ async function train({ steps, kind, focus, grow }, id) {
   return { file: `${id}.safetensors`, trigger, base, focus: points };
 }
 
-ipcMain.handle('tp:loraBegin', () => {
+exports.prepare = () => setup(path.join(app.getPath('userData'), 'lora'));
+ipcMain.handle('tp:loraBegin', async () => {
+  await require('./engines.cjs').assertOn('lora');
   if (job.phase === 'running') throw new Error('이미 학습 중입니다.');
   return `tpstyle_${Date.now()}`;
 });

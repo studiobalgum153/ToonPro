@@ -132,3 +132,8 @@ ipcMain.handle('bridge', async (_, url, pack) => {
   if (ready) w.webContents.paste();
   return ready;
 });
+
+// 설치 도우미·등록 창(tp-float-*)은 항상 맨 앞에 띄웁니다.
+require('electron').app.on('web-contents-created', (_e, contents) => contents.on('did-create-window', (win, details) => {
+  if (details.frameName.startsWith('tp-float-')) { win.setAlwaysOnTop(true, 'floating'); win.focus(); }
+}));
