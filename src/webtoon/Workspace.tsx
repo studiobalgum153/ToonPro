@@ -1,5 +1,6 @@
 import { usePrefs, Welcome } from './prefs';
-import { ProjectMenu, codes } from './studio';
+import { ProjectMenu, codes, stepName } from './studio';
+import { ScriptEditor, ExtraTool, isTrack } from './centerWork';
 import { AiHub } from './aiSystems';
 import { TaskBar } from './TaskBar';
 import { Fragment, useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
@@ -68,7 +69,8 @@ function Workbench(){const s=useStudio();const [stage,setStage]=useState(3);
  useEffect(()=>{const k=(e:KeyboardEvent)=>{if(e.key!=='Tab'||e.shiftKey||(e.target as HTMLElement).closest('input,select,textarea,button,[role=dialog]'))return;e.preventDefault();s.setFocus(v=>!v)};addEventListener('keydown',k);return()=>removeEventListener('keydown',k)},[s.setFocus]);
  useEffect(()=>{const c=codes(mode);if(!c.includes(stage))goStage(c[0]!)},[mode]);
  useEffect(()=>{const on=(e:Event)=>setMode((e as CustomEvent<string>).detail);addEventListener('tp-mode',on);return()=>removeEventListener('tp-mode',on)},[setMode]);
- const draw=!empty&&stage>=2;
+ const track=!empty&&isTrack(mode,stage);
+ const draw=!empty&&stage>=2&&!track;
  const toolBtn=(k:Tool)=>{const Icon=toolIcons[k];return <button key={k} className={'tp-chip '+(!hand&&s.tool===k&&s.pen!=='연필'?'on':'')} onClick={()=>{pick(k);if(k==='brush'&&s.pen==='연필')s.setPen('G펜')}}><Icon size={14} className="inline"/> {TOOLS[k]}</button>};
  const main:Tool[]=stage===2?['eraser','lasso']:stage===3?['brush','eraser','lasso']:stage===4?['fill','brush','picker','eraser']:['text','bubble','brush','eraser'];const rest=(Object.keys(TOOLS) as Tool[]).filter(k=>!main.includes(k));
  const pencilBtn=<button key="pencil" className={'tp-chip '+(!hand&&s.tool==='brush'&&s.pen==='연필'?'on':'')} onClick={pencil}><Pencil size={14} className="inline"/> 연필</button>;
@@ -88,13 +90,14 @@ function Workbench(){const s=useStudio();const [stage,setStage]=useState(3);
   {!empty&&left.filter(([k])=>k==='p'?!L.hidePreview:!L.hideTree).map(([k,el])=><Fragment key={k}>{el}<Splitter width={w[k]} dir={1} set={n=>setW(v=>({...v,[k]:n}))}/></Fragment>)}
   <section className="tp-panel tp-canvas">
    {empty&&<Welcome/>}
-   {!empty&&stage===0&&<div className="scroll"><StoryStudio key={tabId} onConti={(to)=>goStage(to??1)}/></div>}
-   {!empty&&stage===1&&<div className="scroll"><ContiBoard key={tabId} goStage={goStage}/></div>}
+   {!empty&&stage===0&&<><ScriptEditor/><ExtraTool title="스토리 옵션 · 초안 도구"><StoryStudio key={tabId} onConti={(to)=>goStage(to??1)}/></ExtraTool></>}
+   {!empty&&stage===1&&!track&&<div className="scroll"><ContiBoard key={tabId} goStage={goStage}/></div>}
+   {track&&<><header>{stepName(mode,stage)} · 트랙 타임라인</header><div className="scroll"><Timeline/><VoiceBar/></div>{stage===1&&<ExtraTool title="콘티 · 캐스팅"><ContiBoard key={tabId} goStage={goStage}/></ExtraTool>}</>}
    {draw&&<><header>{s.scene?.name} / {s.cut?.name}<span><button onClick={()=>s.setFlip(v=>!v)} aria-label="좌우 반전"><FlipHorizontal2 size={14}/></button> <button onClick={()=>s.setRotation(v=>v-15)} aria-label="왼쪽 회전"><RotateCcw size={14}/></button> <button onClick={()=>s.setRotation(v=>v+15)} aria-label="오른쪽 회전"><RotateCw size={14}/></button> <button onClick={()=>s.setZoom(v=>Math.max(.15,v/1.15))} aria-label="축소"><ZoomOut size={14}/></button> {Math.round(s.zoom*100)}% <button onClick={()=>s.setZoom(v=>Math.min(4,v*1.15))} aria-label="확대"><ZoomIn size={14}/></button></span></header><Canvas/><BubbleInspector/></>}
   </section>
   {<><div className={L.rightLeft?'tp-rsplit-left':'tp-rsplit'}><Splitter width={w.r} dir={L.rightLeft?1:-1} set={n=>setW(v=>({...v,r:n}))}/></div><section className={'tp-panel side '+(L.rightLeft?'tp-right-left':'')} style={{width:w.r}}>
    {!empty&&<div className="tp-tabs">{['7-1 현재창 세팅','7-2 다음단계 세팅'].map((t,i)=><button key={t} className={rtab===i?'on':''} onClick={()=>setRtab(i)}>{t}</button>)}</div>}
-   <div className="scroll">{empty?<HomeMenu onImport={()=>file.current?.click()}/>:<div className="tp-next">{rtab===1?<ArtStage key={'n'+stage} next mode={mode} stage={stage}/>:stage<2?<TextStage stage={stage}/>:<><ArtStage key={stage} mode={mode} stage={stage}/><label>브러시<select value={s.pen} onChange={e=>s.setPen(e.target.value)}>{Object.keys(PENS).map(n=><option key={n}>{n}</option>)}</select></label>
+   <div className="scroll">{empty?<HomeMenu onImport={()=>file.current?.click()}/>:<div className="tp-next">{rtab===1?<ArtStage key={'n'+stage} next mode={mode} stage={stage}/>:stage<2?<TextStage stage={stage}/>:track?<ArtStage key={stage} mode={mode} stage={stage}/>:<><ArtStage key={stage} mode={mode} stage={stage}/><label>브러시<select value={s.pen} onChange={e=>s.setPen(e.target.value)}>{Object.keys(PENS).map(n=><option key={n}>{n}</option>)}</select></label>
     <label>크기 {s.size}px<input type="range" min="1" max="100" value={s.size} onChange={e=>s.setSize(+e.target.value)}/></label>
     <label>색상<input type="color" value={s.color} onChange={e=>s.setColor(e.target.value)}/></label>
     <label>컷 간격 {s.ws.gap}px<input type="range" min="0" max="200" value={s.ws.gap} onChange={e=>s.patchWs({gap:+e.target.value})}/></label>
@@ -102,8 +105,8 @@ function Workbench(){const s=useStudio();const [stage,setStage]=useState(3);
     <ImageFx/><StageSide stage={stage} tree={null} exportFile={exportFile}/></>}</div>}</div>{!empty&&<AdvanceBar stage={stage} goStage={goStage}/>}</section></>}
   {s.dock&&!s.focus&&<AiDock/>}
  </div>
- {!empty&&['애니메이션','동영상','광고','유튜브'].includes(mode)&&<Timeline/>}
- {!empty&&(mode==='사운드'||stage===5)&&<VoiceBar/>}
+ {!empty&&!track&&['애니메이션','동영상','광고','유튜브'].includes(mode)&&<Timeline/>}
+ {!empty&&!track&&(mode==='사운드'||stage===5)&&<VoiceBar/>}
  <footer className={'tp-dock '+(L.startLeft?'start-left':'')}>
   <button className={'tp-chip tp-ai '+(s.dock?'on':'')} onClick={()=>dispatchEvent(new CustomEvent('tp-ai'))}><Sparkles size={14} className="inline"/> AI 허브</button>
   <nav className="tp-tools" aria-label="도구툴">

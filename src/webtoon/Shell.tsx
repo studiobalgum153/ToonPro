@@ -50,7 +50,17 @@ async function picture(): Promise<[Light, string]> {
   return d.running ? ['yellow', '실행 중입니다. 모델을 읽는 동안 기다려 주세요.'] : ['red', `실행이 멈췄습니다. ${d.log}`];
 }
 
+/** 사운드 엔진: 주소를 비워 두면 흔히 쓰는 로컬 TTS 포트를 차례로 확인합니다. */
+const SOUND = ['http://127.0.0.1:9880', 'http://127.0.0.1:8880', 'http://127.0.0.1:7851', 'http://127.0.0.1:8020', 'http://127.0.0.1:50021'];
+async function sound(custom: string): Promise<Row> {
+  const urls = custom ? [custom] : SOUND;
+  const ok = await Promise.all(urls.map((u) => get(u, { mode: 'no-cors' })));
+  const hit = urls[ok.indexOf(true)];
+  return { id: 'sound', name: '사운드 엔진 (TTS/오디오)', url: hit ?? (custom || '자동 감지'), state: hit ? 'green' : 'red', note: hit ? '' : '응답하는 사운드 엔진이 없습니다. 엔진을 켜거나 아래에 주소를 입력하세요.' };
+}
+
 export function EngineLed() {
+  const [soundUrl, setSoundUrl] = useSaved('tp.soundUrl', '');
   const [open, setOpen] = useState(false);
   const [rows, setRows] = useState<Row[]>([]);
   const [list, setList] = useSaved<Extra[]>('tp.engines', []);
@@ -64,6 +74,7 @@ export function EngineLed() {
       const next: Row[] = await Promise.all([
         probe('http://127.0.0.1:11434/api/version').then(([state, note]) => ({ id: 'text', name: '글 엔진 (Ollama)', url: 'http://127.0.0.1:11434', state, note })),
         picture().catch(fail).then(([state, note]) => ({ id: 'image', name: '그림 엔진 (ComfyUI)', url: window.tp ? 'http://127.0.0.1:8188' : comfyUrl(), state, note })),
+        sound(soundUrl),
         ...list.map(async (e) => { const ok = await get(e.url, { mode: 'no-cors' }); return { ...e, state: (ok ? 'green' : 'red') as Light, note: '', extra: true }; }),
       ]);
       if (live) setRows(next);
@@ -71,7 +82,7 @@ export function EngineLed() {
     void check();
     const t = setInterval(check, 5000);
     return () => { live = false; clearInterval(t); };
-  }, [list, tick]);
+  }, [list, tick, soundUrl]);
   const retry = async (id: string) => {
     setBusy(id);
     try { if (id === 'image') await window.tp?.restart(); } catch { /* 상태 표시로 알립니다 */ }
@@ -86,6 +97,7 @@ export function EngineLed() {
           {r.id === 'image' && r.state === 'red' && window.tp && <button className="tp-chip" onClick={() => void window.tp!.connect().then(() => setTick((v) => v + 1), (e) => alert(e.message))}>폴더 연결</button>}
           {r.extra && <button className="tp-chip" onClick={() => setList(list.filter((x) => x.id !== r.id))}>삭제</button>}
         </div>
+        {r.id === 'sound' && <input key={soundUrl} defaultValue={soundUrl} aria-label="사운드 엔진 주소" placeholder="주소 URL (비우면 자동 감지) 입력 후 Enter" onKeyDown={(e) => { if (e.key === 'Enter') { const v = e.currentTarget.value.trim(); if (!v || /^https?:\/\//.test(v)) { setSoundUrl(v); setTick((n) => n + 1); } } }} />}
         {r.note && <small style={{ display: 'block', wordBreak: 'break-all' }}>{r.note}</small>}
       </div>)}
       <button className="tp-primary" onClick={() => dispatchEvent(new Event('tp-engine-setup'))}>엔진 설치 도우미</button>

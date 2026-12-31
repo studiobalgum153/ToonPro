@@ -68,3 +68,17 @@
 .tp-dock.start-left .tp-menu{left:0;right:auto;transform-origin:bottom left}
 .tp-welcome{margin:auto;display:grid;gap:10px;text-align:center;width:240px}.tp-welcome h2{font-size:28px;font-weight:800}
 .tp-led{display:inline-flex;gap:2px;background:transparent;border-color:transparent;padding:4px 6px}.tp-led span{padding:2px}.tp-led i{margin:0}
+
+/* 좌우 잘림 방지 */
+html,body{margin:0;max-width:100%;overflow-x:hidden}
+.tp-shell{width:100%;max-width:100vw;min-width:0;overflow-x:hidden;box-sizing:border-box}
+.tp-shell *{box-sizing:border-box}
+.tp-shell>*{min-width:0;max-width:100%}
+.tp-head{grid-template-columns:minmax(0,200px) minmax(0,auto) minmax(0,1fr) minmax(0,var(--right,270px))}
+.tp-stages nav{overflow-x:auto}
+.tp-main>.side{flex:0 1 auto;min-width:0}.tp-main>.tp-canvas{flex:1 1 0;min-width:0}
+.tp-tabs{flex-wrap:wrap}.tp-tabs button{min-width:0}
+.tp-top{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}
+/* 중앙 작업 공간 */
+.tp-script{flex:1;min-height:0;width:100%;resize:none;padding:24px;line-height:1.8;background:#121316;border:0;color:inherit}
+.tp-extra{align-self:flex-start;margin:6px}

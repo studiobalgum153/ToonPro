@@ -1,4 +1,5 @@
-const { app, BrowserWindow, ipcMain, dialog, session } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, session, Menu } = require('electron');
+Menu.setApplicationMenu(null); // 기본 메뉴바(Edit, View, Window) 숨김
 const path = require('path'), fs = require('fs/promises'), { execFile } = require('child_process');
 const web = require('./web.cjs');
 const DEV = process.argv.includes('--dev');
