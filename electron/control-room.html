@@ -32,7 +32,7 @@ $('go').onclick=async()=>{
   await must(db.auth.signInWithPassword({email:$('email').value,password:$('pw').value}));
   const s=await must(db.from('settings').select('*').single());
   $('login').hidden=true;$('app').hidden=false;$('notice').value=s.notice;$('days').value=s.trial_days;$('on').checked=s.notice_on;$('off').value=s.offline_days;
-  const base=['sevenzip','comfyui','comfyui_old','sherpa-onnx','faster-whisper','melotts','qwen3-tts','ffmpeg','ipadapter','ollama','그림 모델','윤곽 모델','화풍 참조 모델','얼굴 참조 모델','이미지 인식 모델'];
+  const base=['sevenzip','comfyui','comfyui_old','sherpa-onnx','sherpa-ko','faster-whisper','melotts','qwen3-tts','ffmpeg','ipadapter','ollama','그림 모델','윤곽 모델','화풍 참조 모델','얼굴 참조 모델','이미지 인식 모델'];
   new Set([...base,...Object.keys(s.manifest)]).forEach((id)=>engRow(id,s.manifest[id]));users();
 };
 $('add').onclick=async()=>{await must(db.from('licenses').insert({kind:'period',ends:new Date(Date.now()+30*864e5).toISOString().slice(0,10)}));users()};

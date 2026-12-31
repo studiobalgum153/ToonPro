@@ -178,3 +178,5 @@ module.exports = (ROOT, ENGINE, startEngine, startOllama) => {
     } finally { busy = false; }
   });
 };
+
+module.exports.download = download;
