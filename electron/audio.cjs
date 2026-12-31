@@ -38,7 +38,9 @@ async function install(missing) {
 
 app.whenReady().then(() => setTimeout(async () => {
   if (!BrowserWindow.getAllWindows().length) return;
-  const missing = PACKS.filter(([, , , dir, check]) => !fs.existsSync(path.join(ROOT, dir, check)));
+  // 관제실에서 끈 항목과 이미 설치된 항목은 건너뜁니다.
+  const remote = (await require('./cloud.cjs').manifest()) || {};
+  const missing = PACKS.filter(([id, , , dir, check]) => remote[id]?.enabled !== false && !fs.existsSync(path.join(ROOT, dir, check)));
   if (!missing.length) return;
   const { response } = await dialog.showMessageBox({ message: '음성·영상 엔진을 추가로 설치할까요?', detail: missing.map((p) => p[1]).join(', '), buttons: ['설치', '나중에'], cancelId: 1 });
   if (response !== 0) return;

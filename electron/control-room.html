@@ -1,49 +1,93 @@
 <!doctype html><html lang="ko"><meta charset="utf-8"><title>ToonPro 관제실</title>
-<style>body{font-family:'Malgun Gothic',sans-serif;margin:20px;background:#171b26;color:#eee}input,select,textarea,button{padding:6px;margin:2px;border-radius:5px;border:1px solid #555;background:#232938;color:#eee}button{cursor:pointer}td{padding:4px;border-bottom:1px solid #333}section{margin-top:24px}</style>
-<h1>ToonPro 관제실</h1>
-<div id="login"><input id="url" placeholder="Supabase 주소"><input id="key" placeholder="anon 공개 키"><input id="email" placeholder="관리자 이메일"><input id="pw" type="password" placeholder="비밀번호"><button id="go">로그인</button></div>
+<style>
+body{font-family:'Malgun Gothic',sans-serif;margin:0;padding:24px;color:#e8ecf6;background:radial-gradient(1200px 600px at 10% -10%,#2b2f63,#0d1020 60%) fixed}
+h1{margin:0 0 16px;font-size:22px}.card{background:#ffffff0d;border:1px solid #ffffff1f;border-radius:14px;backdrop-filter:blur(12px);padding:14px}
+#kpi{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}#kpi b{display:block;font-size:28px;color:#f7c873}
+nav button.on{background:#f7c873;color:#111}nav{margin:16px 0}
+input,select,button{padding:7px 9px;margin:2px;border-radius:8px;border:1px solid #ffffff2e;background:#161a2e;color:inherit}button{cursor:pointer}
+table{width:100%;border-collapse:collapse}td,th{padding:6px;border-bottom:1px solid #ffffff14;text-align:left}
+.eng{display:grid;grid-template-columns:30px 1fr 90px;gap:8px;align-items:center;margin-bottom:10px}.badge{background:#3b4278;border-radius:99px;padding:3px 9px;font-size:12px;text-align:center}
+small{color:#9aa3c0}
+</style>
+<h1>🛰 ToonPro 본사 중앙 관제 센터</h1>
+<div id="login" class="card"><input id="url" placeholder="Supabase 주소"><input id="key" placeholder="anon 공개 키"><input id="email" placeholder="관리자 이메일"><input id="pw" type="password" placeholder="비밀번호"><button id="go">로그인</button></div>
 <div id="app" hidden>
-<section><h2>사용자·정품</h2><button id="add">+ 시리얼 발급</button> <input id="find" placeholder="이름·지역·시리얼 검색"> <button id="reload">새로고침</button><table id="users"></table></section>
-<section><h2>공지·기본 정책</h2><label><input type="checkbox" id="on">공지 켜기</label> 전체 공지 <input id="notice" size="60"> 체험 일수 <input id="days" type="number" min="0" style="width:70px">오프라인 유예(일) <input id="off" type="number" min="1" style="width:70px"><button id="saveSet">배포</button></section>
-<section><h2>엔진 경로</h2><table id="eng"></table><button id="addEng">+ 항목</button><button id="saveEng">저장·배포</button></section>
+<div id="kpi"></div>
+<nav><button data-tab="users" class="on">고객·정품</button><button data-tab="eng">엔진 경로</button><button data-tab="set">공지·정책</button><button id="reload">새로고침</button></nav>
+<section id="users" class="card"><button id="add">+ 시리얼 발급</button><input id="find" placeholder="이름·지역·시리얼 검색"><div style="overflow:auto"><table id="list"></table></div></section>
+<section id="eng" class="card" hidden><div id="engines"></div><button id="saveEng">저장·배포</button> <small>용량은 추정치이며 [URL 점검]을 누르면 실제 값으로 바뀝니다. 필수 항목은 끌 수 없습니다.</small></section>
+<section id="set" class="card" hidden><label><input type="checkbox" id="on">공지 켜기</label><input id="notice" size="60" placeholder="전체 공지"><br>체험 일수<input id="days" type="number" min="0">오프라인 유예(일)<input id="off" type="number" min="1"><br><button id="saveSet">배포</button></section>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
-const $=(i)=>document.getElementById(i);let db;
+// [항목, 역할, 추정 MB, 구분] core: 그림·글 필수, on: 음성·영상, no: 설치 미지원
+const ENGINES=[
+['sevenzip','압축 해제 도구',1,'core'],['comfyui','그림 엔진 본체 (RTX 20 이상)',2000,'core'],['comfyui_old','그림 엔진 본체 (GTX 10 이하)',2000,'core'],['ipadapter','그림체·얼굴 참조 확장',1,'core'],['ollama','글 엔진 실행기 (스토리 작성)',1200,'core'],
+['그림 모델','웹툰 그림 생성',6900,'core'],['윤곽 모델','선을 따라 그리기',2500,'core'],['화풍 참조 모델','작가 화풍 적용',850,'core'],['얼굴 참조 모델','캐릭터 얼굴 유지',850,'core'],['이미지 인식 모델','참조 이미지 이해',2500,'core'],
+['sherpa-onnx','실시간 음성명령·받아쓰기 실행기 (오프라인 STT)',32,'on'],['sherpa-ko','한국어 음성인식 모델',300,'on'],['ffmpeg','영상·음성 결합',113,'on'],
+['faster-whisper','장문 구술 받아쓰기',0,'no'],['melotts','한국어 기본 성우 더빙 (CPU 겸용 TTS)',0,'no'],['qwen3-tts','감정 연기·목소리 복제',0,'no']];
+const $=(i)=>document.getElementById(i);let db,manifest={};
 const el=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e};
 const must=async(q)=>{const{data,error}=await q;if(error){alert(error.message);throw error}return data};
 const input=(value,extra={})=>el('input',{value:value??'',...extra});
+const btn=(textContent,onclick)=>el('button',{textContent,onclick});
+const gb=(mb)=>mb>=1000?(mb/1000).toFixed(1)+' GB':mb+' MB';
+const today=()=>new Date().toISOString().slice(0,10);
+let stats=[0,0,0];
+function kpi(){
+  const rows=[...document.querySelectorAll('.eng')];
+  const size=(id)=>{const r=rows.find((x)=>x.dataset.id===id);return r&&r.querySelector('[type=checkbox]').checked?+r.dataset.mb:0};
+  // 그림 엔진 본체 두 종류는 PC에 맞는 하나만 받습니다.
+  const total=ENGINES.reduce((n,[id])=>n+(id.startsWith('comfyui')?0:size(id)),Math.max(size('comfyui'),size('comfyui_old')));
+  $('kpi').replaceChildren(...[['전체 시리얼',stats[0]],['최근 10분 실행 PC',stats[1]],['정품 활성',stats[2]],['설치 총 용량(추정)',gb(total)]].map(([t,v])=>el('div',{className:'card'},t,el('b',{textContent:v}))));
+}
 async function users(){
   const rows=await must(db.from('licenses').select('*,devices(device,last_seen)').order('starts',{ascending:false}));
-  $('users').replaceChildren(el('tr',{},...['시리얼','이름','지역','상태','시작','만료','PC','접속','공지',''].map((t)=>el('th',{textContent:t}))),...rows.map((r)=>{
-    const f={owner:input(r.owner,{size:8}),region:input(r.region,{size:6}),kind:el('select',{},...[['trial','체험'],['period','기간제'],['lifetime','영구'],['blocked','정지']].map(([value,textContent])=>el('option',{value,textContent}))),starts:input(r.starts,{type:'date'}),ends:input(r.ends,{type:'date'}),max_devices:input(r.max_devices,{type:'number',min:1,style:'width:55px'}),notice:input(r.notice)};
+  const seen=rows.flatMap((r)=>r.devices).filter((d)=>Date.now()-Date.parse(d.last_seen)<600000);
+  stats=[rows.length,seen.length,rows.filter((r)=>r.kind==='lifetime'||(r.kind==='period'&&r.ends>=today())).length];kpi();
+  $('list').replaceChildren(el('tr',{},...['시리얼','이름','지역','상태','만료','PC수','마지막 접속','개별 공지','관리'].map((t)=>el('th',{textContent:t}))),...rows.map((r)=>{
+    const f={owner:input(r.owner,{size:8}),region:input(r.region,{size:6}),kind:el('select',{},...[['trial','체험'],['period','기간제'],['lifetime','영구'],['blocked','정지']].map(([value,textContent])=>el('option',{value,textContent}))),ends:input(r.ends,{type:'date'}),max_devices:input(r.max_devices,{type:'number',min:1,style:'width:50px'}),notice:input(r.notice,{size:12})};
     f.kind.value=r.kind;
     const save=async(more={})=>{const v=Object.fromEntries(Object.entries(f).map(([k,i])=>[k,i.value]));await must(db.from('licenses').update({...v,ends:v.ends||null,...more}).eq('id',r.id));users()};
+    const extend=(n)=>{const d=new Date(Math.max(Date.now(),Date.parse(f.ends.value)||0));d.setDate(d.getDate()+n);save({ends:d.toISOString().slice(0,10),kind:'period'})};
     const last=r.devices.map((d)=>Date.parse(d.last_seen)).sort().pop();
-    const btn=(textContent,onclick)=>el('button',{textContent,onclick});
-    const actions=[btn('저장',()=>save()),...[['+7일',7],['+30일',30],['+1년',365]].map(([t,n])=>btn(t,()=>{const d=new Date(Math.max(Date.now(),Date.parse(f.ends.value)||0));d.setDate(d.getDate()+n);save({ends:d.toISOString().slice(0,10),kind:'period'})})),btn('영구정품',()=>save({kind:'lifetime'})),btn('사용정지',()=>save({kind:'blocked'})),btn('기기 ID 초기화',async()=>{if(confirm('등록 PC를 모두 해제할까요?')){await must(db.from('devices').update({license_id:null}).eq('license_id',r.id));users()}})];
-    const cells=[input(r.key,{readOnly:true,size:12}),f.owner,f.region,f.kind,f.starts,f.ends,f.max_devices,last?(Date.now()-last<600000?'🟢 ':'')+new Date(last).toLocaleString('ko'):'-',f.notice];
-    return el('tr',{},...cells.map((c)=>el('td',{},c)),el('td',{},...actions));
+    const cells=[input(r.key,{readOnly:true,size:10}),f.owner,f.region,f.kind,f.ends,f.max_devices,last?new Date(last).toLocaleString('ko'):'-',f.notice];
+    return el('tr',{},...cells.map((c)=>el('td',{},c)),el('td',{},btn('저장',()=>save()),btn('+7일',()=>extend(7)),btn('+30일',()=>extend(30)),btn('+1년',()=>extend(365)),btn('영구정품',()=>save({kind:'lifetime'})),btn('사용정지',()=>save({kind:'blocked'})),btn('기기 ID 초기화',async()=>{if(confirm('등록 PC를 모두 해제할까요?')){await must(db.from('devices').update({license_id:null}).eq('license_id',r.id));users()}})));
   }));
 }
-const engRow=(id='',v={})=>{const tr=el('tr',{},...[input(id,{placeholder:'항목 이름'}),input(v.url,{size:80,placeholder:'https://'}),input(v.version,{size:10,placeholder:'버전'}),el('input',{type:'checkbox',checked:!!v.required,title:'필수'})].map((c)=>el('td',{},c)));const out=el('span');tr.append(el('td',{},el('button',{textContent:'URL 확인',onclick:async()=>{out.textContent=' 확인 중';out.textContent=' '+await admin.checkUrl(tr.querySelectorAll('input')[1].value)}}),out));$('eng').append(tr)};
+function engines(){
+  $('engines').replaceChildren(...ENGINES.map(([id,role,mb,type])=>{
+    const m=manifest[id]||{};
+    const box=el('input',{type:'checkbox',checked:type==='core'||(type==='on'&&m.enabled!==false),disabled:type!=='on',onchange:kpi});
+    const url=input(m.url,{size:80,placeholder:type==='no'?'설치 기능 준비 전':'https://'}),ver=input(m.version,{size:10,placeholder:'버전'});
+    const badge=el('span',{className:'badge'}),out=el('small');
+    const row=el('div',{className:'eng'},box,el('div',{},el('b',{textContent:id+' '}),el('small',{textContent:role}),el('br'),url,ver,btn('URL 점검',async()=>{
+      out.textContent=' 확인 중';const r=await admin.checkUrl(url.value);out.textContent=' '+r;
+      const n=/(\d+)MB/.exec(r);if(n){row.dataset.mb=n[1];badge.textContent=gb(+n[1]);kpi()}}),out),badge);
+    row.dataset.id=id;row.dataset.mb=m.size||mb;badge.textContent=+row.dataset.mb?gb(+row.dataset.mb):'미지원';
+    return row;
+  }));kpi();
+}
 $('go').onclick=async()=>{
   db=supabase.createClient($('url').value.trim(),$('key').value.trim());
   await must(db.auth.signInWithPassword({email:$('email').value,password:$('pw').value}));
   const s=await must(db.from('settings').select('*').single());
   $('login').hidden=true;$('app').hidden=false;$('notice').value=s.notice;$('days').value=s.trial_days;$('on').checked=s.notice_on;$('off').value=s.offline_days;
-  const base=['sevenzip','comfyui','comfyui_old','sherpa-onnx','sherpa-ko','faster-whisper','melotts','qwen3-tts','ffmpeg','ipadapter','ollama','그림 모델','윤곽 모델','화풍 참조 모델','얼굴 참조 모델','이미지 인식 모델'];
-  new Set([...base,...Object.keys(s.manifest)]).forEach((id)=>engRow(id,s.manifest[id]));users();
+  manifest=s.manifest;engines();users();
 };
+document.querySelectorAll('[data-tab]').forEach((b)=>b.onclick=()=>document.querySelectorAll('[data-tab]').forEach((x)=>{x.classList.toggle('on',x===b);$(x.dataset.tab).hidden=x!==b}));
 $('add').onclick=async()=>{await must(db.from('licenses').insert({kind:'period',ends:new Date(Date.now()+30*864e5).toISOString().slice(0,10)}));users()};
-$('reload').onclick=users;
-$('find').oninput=()=>{const q=$('find').value.toLowerCase();[...$('users').rows].slice(1).forEach((tr)=>{tr.hidden=![...tr.querySelectorAll('input')].some((i)=>i.value.toLowerCase().includes(q))})};
-admin.config().then((c)=>{$('url').value=c.url;$('key').value=c.key});
-$('saveSet').onclick=async()=>{await must(db.from('settings').update({notice:$('notice').value,trial_days:+$('days').value,notice_on:$('on').checked,offline_days:+$('off').value}).eq('id',1));alert('배포했습니다.')};
-$('addEng').onclick=()=>engRow();
+$('reload').onclick=()=>users();
+$('find').oninput=()=>{const q=$('find').value.toLowerCase();[...$('list').rows].slice(1).forEach((tr)=>{tr.hidden=![...tr.querySelectorAll('input')].some((i)=>i.value.toLowerCase().includes(q))})};
+$('saveSet').onclick=async()=>{await must(db.from('settings').update({notice:$('notice').value,notice_on:$('on').checked,trial_days:+$('days').value,offline_days:+$('off').value}).eq('id',1));alert('배포했습니다.')};
 $('saveEng').onclick=async()=>{
-  const manifest={};
-  for(const tr of $('eng').rows){const[id,url,version,req]=[...tr.querySelectorAll('input')];if(!id.value||!url.value)continue;if(!url.value.startsWith('https://'))return alert('https 주소만 가능합니다: '+id.value);manifest[id.value]={url:url.value,version:version.value,required:req.checked}}
-  await must(db.from('settings').update({manifest}).eq('id',1));alert('배포했습니다.');
+  const next={...manifest};
+  for(const row of document.querySelectorAll('.eng')){
+    const[box,url,version]=row.querySelectorAll('input');
+    if(url.value&&!url.value.startsWith('https://'))return alert('https 주소만 가능합니다: '+row.dataset.id);
+    next[row.dataset.id]={url:url.value,version:version.value,size:+row.dataset.mb,enabled:box.checked};
+  }
+  await must(db.from('settings').update({manifest:next}).eq('id',1));manifest=next;alert('배포했습니다.');
 };
+admin.config().then((c)=>{$('url').value=c.url;$('key').value=c.key});
 </script>
