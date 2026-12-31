@@ -3,9 +3,24 @@ Menu.setApplicationMenu(null); // 기본 메뉴바(Edit, View, Window) 숨김
 const path = require('path'), fs = require('fs/promises'), { execFile } = require('child_process');
 const web = require('./web.cjs');
 const DEV = process.argv.includes('--dev');
-require('./engine.cjs');
-require('./admin.cjs');
-require('./audio.cjs');
+// 예전 설치에서 연결 도우미 실행 파일이 이 프로그램 파일을 읽게 된 경우: 연결 도우미로 실행합니다.
+const AS_BRIDGE = require('./role.cjs')(process.execPath, app.isPackaged, 'main') === 'bridge';
+// 이미 켜져 있으면 새로 띄우지 않고 기존 창을 앞으로 가져옵니다.
+const focusMain = () => {
+  const w = BrowserWindow.getAllWindows().find((x) => !x.isDestroyed());
+  if (!w) return;
+  if (w.isMinimized()) w.restore();
+  w.show(); w.focus();
+};
+const first = AS_BRIDGE ? Promise.resolve(false) : require('./single.cjs')('toonpro-studio-main', focusMain);
+if (AS_BRIDGE) require('./bridge.cjs');
+else first.then((ok) => {
+  if (!ok) return app.exit(0);
+  // 엔진은 첫 번째로 켜진 프로그램만 다룹니다(두 번 켜도 엔진이 두 번 실행되지 않습니다).
+  require('./engine.cjs');
+  require('./admin.cjs');
+  require('./audio.cjs');
+});
 const EXT = ['psd','psb','ora','tif','tiff','png','jpg','jpeg','webp','bmp'];
 // 화면은 웹 서버(개발: npm run dev → http://localhost:8080)에서 불러옵니다.
 // 다른 주소(예: 배포한 주소)를 쓰려면 WEBTOON_URL 환경 변수를 지정하세요.
@@ -20,6 +35,7 @@ const temp = () => fs.mkdtemp(path.join(app.getPath('temp'), 'webtoon-'));
 const safe = name => String(name).replace(/[\\/:*?"<>|]/g, '-');
 
 app.whenReady().then(async () => {
+  if (!(await first)) return;
   const closeGate = await require('./license.cjs').gate();
   if (!closeGate) return;
   const win = new BrowserWindow({ width: 1500, height: 900,
@@ -70,7 +86,7 @@ ipcMain.handle('comfy', async (_, workflow) => { // ComfyUI API 형식의 workfl
   if (!r.ok) throw new Error('ComfyUI ' + r.status);
   return r.json();
 });
-app.on('window-all-closed', () => app.quit());
+app.on('window-all-closed', () => { if (!AS_BRIDGE) app.quit(); });
 
 ipcMain.handle('open-ai', async (_, url) => {
   const allowed = ['https://chatgpt.com', 'https://claude.ai', 'https://www.midjourney.com'];
@@ -85,7 +101,8 @@ ipcMain.handle('open-ai', async (_, url) => {
 // 설치된 PC 프로그램은 새 버전을 자동으로 받아, 다음에 종료할 때 설치합니다.
 {
   const { app: toonApp } = require('electron');
-  if (toonApp.isPackaged) toonApp.whenReady().then(() => {
+  if (toonApp.isPackaged) toonApp.whenReady().then(async () => {
+    if (!(await first)) return;
     const { autoUpdater } = require('electron-updater');
     autoUpdater.on('error', (e) => console.error('업데이트 확인 실패:', e.message));
     autoUpdater.checkForUpdatesAndNotify().catch(() => {});

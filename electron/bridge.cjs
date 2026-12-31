@@ -3,15 +3,23 @@ const { app, Tray, Menu, shell, dialog, ipcMain } = require('electron');
 const http = require('http'), fs = require('fs'), path = require('path');
 const PORT = 19850, handlers = {};
 let progress = null, tray;
+// 예전 설치에서 ToonPro.exe가 이 파일을 읽게 된 경우: 연결 도우미가 아니라 메인 창을 엽니다.
+const AS_MAIN = require.main === module && require('./role.cjs')(process.execPath, app.isPackaged, 'bridge') === 'main';
+if (AS_MAIN) require('./main.cjs');
+else {
+// 메인 프로그램과 저장 폴더·정품 토큰을 따로 써서, 둘을 함께 켜도 서로 막지 않게 합니다.
+process.env.TOONPRO_ROLE = 'bridge';
+app.setPath('userData', path.join(app.getPath('appData'), 'toonpro-bridge'));
 const register = ipcMain.handle.bind(ipcMain);
 ipcMain.handle = (name, fn) => { handlers[name] = fn; register(name, fn); };
 
 if (!app.requestSingleInstanceLock()) app.exit(0);
+app.on('second-instance', () => dialog.showMessageBox({ message: `ToonPro Bridge가 이미 실행 중입니다 (포트 ${PORT}).\n작업 표시줄 오른쪽 아래 트레이 아이콘을 확인해 주세요.` }));
 app.setAsDefaultProtocolClient('toonpro-bridge');
 app.on('window-all-closed', () => {});
 require('./engine.cjs');
-// PC 프로그램(main.cjs)과 같은 사운드 엔진 모듈: 한국어 목소리 확인 후 9880(사용 중이면 7851) 포트를 엽니다.
-require('./audio.cjs');
+// PC 프로그램(main.cjs)과 같은 사운드 엔진 모듈: 윈도우 음성으로 9880(사용 중이면 7851) 포트를 엽니다.
+const audio = require('./audio.cjs');
 const { ORIGIN } = require('./web.cjs');
 // 아무 사이트나 PC를 조종하지 못하도록 ToonPro 주소만 허용
 const ALLOW = [ORIGIN, 'http://localhost:8080'];
@@ -61,7 +69,10 @@ app.whenReady().then(async () => {
   tray = new Tray(await app.getFileIcon(process.execPath));
   tray.setToolTip('ToonPro Bridge');
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: '연결 상태 확인', click: async () => dialog.showMessageBox({ message: `브릿지 실행 중 (포트 ${PORT})\n그림 엔진: ${await handlers['tp:status']()}` }) },
+    { label: '연결 상태 확인', click: async () => {
+      const sound = await audio.ensure();
+      dialog.showMessageBox({ message: `브릿지 실행 중 (포트 ${PORT})\n그림 엔진: ${await handlers['tp:status']()}\n사운드 엔진: ${sound.running ? `실행 중 (포트 ${sound.port}${sound.korean ? '' : ', 한국어 음성 없음'})` : sound.note}` });
+    } },
     { label: '윈도우 시작 시 자동 실행', type: 'checkbox', checked: openAtLogin, click: (i) => { i.checked = auto.set(i.checked); } },
     { label: '작업 폴더(toonpro) 열기', click: () => local['fs:open']('toonpro') },
     { type: 'separator' },
@@ -70,3 +81,4 @@ app.whenReady().then(async () => {
   serve();
   if (typeof close === 'function') close();
 });
+}

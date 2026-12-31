@@ -1,7 +1,8 @@
 appId: kr.toonpro.bridge
 productName: ToonPro Bridge
 directories: { output: ../release-bridge }
-extraMetadata: { main: bridge.cjs }
+# name을 따로 주어 ToonPro(메인)와 다른 폴더에 설치되게 합니다. 같은 이름이면 서로의 프로그램 파일을 덮어씁니다.
+extraMetadata: { name: toonpro-bridge, main: bridge.cjs }
 files: ['*.cjs', 'toonpro.config.json', 'control-room.html', 'package.json']
 extraResources:
   - { from: ../workflows, to: workflows }

@@ -2,7 +2,8 @@
 const fs = require('fs');
 const path = require('path');
 const cfg = require('./toonpro.config.json');
-const FILE = 'C:\\ToonPro\\config\\license.dat';
+// 연결 도우미는 암호화 열쇠가 달라 메인 프로그램의 토큰을 읽지 못하므로 따로 저장합니다.
+const FILE = `C:\\ToonPro\\config\\${process.env.TOONPRO_ROLE === 'bridge' ? 'license-bridge' : 'license'}.dat`;
 const enabled = Boolean(cfg.supabaseUrl && cfg.supabaseKey);
 
 async function rpc(name, body) {

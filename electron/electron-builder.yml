@@ -1,5 +1,7 @@
 appId: kr.toonpro.studio
 productName: ToonPro
+# 시작 파일을 명시합니다(연결 도우미 설정과 섞이지 않게).
+extraMetadata: { main: main.cjs }
 directories:
   output: ../release
 files: ['*.cjs', 'toonpro.config.json', 'control-room.html', 'package.json']
