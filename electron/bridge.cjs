@@ -1,0 +1,67 @@
+// ToonPro Bridge: 트레이 상주, 기존 IPC 핸들러를 127.0.0.1:19850으로 중계
+const { app, Tray, Menu, shell, dialog, ipcMain } = require('electron');
+const http = require('http'), fs = require('fs'), path = require('path');
+const PORT = 19850, handlers = {};
+let progress = null, tray;
+const register = ipcMain.handle.bind(ipcMain);
+ipcMain.handle = (name, fn) => { handlers[name] = fn; register(name, fn); };
+
+if (!app.requestSingleInstanceLock()) app.exit(0);
+app.setAsDefaultProtocolClient('toonpro-bridge');
+app.on('window-all-closed', () => {});
+require('./engine.cjs');
+const { ORIGIN } = require('./web.cjs');
+// 아무 사이트나 PC를 조종하지 못하도록 ToonPro 주소만 허용
+const ALLOW = [ORIGIN, 'http://localhost:8080'];
+
+const base = () => path.join(app.getPath('documents'), 'toonpro');
+function safe(rel) {
+  const p = path.resolve(app.getPath('documents'), rel);
+  if (p !== base() && !p.startsWith(base() + path.sep)) throw new Error('허용되지 않은 경로');
+  return p;
+}
+const local = {
+  'fs:write': async (rel, data) => { const p = safe(rel); await fs.promises.mkdir(path.dirname(p), { recursive: true }); await fs.promises.writeFile(p + '.tmp', Buffer.from(data.$b, 'base64')); await fs.promises.rename(p + '.tmp', p); },
+  'fs:read': async (rel) => ({ $b: (await fs.promises.readFile(safe(rel))).toString('base64') }),
+  'fs:open': async (rel) => { const p = safe(rel); fs.mkdirSync(p, { recursive: true }); return shell.openPath(p); },
+  progress: () => progress,
+};
+const revive = (_, v) => (v && typeof v.$b === 'string' ? Buffer.from(v.$b, 'base64') : v);
+
+function serve() {
+  http.createServer(async (req, res) => {
+    const origin = req.headers.origin;
+    if (!ALLOW.includes(origin)) { res.writeHead(403); return res.end(); }
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Access-Control-Allow-Headers', 'content-type');
+    res.setHeader('Access-Control-Allow-Private-Network', 'true');
+    if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
+    try {
+      const chunks = [];
+      for await (const c of req) chunks.push(c);
+      const { method, args = [] } = JSON.parse(Buffer.concat(chunks).toString() || '{}', revive);
+      const event = { sender: { send: (_c, v) => { progress = v; } } };
+      const result = method === 'ping' ? 'toonpro-bridge'
+        : local[method] ? await local[method](...args)
+        : handlers['tp:' + method] ? await handlers['tp:' + method](event, ...args)
+        : (() => { throw new Error('알 수 없는 명령'); })();
+      res.end(JSON.stringify({ result }));
+    } catch (e) { res.writeHead(500); res.end(JSON.stringify({ error: e.message })); }
+  }).on('error', (e) => dialog.showErrorBox('ToonPro Bridge', e.message)).listen(PORT, '127.0.0.1');
+}
+
+app.whenReady().then(async () => {
+  const close = await require('./license.cjs').gate(); // 기존 앱과 같은 라이선스 확인
+  if (close === false) return app.quit();
+  tray = new Tray(await app.getFileIcon(process.execPath));
+  tray.setToolTip('ToonPro Bridge');
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: '연결 상태 확인', click: async () => dialog.showMessageBox({ message: `브릿지 실행 중 (포트 ${PORT})\n그림 엔진: ${await handlers['tp:status']()}` }) },
+    { label: '윈도우 시작 시 자동 실행', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin, click: (i) => app.setLoginItemSettings({ openAtLogin: i.checked }) },
+    { label: '작업 폴더(toonpro) 열기', click: () => local['fs:open']('toonpro') },
+    { type: 'separator' },
+    { label: '종료', click: () => app.quit() },
+  ]));
+  serve();
+  if (typeof close === 'function') close();
+});

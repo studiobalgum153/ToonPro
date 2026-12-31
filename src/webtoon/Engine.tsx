@@ -4,6 +4,7 @@ import { engineOff } from './engineOff';
 import { FloatWindow } from './FloatWindow';
 import { CastSlots } from './Cast';
 import { GenerateButtons } from './Generate';
+import { BridgeBanner, connectBridge } from './bridge';
 import { webTp } from './comfy';
 import { toast } from 'sonner';
 import { groupFolder, images, pack, stem, type Entry, type Packed } from './sourceImport';
@@ -123,7 +124,7 @@ export function EngineBar({ work, stage }: { work: string; stage: number }) {
     setError(''); setInstalling(true);
     window.tp!.install().then(check, (e) => setError(e.message)).finally(() => setInstalling(false));
   };
-  const check = () => engineOff('image') ? Promise.resolve().then((): Status => { setStatus('missing'); return 'preparing'; }) : tp().status().then((s) => { setStatus(s); if (s === 'connected') mark('toonpro.engine.ok', '1'); return s; });
+  const check = async () => (await connectBridge(), setDesktop(!!window.tp), engineOff('image') ? Promise.resolve().then((): Status => { setStatus('missing'); return 'preparing'; }) : tp().status().then((s) => { setStatus(s); if (s === 'connected') mark('toonpro.engine.ok', '1'); return s; }));
   useEffect(() => {
     setDesktop(!!window.tp);
     // 한 번도 연결된 적 없는 PC에서만 도우미를 자동으로 한 번 띄웁니다.
@@ -140,6 +141,7 @@ export function EngineBar({ work, stage }: { work: string; stage: number }) {
     <FloatWindow open={!!panel} title={panel === 'source' ? `작품 소스 · ${work}` : '엔진 설치 도우미'} onClose={() => setPanel('')} width={560} height={680}>
       {panel && <div className="space-y-3 p-4 text-sm [&_input]:bg-transparent [&_textarea]:bg-transparent">
         <div className="flex justify-between"><b>{panel === 'setup' ? '엔진 설치 도우미' : `작품 소스 · ${work}`}</b><button onClick={() => setPanel('')}>✕ 닫기</button></div>
+        {panel === 'setup' && <BridgeBanner />}
         {panel === 'setup' && !desktop ? <WebSetup onCheck={check} /> : panel === 'setup' ? <>
           <p>지금 상태: {LIGHT[status]}</p>
           {spec && <p>{spec.ok ? '✅' : '⚠️'} 내 PC: {spec.name || 'NVIDIA 그래픽카드 없음'} · 그래픽 메모리 {spec.vram}GB · RAM {spec.ram}GB</p>}

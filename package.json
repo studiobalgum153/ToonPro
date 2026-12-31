@@ -11,7 +11,8 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "build:bridge": "cd electron && npm install && npx --yes electron-builder@26 -c bridge-builder.yml --win --publish never"
   },
   "overrides": {
     "rolldown": "1.2.1",

@@ -1,4 +1,5 @@
 // 내 컴퓨터의 [지정 경로]/toonpro/작품명/N회 폴더에 저장하고 불러옵니다. 서버를 쓰지 않습니다.
+import { bridged, connectBridge, rpc, writeLocal } from './bridge';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useStudio } from './store';
@@ -7,8 +8,9 @@ import { flatten } from './files';
 
 type Dir = any; // File System Access API 핸들 (Chrome, Edge, Electron)
 const clean = (v: string) => v.replace(/[\\/:*?"<>|]/g, '_').replace(/^\.+|[. ]+$/g, '').trim() || '제목없음';
-const sub = (d: Dir, name: string): Promise<Dir> => d.getDirectoryHandle(name, { create: true });
+const sub = async (d: Dir, name: string): Promise<Dir> => (d.bridge !== undefined ? { bridge: `${d.bridge}${name}/` } : d.getDirectoryHandle(name, { create: true }));
 async function write(d: Dir, name: string, data: Blob | string) {
+  if (d.bridge !== undefined) return void (await writeLocal(d.bridge + name, data));
   const w = await (await d.getFileHandle(name, { create: true })).createWritable();
   await w.write(data);
   await w.close();
@@ -29,7 +31,7 @@ export function FolderSave() {
   useEffect(() => { void db.loadMeta<Dir>('folder').then(async (h) => {
     if (!h) return;
     setRoot(h);
-    setReady((await h.queryPermission({ mode: 'readwrite' })) === 'granted');
+    setReady(h.bridge !== undefined || (await h.queryPermission({ mode: 'readwrite' })) === 'granted');
   }); }, []);
 
   const save = useCallback((file: 'project' | 'autosave', dir: Dir = root) => {
@@ -85,9 +87,10 @@ export function FolderSave() {
 
   const connect = async () => {
     try {
-      let dir = root;
-      if (!dir || ready) dir = await (window as any).showDirectoryPicker({ mode: 'readwrite' });
-      else if ((await dir.requestPermission({ mode: 'readwrite' })) !== 'granted') return;
+      await connectBridge();
+      let dir = bridged() ? { bridge: '', name: '내 문서' } : root;
+      if (!bridged() && (!dir || ready)) dir = await (window as any).showDirectoryPicker({ mode: 'readwrite' });
+      else if (!bridged() && (await dir.requestPermission({ mode: 'readwrite' })) !== 'granted') return;
       await db.saveMeta('folder', dir);
       setRoot(dir); setReady(true);
       await save('project', dir);
@@ -98,5 +101,6 @@ export function FolderSave() {
   const style = { padding: '6px 10px', border: '1px solid currentColor', borderRadius: 6, fontSize: 12, cursor: 'pointer', whiteSpace: 'nowrap' } as const;
   return <div style={{ position: 'fixed', left: 120, top: 3, zIndex: 40, display: 'flex', gap: 6 }} className="folder-save bg-background text-foreground">
     <button style={style} onClick={() => void connect()}>{ready ? '📁 폴더에 저장' : root ? '📁 폴더 다시 연결' : '📁 저장 폴더 지정'}</button>
+    {root?.bridge !== undefined && <button style={style} onClick={() => { const d = latest.current.doc; void rpc('fs:open', `toonpro/${clean(d.title)}`).catch(() => toast.error('연결 도우미를 실행해 주세요.')); }}>폴더 열기</button>}
   </div>;
 }

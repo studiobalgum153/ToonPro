@@ -1,0 +1,11 @@
+appId: kr.toonpro.bridge
+productName: ToonPro Bridge
+directories: { output: ../release-bridge }
+extraMetadata: { main: bridge.cjs }
+files: ['*.cjs', 'toonpro.config.json', 'control-room.html', 'package.json']
+extraResources:
+  - { from: ../workflows, to: workflows }
+  - { from: ../python, to: python }
+win: { target: nsis }
+nsis: { oneClick: true, artifactName: ToonPro_Bridge.exe }
+publish: null
