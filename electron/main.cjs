@@ -90,3 +90,27 @@ ipcMain.handle('open-ai', async (_, url) => {
     autoUpdater.checkForUpdatesAndNotify().catch(() => {});
   });
 }
+
+// 웹 AI 브릿지: 구독 중인 웹 AI 창을 띄우고 이미지·지시문을 입력창에 붙여넣습니다. 전송은 사용자가 직접 합니다.
+const bridgeWins = new Map();
+const BRIDGE = ['https://chatgpt.com', 'https://claude.ai', 'https://www.midjourney.com', 'https://gemini.google.com'];
+ipcMain.handle('bridge', async (_, url, pack) => {
+  if (!BRIDGE.includes(url)) throw new Error('허용되지 않은 AI 주소입니다.');
+  const { clipboard, nativeImage } = require('electron');
+  const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  let w = bridgeWins.get(url);
+  if (!w || w.isDestroyed()) {
+    w = new BrowserWindow({ width: 1100, height: 850, autoHideMenuBar: true, webPreferences: { partition: 'persist:ai', contextIsolation: true, sandbox: true, nodeIntegration: false } });
+    w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    bridgeWins.set(url, w);
+    await w.loadURL(url);
+    await wait(2500);
+  }
+  w.show(); w.focus();
+  const ready = new URL(w.webContents.getURL()).origin === url && await w.webContents.executeJavaScript(
+    "(()=>{const e=document.querySelector('#prompt-textarea,[contenteditable=true],textarea');e&&e.focus();return !!e})()");
+  if (ready) for (const data of pack.images) { clipboard.writeImage(nativeImage.createFromDataURL(data)); w.webContents.paste(); await wait(1200); }
+  clipboard.writeText(pack.text);
+  if (ready) w.webContents.paste();
+  return ready;
+});

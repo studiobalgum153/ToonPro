@@ -8,8 +8,9 @@ import { toast } from 'sonner';
 import { cutSlots, loadCharacters, slotIds } from './Cast';
 import { toEnglish } from './ai';
 import { webTp } from './comfy';
-import { dataUrlToCanvas, importedToNodes } from './files';
+import { dataUrlToCanvas } from './files';
 import { useStudio } from './store';
+import { shown, splitNodes } from './aiSystems';
 import { H, W, type Cut } from './types';
 
 const LOOK: Record<string, string> = { 만화체: 'manga style', 극화체: 'gekiga style, realistic, heavy shading', 순정만화: 'shoujo manga style, delicate lines', 연필: 'pencil strokes', 샤프: 'fine mechanical pencil lines', G펜: 'g-pen inking', 먹선: 'bold brush ink' };
@@ -41,7 +42,7 @@ export function GenerateButtons({ stage }: { stage: number }) {
     g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
     let drawn = false;
     for (const n of cut.nodes) {
-      const layer = n.kind === 'layer' && n.visible ? s.layers.get(n.id) : undefined;
+      const layer = n.kind === 'layer' && shown(cut, n) ? s.layers.get(n.id) : undefined;
       if (!layer) continue;
       g.drawImage(layer, 0, 0);
       drawn ||= layer.getContext('2d')!.getImageData(0, 0, W, H).data.some((v, i) => i % 4 === 3 && v > 0);
@@ -56,7 +57,7 @@ export function GenerateButtons({ stage }: { stage: number }) {
     const unwatch = watchComfy(comfyUrl(), clientId, '그림 그리는 중', done, total);
     const res = await (window.tp ?? webTp).generate({ ...(styleRef && { styleRef }), clientId, transform: applyStyleTransformParams(loadTransform()), negative: art.negative, cast, work: s.doc.title, stage: target![0], label: target![1], text, cut: index, prompt: ['masterpiece, best quality, webtoon style, clean rough lineart, dynamic composition, detailed background', english || words.join(', '), art.prompt, lookWords(stage)].filter(Boolean).join(', '), base: drawn ? base.toDataURL() : '' }).finally(unwatch);
     if (signal.aborted) return;
-    const added = importedToNodes('AI 그림', [{ group: target![1], name: 'AI 그림', canvas: await dataUrlToCanvas(res.url) }]);
+    const added = splitNodes(await dataUrlToCanvas(res.url));
     for (const [id, c] of added.canvases) s.layers.set(id, c);
     s.updateDoc('AI 그림 생성', (d) => ({ ...d, scenes: d.scenes.map((sc) => ({ ...sc, cuts: sc.cuts.map((x) => (x.id === cut.id ? { ...x, nodes: [...x.nodes.map((n) => (n.name === 'AI 그림' ? { ...n, visible: false } : n)), ...added.nodes] } : x)) })) }));
     for (const [id] of added.canvases) s.touch(cut.id, id);

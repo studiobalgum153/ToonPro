@@ -16,7 +16,7 @@ declare global {
       importFile: () => Promise<{ name: string; data: string }[]>;
       openAi: (url: string) => Promise<void>;
       comfy: (workflow: unknown) => Promise<unknown>;
-      onAiImage: (fn: (url: string) => void) => () => void;
+      bridge?: (url: string, pack: { images: string[]; text: string }) => Promise<boolean>; onAiImage: (fn: (url: string) => void) => () => void;
     };
   }
 }

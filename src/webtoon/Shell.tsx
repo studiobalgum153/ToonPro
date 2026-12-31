@@ -5,6 +5,7 @@ import { webTp } from './comfy';
 import type { Status } from './Engine';
 import { LineFix, InkBar } from './Pipeline';
 import { FloatWindow } from './FloatWindow';
+import { RecipeChips } from './aiSystems';
 import './shell.css';
 
 export function useSaved<T>(key: string, base: T) {
@@ -94,7 +95,7 @@ export function StageBar({ mode, setMode, stage, goStage, picking, editing, clos
       <button className={'tp-chip ' + (it.on ? '' : 'off')} onClick={(e) => { if (editing) return setEdit(it); const r = e.currentTarget.getBoundingClientRect(); setAt({ left: r.left, top: r.bottom + 4 }); setOpen(open === it.id ? '' : it.id); }}>{it.name}: {it.pick}</button>
       {open === it.id && !editing && <div className="tp-glass tp-drop" style={at}>{it.options.map((o) => <button key={o} onClick={() => { put({ ...it, pick: o }); if (PENS[o]) s.setPen(o); setOpen(''); }}>{o}</button>)}</div>}
     </span>)}
-      {editing && <button className="tp-chip" onClick={() => setEdit({ ...item('새 항목', ['기본']), id: crypto.randomUUID() })}>＋ 등록</button>}</>}</div>
+      {editing && <button className="tp-chip" onClick={() => setEdit({ ...item('새 항목', ['기본']), id: crypto.randomUUID() })}>＋ 등록</button>}<RecipeChips/></>}</div>
     {edit && <Modal title={`${mode} · ${MODES[mode]![stage]} 항목 설정`} onClose={() => setEdit(null)}>
       <label>이름<input value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></label>
       <label>프리셋 (쉼표로 구분)<input value={edit.options.join(',')} onChange={(e) => setEdit({ ...edit, options: e.target.value.split(',') })} /></label>

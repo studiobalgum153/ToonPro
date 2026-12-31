@@ -1,3 +1,4 @@
+import { AiHub } from './aiSystems';
 import { TaskBar } from './TaskBar';
 import { Fragment, useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { ArrowLeftRight, Brush, Check, ChevronDown, Download, Eraser, Focus, FlipHorizontal2, Hand, Pencil, ImagePlus, Lasso, MessageSquareText, MousePointer2, PaintBucket, PenLine, Pipette, Redo2, RotateCcw, RotateCw, Save, Search, Settings2, ShieldCheck, Smartphone, Sparkles, Undo2, Upload, X, ZoomIn, ZoomOut } from 'lucide-react';
@@ -98,7 +99,7 @@ function Workbench(){const s=useStudio();const [stage,setStage]=useState(3);
  {!empty&&['애니메이션','동영상','광고','유튜브'].includes(mode)&&<Timeline/>}
  {!empty&&(mode==='사운드'||stage===5)&&<VoiceBar/>}
  <footer className="tp-dock">
-  <button className={'tp-chip tp-ai '+(s.dock?'on':'')} onClick={()=>s.setDock(v=>!v)}><Sparkles size={14} className="inline"/> AI 허브</button>
+  <button className={'tp-chip tp-ai '+(s.dock?'on':'')} onClick={()=>dispatchEvent(new CustomEvent('tp-ai'))}><Sparkles size={14} className="inline"/> AI 허브</button>
   <nav className="tp-tools" aria-label="도구툴">
    {!empty&&stage===0&&<><button className="tp-chip" onClick={()=>dispatchEvent(new Event('tp-story'))}>스토리 작성</button><button className="tp-chip" onClick={()=>dispatchEvent(new CustomEvent('tp-conti',{detail:1}))}>콘티 만들기</button></>}
    {!empty&&stage===1&&<><button className="tp-chip" onClick={()=>dispatchEvent(new CustomEvent('tp-conti',{detail:1}))}>콘티 다시 만들기</button><button className="tp-chip" onClick={()=>goStage(2)}>데생으로</button></>}
@@ -106,7 +107,7 @@ function Workbench(){const s=useStudio();const [stage,setStage]=useState(3);
     {stage===3&&<><button className={'tp-chip '+(!hand&&s.tool==='brush'&&s.pen!=='연필'?'on':'')} onClick={()=>{pick('brush');s.setPen('G펜')}}><Brush size={14} className="inline"/> 펜</button><LineWidth/>{(['eraser','lasso'] as Tool[]).map(toolBtn)}<SelectButtons/></>}
     {stage===4&&<>{(['fill','brush','picker','eraser','lasso'] as Tool[]).map(toolBtn)}<SelectButtons/></>}
     {stage===5&&<>{(['text','bubble','brush','eraser','lasso'] as Tool[]).map(toolBtn)}<SelectButtons/></>}
-    {(Object.keys(TOOLS) as Tool[]).filter(k=>!(stage===4?['fill','brush','picker','eraser','lasso']:stage===5?['text','bubble','brush','eraser','lasso']:stage===3?['brush','eraser','lasso']:['eraser','lasso']).includes(k)).map(toolBtn)}{stage!==2&&pencilBtn}<PanelButton/><button className={'tp-chip '+(hand?'on':'')} onClick={()=>setHand(v=>!v)}><Hand size={14} className="inline"/> 손</button><button className="tp-chip" onClick={()=>void s.undo()} aria-label="실행취소"><Undo2 size={14}/></button><button className="tp-chip" onClick={()=>void s.redo()} aria-label="다시 실행"><Redo2 size={14}/></button></>}
+    {(Object.keys(TOOLS) as Tool[]).filter(k=>!(stage===4?['fill','brush','picker','eraser','lasso']:stage===5?['text','bubble','brush','eraser','lasso']:stage===3?['brush','eraser','lasso']:['eraser','lasso']).includes(k)).map(toolBtn)}{stage!==2&&pencilBtn}<PanelButton/><button className="tp-chip" onClick={()=>dispatchEvent(new CustomEvent('tp-ai'))}>AI 창으로 보내기</button><button className={'tp-chip '+(hand?'on':'')} onClick={()=>setHand(v=>!v)}><Hand size={14} className="inline"/> 손</button><button className="tp-chip" onClick={()=>void s.undo()} aria-label="실행취소"><Undo2 size={14}/></button><button className="tp-chip" onClick={()=>void s.redo()} aria-label="다시 실행"><Redo2 size={14}/></button></>}
   </nav>
   <div className="tp-corner" style={{width:w.r}}>
    <span className="tp-start">
@@ -126,7 +127,7 @@ function Workbench(){const s=useStudio();const [stage,setStage]=useState(3);
  </footer>
  <CommandDialog open={s.paletteOpen} onOpenChange={s.setPaletteOpen}><DialogTitle className="sr-only">명령 검색</DialogTitle><DialogDescription className="sr-only">작업실 명령을 검색하여 실행합니다.</DialogDescription><CommandInput placeholder="어떤 작업을 할까요?"/><CommandList><CommandEmpty>찾는 명령이 없습니다.</CommandEmpty><CommandGroup heading="작업실 명령">{actions.map(a=><CommandItem key={a.name} onSelect={()=>{a.run();s.setPaletteOpen(false)}}>{a.name}</CommandItem>)}</CommandGroup></CommandList></CommandDialog>
  {overview&&<div className="overview"><div className="panel-title"><b>컷 조감도</b><span>{s.scene?.name}</span><button aria-label="컷 조감도 닫기" onClick={()=>setOverview(false)}><X size={15}/></button></div><div>{s.scene?.cuts.map(c=><button className={s.cut?.id===c.id?'active':''} onClick={()=>{s.selectCut(c.id);setOverview(false)}} key={c.id}><span>{c.name}</span><b>{c.done?'완료':'작업 중'}</b><small>{c.bubbles.length}개 대사 · {c.nodes.filter(n=>n.kind==='layer').length}개 레이어</small><CutSummary cut={c}/></button>)}</div></div>}
- <Reference/><ScriptDialog/><input ref={file} type="file" className="hidden" accept=".psd,.psb" aria-label="PSD 가져오기" onChange={e=>{const f=e.target.files?.[0];if(f)void importFile(f);e.target.value=''}}/>
+ <Reference/><ScriptDialog/><AiHub/><input ref={file} type="file" className="hidden" accept=".psd,.psb" aria-label="PSD 가져오기" onChange={e=>{const f=e.target.files?.[0];if(f)void importFile(f);e.target.value=''}}/>
  </div>
 }
 export default function Workspace(){return <StudioProvider><Workbench/><FolderSave/><Splash/></StudioProvider>}
