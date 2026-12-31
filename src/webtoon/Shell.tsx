@@ -4,6 +4,7 @@ import { useStudio, PENS } from './store';
 import { webTp } from './comfy';
 import type { Status } from './Engine';
 import { LineFix, InkBar } from './Pipeline';
+import { FloatWindow } from './FloatWindow';
 import './shell.css';
 
 export function useSaved<T>(key: string, base: T) {
@@ -23,9 +24,9 @@ export const MODES: Record<string, string[]> = {
   사운드: ['기획', '큐시트', '녹음', '편집', '믹스', '자막'],
 };
 
-export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
-  return <div className="tp-veil" onClick={onClose}><div role="dialog" aria-label={title} className="tp-glass tp-modal" onClick={(e) => e.stopPropagation()}>
-    <header><b>{title}</b><button aria-label="닫기" onClick={onClose}>✕</button></header>{children}</div></div>;
+export function Modal({ title, onClose, children, open = true }: { title: string; onClose: () => void; children: ReactNode; open?: boolean }) {
+  return <FloatWindow open={open} title={title} onClose={onClose}>
+    <div className="tp-modal"><header><b>{title}</b><button aria-label="닫기" onClick={onClose}>✕</button></header>{children}</div></FloatWindow>;
 }
 
 interface Extra { id: string; name: string; url: string }
@@ -49,15 +50,15 @@ export function EngineLed({ children }: { children: ReactNode }) {
   const total = main === 'missing' ? 'red' : main === 'preparing' || list.some((e) => !up[e.id]) ? 'yellow' : 'green';
   const text = { green: '모두 정상 연동', yellow: '준비 중', red: '연결 안 됨' }[total];
   return <>
-    <button className="tp-led" onClick={() => setOpen(true)}><i className={total} />{text}</button>
+    <button className="tp-led" aria-label={`엔진 상태: ${text}`} title={`엔진 상태: ${text} · 눌러서 엔진 세팅`} onClick={() => setOpen(true)}><i className={total} /></button>
     {/* 엔진 버튼은 자동 생성 이벤트를 받으므로 항상 마운트합니다 */}
-    <div hidden={!open}><Modal title="엔진 세팅" onClose={() => setOpen(false)}>
+    <Modal open={open} title="엔진 세팅" onClose={() => setOpen(false)}>
       {children}
       {list.map((e) => <div className="tp-row" key={e.id}><i className={up[e.id] ? 'green' : 'red'} /><b>{e.name}</b><small>{e.url}</small><button onClick={() => setList(list.filter((x) => x.id !== e.id))}>삭제</button></div>)}
       <div className="tp-row"><input placeholder="이름" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /><input placeholder="http://127.0.0.1:11434" value={form.url} onChange={(e) => setForm({ ...form, url: e.target.value })} />
         <button disabled={!form.name || !/^https?:\/\//.test(form.url)} onClick={() => { setList([...list, { ...form, id: crypto.randomUUID() }]); setForm({ name: '', url: '' }); }}>추가</button></div>
       <small>추가한 엔진은 주소 응답 여부만 확인합니다.</small>
-    </Modal></div>
+    </Modal>
   </>;
 }
 
@@ -82,24 +83,25 @@ export function StageBar({ mode, setMode, stage, goStage, picking, editing, clos
   const key = `${mode}:${stage}`;
   const items = all[key] ?? BASE[stage]!;
   const [open, setOpen] = useState('');
+  const [at, setAt] = useState({ left: 0, top: 0 });
   const [edit, setEdit] = useState<Item | null>(null);
   const put = (it: Item) => setAll({ ...all, [key]: items.some((x) => x.id === it.id) ? items.map((x) => (x.id === it.id ? it : x)) : [...items, it] });
-  return <div className="tp-card tp-stages">
-    <nav aria-label="진행 단계">{picking
-      ? Object.keys(MODES).map((m) => <button key={m} className={m === mode ? 'on' : ''} onClick={() => { setMode(m); if (!editing) closePick(); }}>{m}</button>)
-      : MODES[mode]!.map((n, i) => <button key={n} className={i === stage ? 'on' : ''} onClick={() => goStage(i)}>{n}{i < 5 && <em>→</em>}</button>)}</nav>
-    <div className="tp-items">{stage===2&&!editing&&<LineFix/>}{stage===3&&!editing&&<InkBar/>}{items.filter((i) => i.on || editing).map((it) => <span key={it.id}>
-      <button className={'tp-chip ' + (it.on ? '' : 'off')} onClick={() => (editing ? setEdit(it) : setOpen(open === it.id ? '' : it.id))}>{it.name}: {it.pick}</button>
-      {open === it.id && !editing && <div className="tp-glass tp-drop">{it.options.map((o) => <button key={o} onClick={() => { put({ ...it, pick: o }); if (PENS[o]) s.setPen(o); setOpen(''); }}>{o}</button>)}</div>}
+  return <>
+    <div className="tp-card tp-stages"><nav aria-label="진행 단계">{MODES[mode]!.map((n, i) => <button key={n} className={i === stage ? 'on' : ''} onClick={() => goStage(i)}>{n}{i < 5 && <em>→</em>}</button>)}</nav></div>
+    <div className="tp-card tp-items" aria-label={picking ? '콘텐츠 분야' : '단계별 설정'}>{picking
+      ? Object.keys(MODES).map((m) => <button key={m} className={'tp-chip ' + (m === mode ? 'on' : '')} onClick={() => { setMode(m); closePick(); }}>{m}</button>)
+      : <>{stage===2&&!editing&&<LineFix/>}{stage===3&&!editing&&<InkBar/>}{items.filter((i) => i.on || editing).map((it) => <span key={it.id}>
+      <button className={'tp-chip ' + (it.on ? '' : 'off')} onClick={(e) => { if (editing) return setEdit(it); const r = e.currentTarget.getBoundingClientRect(); setAt({ left: r.left, top: r.bottom + 4 }); setOpen(open === it.id ? '' : it.id); }}>{it.name}: {it.pick}</button>
+      {open === it.id && !editing && <div className="tp-glass tp-drop" style={at}>{it.options.map((o) => <button key={o} onClick={() => { put({ ...it, pick: o }); if (PENS[o]) s.setPen(o); setOpen(''); }}>{o}</button>)}</div>}
     </span>)}
-      {editing && <button className="tp-chip" onClick={() => setEdit({ ...item('새 항목', ['기본']), id: crypto.randomUUID() })}>＋ 등록</button>}</div>
+      {editing && <button className="tp-chip" onClick={() => setEdit({ ...item('새 항목', ['기본']), id: crypto.randomUUID() })}>＋ 등록</button>}</>}</div>
     {edit && <Modal title={`${mode} · ${MODES[mode]![stage]} 항목 설정`} onClose={() => setEdit(null)}>
       <label>이름<input value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></label>
       <label>프리셋 (쉼표로 구분)<input value={edit.options.join(',')} onChange={(e) => setEdit({ ...edit, options: e.target.value.split(',') })} /></label>
       <label><input type="checkbox" checked={edit.on} onChange={(e) => setEdit({ ...edit, on: e.target.checked })} /> 작업창에 표시</label>
       <button className="tp-primary" onClick={() => { const options = edit.options.map((o) => o.trim()).filter(Boolean); if (!options.length || !edit.name.trim()) return; put({ ...edit, options, pick: options.includes(edit.pick) ? edit.pick : options[0]! }); setEdit(null); }}>저장</button>
     </Modal>}
-  </div>;
+  </>;
 }
 
 export function Splitter({ width, set, dir }: { width: number; set: (w: number) => void; dir: 1 | -1 }) {

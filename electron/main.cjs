@@ -27,6 +27,10 @@ app.whenReady().then(async () => {
     delete prefs.preload; prefs.nodeIntegration = false; prefs.contextIsolation = true; prefs.sandbox = true;
     if (!params.src.startsWith('https://')) e.preventDefault();
   });
+  // 설정창(독립 새 창)은 본 창 소유로 열어, 뒤로 숨지 않으면서 창 밖으로 옮길 수 있게 합니다.
+  win.webContents.setWindowOpenHandler(({ frameName }) => frameName.startsWith('tp-float')
+    ? { action: 'allow', overrideBrowserWindowOptions: { parent: win, autoHideMenuBar: true, backgroundColor: '#1e2026' } }
+    : { action: 'allow' });
   const ai = session.fromPartition('persist:ai');
   ai.setPermissionRequestHandler((_, __, cb) => cb(false));
   ai.on('will-download', async (_, item) => {

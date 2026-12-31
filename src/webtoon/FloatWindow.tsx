@@ -1,0 +1,72 @@
+// 설정창 공용: 프로그램 창 밖으로 옮길 수 있는 독립 새 창. 팝업이 막히면 끌어 옮기는 떠 있는 창으로 대신합니다.
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+
+const Opener = createContext<Window | null>(null);
+let seq = 0;
+
+function mirror(to: Document) {
+  to.head.replaceChildren(...[...document.querySelectorAll('style,link[rel="stylesheet"]')].map((n) => to.importNode(n, true)));
+  for (const a of [...document.documentElement.attributes]) to.documentElement.setAttribute(a.name, a.value);
+  to.body.className = document.body.className;
+  to.body.style.cssText = 'margin:0;background:#1e2026;color:#f3f3f3;color-scheme:dark;overflow:auto';
+}
+
+export function FloatWindow({ open, title, onClose, onWindow, width = 480, height = 620, children }: {
+  open: boolean; title: string; onClose: () => void; onWindow?: (w: Window | null) => void; width?: number; height?: number; children: ReactNode;
+}) {
+  const opener = useContext(Opener);
+  // 내용은 항상 마운트해 두고(자동 생성 이벤트 수신), 열 때만 새 창으로 옮깁니다.
+  const [host] = useState(() => Object.assign(document.createElement('div'), { className: 'tp-win' }));
+  const slot = useRef<HTMLDivElement>(null);
+  const [win, setWin] = useState<Window | null>(null);
+  const [fallback, setFallback] = useState(false);
+  const [pos, setPos] = useState({ x: 80, y: 70 });
+  const drag = useRef<{ x: number; y: number } | null>(null);
+  const close = useRef(onClose); close.current = onClose;
+  const report = useRef(onWindow); report.current = onWindow;
+
+  useEffect(() => {
+    if (!open) return;
+    let w: Window | null = null;
+    let poll = 0;
+    let watch: MutationObserver | undefined;
+    const start = window.setTimeout(() => {
+      const from = opener && !opener.closed ? opener : window;
+      w = from.open('', `tp-float-${++seq}`, `popup,width=${width},height=${height},left=${from.screenX + 120},top=${from.screenY + 90}`);
+      if (!w) { setFallback(true); report.current?.(window); return; }
+      const d = w.document;
+      mirror(d);
+      d.body.appendChild(d.adoptNode(host));
+      watch = new MutationObserver(() => mirror(d));
+      watch.observe(document.head, { childList: true, subtree: true, characterData: true });
+      watch.observe(document.documentElement, { attributes: true });
+      poll = window.setInterval(() => { if (w!.closed) close.current(); }, 300);
+      setWin(w); report.current?.(w); w.focus();
+    }, 0);
+    const bye = () => w?.close();
+    window.addEventListener('pagehide', bye);
+    return () => {
+      clearTimeout(start); clearInterval(poll); watch?.disconnect();
+      window.removeEventListener('pagehide', bye);
+      document.adoptNode(host); host.remove(); w?.close();
+      setWin(null); setFallback(false); report.current?.(null);
+    };
+  }, [open, host, width, height, opener]);
+
+  useEffect(() => { if (win) win.document.title = `ToonPro · ${title}`; }, [win, title]);
+  useEffect(() => { if (fallback) slot.current?.appendChild(host); }, [fallback, host]);
+
+  return <>
+    <Opener.Provider value={win}>{createPortal(children, host)}</Opener.Provider>
+    {fallback && createPortal(<div role="dialog" aria-label={title} className="tp-glass tp-float" style={{ left: pos.x, top: pos.y, width }}>
+      <header
+        onPointerDown={(e) => { drag.current = { x: e.clientX - pos.x, y: e.clientY - pos.y }; e.currentTarget.setPointerCapture(e.pointerId); }}
+        onPointerMove={(e) => { const d = drag.current; if (d) setPos({ x: e.clientX - d.x, y: Math.max(0, e.clientY - d.y) }); }}
+        onPointerUp={() => { drag.current = null; }}>
+        <b>{title}</b><button aria-label="닫기" onPointerDown={(e) => e.stopPropagation()} onClick={onClose}>✕</button>
+      </header>
+      <div ref={slot} />
+    </div>, document.body)}
+  </>;
+}

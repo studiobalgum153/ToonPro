@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Settings as Gear } from 'lucide-react';
 import { toast } from 'sonner';
 import { useStudio } from './store';
+import { FloatWindow } from './FloatWindow';
 import { DEFAULTS, loadHidden, loadMap, saveHidden } from './shortcuts';
 
 const GROUPS: [string, [string, string][]][] = [
@@ -26,6 +27,7 @@ export function Settings() {
     document.documentElement.dataset['layout'] = layout;
     try { localStorage.setItem('layout', layout); } catch { /* 저장 불가 환경 */ }
   }, [layout]);
+  const [win, setWin] = useState<Window | null>(null);
   const [waiting, setWaiting] = useState<string | null>(null);
   const [hidden, setHidden] = useState(loadHidden);
   const toggle = (id: string) => {
@@ -44,7 +46,7 @@ export function Settings() {
   };
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || !win) return;
     const key = (e: KeyboardEvent) => {
       if (!waiting) { if (e.key === 'Escape') setOpen(false); return; }
       e.preventDefault();
@@ -55,22 +57,22 @@ export function Settings() {
       const owner = map[combo];
       if (owner && owner !== waiting) {
         const name = GROUPS.flatMap((g) => g[1]).find(([id]) => id === owner)?.[1] ?? owner;
-        if (!confirm(`${show(combo)} 키는 "${name}"에서 사용 중입니다. 옮길까요?`)) { setWaiting(null); return; }
+        if (!win.confirm(`${show(combo)} 키는 "${name}"에서 사용 중입니다. 옮길까요?`)) { setWaiting(null); return; }
       }
       const next = Object.fromEntries(Object.entries(map).filter(([, action]) => action !== waiting));
       next[combo] = waiting;
       store(next);
       setWaiting(null);
     };
-    addEventListener('keydown', key, true);
-    return () => removeEventListener('keydown', key, true);
-  }, [open, waiting, map]);
+    win.addEventListener('keydown', key, true);
+    return () => win.removeEventListener('keydown', key, true);
+  }, [open, win, waiting, map]);
 
   const close = () => { setOpen(false); setWaiting(null); };
   return <>
     <button type="button" className="chip" onClick={() => setOpen(true)}><Gear size={14} style={{ display: 'inline', marginRight: 4 }} />툴·단축키 설정</button>
-    {open && <div style={{ position: 'fixed', inset: 0, zIndex: 90, background: '#0008', display: 'grid', placeItems: 'center', padding: 16 }} onClick={close}>
-      <div role="dialog" aria-modal="true" aria-label="프로그램 설정" onClick={(e) => e.stopPropagation()} className="bg-card text-card-foreground" style={{ width: 'min(560px,100%)', maxHeight: '85vh', overflow: 'auto', borderRadius: 12, padding: 20, fontSize: 13 }}>
+    <FloatWindow open={open} title="환경설정 · 단축키" onClose={close} onWindow={setWin} width={600} height={720}>
+      <div style={{ padding: 20, fontSize: 13 }}>
         <div className="flex items-center justify-between"><h2 style={{ fontSize: 18, fontWeight: 700 }}>프로그램 설정</h2><Btn onClick={close}>닫기</Btn></div>
         <label className="mt-3 flex gap-2"><input type="checkbox" checked={s.ws.autosave} onChange={(e) => s.patchWs({ autosave: e.target.checked })} />자동 저장</label>
         <h3 className="mt-4" style={{ fontWeight: 700 }}>화면 배치</h3>
@@ -83,9 +85,9 @@ export function Settings() {
             <Btn onClick={() => setWaiting(id)}>{waiting === id ? '키를 누르세요' : Object.keys(map).filter((k) => map[k] === id).map(show).join(', ') || '없음'}</Btn></div>)}
         </section>)}
         <footer className="mt-6 text-center"><p className="brand-sign">© 2026 <b>StudioBalgum</b>. All rights reserved.</p><a href="/licenses.txt" target="_blank" rel="noreferrer" style={{ textDecoration: 'underline' }}>오픈소스 라이선스</a></footer>
-        <div className="mt-4"><Btn onClick={() => confirm('단축키를 기본값으로 되돌릴까요?') && store(DEFAULTS)}>기본값 복원</Btn></div>
+        <div className="mt-4"><Btn onClick={() => (win ?? window).confirm('단축키를 기본값으로 되돌릴까요?') && store(DEFAULTS)}>기본값 복원</Btn></div>
       </div>
-    </div>}
+    </FloatWindow>
   </>;
 }
 const Btn = ({ onClick, children }: { onClick: () => void; children: React.ReactNode }) => <button type="button" className="chip" onClick={onClick}>{children}</button>;

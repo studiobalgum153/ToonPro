@@ -1,5 +1,5 @@
 import { TaskBar } from './TaskBar';
-import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { ArrowLeftRight, Brush, Check, ChevronDown, Download, Eraser, Focus, FlipHorizontal2, Hand, Pencil, ImagePlus, Lasso, MessageSquareText, MousePointer2, PaintBucket, PenLine, Pipette, Redo2, RotateCcw, RotateCw, Save, Search, Settings2, ShieldCheck, Smartphone, Sparkles, Undo2, Upload, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -71,11 +71,11 @@ function Workbench(){const s=useStudio();const [stage,setStage]=useState(3);
  const left=swapped?[['t',tree],['p',preview]] as const:[['p',preview],['t',tree]] as const;
  return <div className={'tp-shell '+(s.focus?'focus':'')}>
  <TaskBar/>
- <header className="tp-top"><AdminGate><h1>Toon<em>Pro</em> <small>v3.2</small></h1></AdminGate><Clock/><div><KeyPreset/> <Settings/> <EngineLed><OllamaLight/><EngineBar work={s.doc.title} stage={stage}/></EngineLed></div></header>
- <div className="tp-head">
-  <button className={'tp-card '+(editing?'edit':'')} title="클릭: 분야 선택 · 더블클릭: 편집 모드" onClick={()=>{clearTimeout(clickT.current);clickT.current=window.setTimeout(()=>setPicking(v=>!v),220)}} onDoubleClick={()=>{clearTimeout(clickT.current);setEditing(v=>!v)}}><b>콘텐츠 모드 / {editing?'편집 중':'선택'}</b><br/>{mode}</button>
+ <header className="tp-top"><AdminGate><h1>Toon<em>Pro</em> <small>v3.2</small></h1></AdminGate><Clock/><div><EngineLed><OllamaLight/><EngineBar work={s.doc.title} stage={stage}/></EngineLed></div></header>
+ <div className="tp-head" style={{'--right':w.r+'px'} as CSSProperties}>
   <div className="tp-card"><b>프로젝트</b><br/><button onClick={()=>{const v=prompt('작품명',s.doc.title);if(v)s.updateDoc('작품명 변경',d=>({...d,title:v}))}}>{s.doc.title} · {s.doc.episode}</button></div>
   <StageBar mode={mode} setMode={setMode} stage={stage} goStage={goStage} picking={picking} editing={editing} closePick={()=>setPicking(false)}/>
+  <button className={'tp-card '+(editing?'edit':'')} title="클릭: 분야 선택 · 더블클릭: 편집 모드" onClick={()=>{clearTimeout(clickT.current);clickT.current=window.setTimeout(()=>setPicking(v=>!v),220)}} onDoubleClick={()=>{clearTimeout(clickT.current);setEditing(v=>!v)}}><b>콘텐츠 모드 / {editing?'편집 중':'선택'}</b><br/>{mode}</button>
  </div>
  <div className="tp-strip"><TabBar onTabs={onTabs}/></div>
  <div className="tp-main">
@@ -98,6 +98,7 @@ function Workbench(){const s=useStudio();const [stage,setStage]=useState(3);
  {!empty&&['애니메이션','동영상','광고','유튜브'].includes(mode)&&<Timeline/>}
  {!empty&&(mode==='사운드'||stage===5)&&<VoiceBar/>}
  <footer className="tp-dock">
+  <button className={'tp-chip tp-ai '+(s.dock?'on':'')} onClick={()=>s.setDock(v=>!v)}><Sparkles size={14} className="inline"/> AI 허브</button>
   <nav className="tp-tools" aria-label="도구툴">
    {!empty&&stage===0&&<><button className="tp-chip" onClick={()=>dispatchEvent(new Event('tp-story'))}>스토리 작성</button><button className="tp-chip" onClick={()=>dispatchEvent(new CustomEvent('tp-conti',{detail:1}))}>콘티 만들기</button></>}
    {!empty&&stage===1&&<><button className="tp-chip" onClick={()=>dispatchEvent(new CustomEvent('tp-conti',{detail:1}))}>콘티 다시 만들기</button><button className="tp-chip" onClick={()=>goStage(2)}>데생으로</button></>}
@@ -108,7 +109,6 @@ function Workbench(){const s=useStudio();const [stage,setStage]=useState(3);
     {(Object.keys(TOOLS) as Tool[]).filter(k=>!(stage===4?['fill','brush','picker','eraser','lasso']:stage===5?['text','bubble','brush','eraser','lasso']:stage===3?['brush','eraser','lasso']:['eraser','lasso']).includes(k)).map(toolBtn)}{stage!==2&&pencilBtn}<PanelButton/><button className={'tp-chip '+(hand?'on':'')} onClick={()=>setHand(v=>!v)}><Hand size={14} className="inline"/> 손</button><button className="tp-chip" onClick={()=>void s.undo()} aria-label="실행취소"><Undo2 size={14}/></button><button className="tp-chip" onClick={()=>void s.redo()} aria-label="다시 실행"><Redo2 size={14}/></button></>}
   </nav>
   <div className="tp-corner" style={{width:w.r}}>
-   <button className={'tp-chip '+(s.dock?'on':'')} onClick={()=>s.setDock(v=>!v)}><Sparkles size={14} className="inline"/> AI 허브</button>
    <span className="tp-start">
     <div className={'tp-glass tp-menu '+(menu?'open':'')}>
    <b>파일</b><button onClick={()=>dispatchEvent(new Event('tp-tab-save'))}>저장</button><button onClick={()=>file.current?.click()}>PSD·PSB 가져오기</button><ImportSheet/>
@@ -117,7 +117,7 @@ function Workbench(){const s=useStudio();const [stage,setStage]=useState(3);
    {window.webtoon&&<><button onClick={()=>void exportFile('engine')}>Python 포맷 내보내기</button><button onClick={()=>{void (async()=>{if(!s.cut)return;try{const input=await window.webtoon!.importFile();if(!input.length)return;const items=await Promise.all(input.map(async l=>({name:l.name,group:'가져온 레이어',canvas:await dataUrlToCanvas(l.data)})));const added=importedToNodes('Python 가져오기',items);for(const [id,c] of added.canvases){s.layers.set(id,c);s.touch(s.cut.id,id)}s.updateCut('Python 포맷 가져오기',s.cut.id,c=>({...c,nodes:[...c.nodes,...added.nodes]}))}catch{toast.error('포맷 가져오기에 실패했습니다. Python 설치를 확인하세요.')}})()}}>Python 포맷 가져오기</button></>}
    <label><input type="checkbox" checked={s.ws.phone} onChange={e=>s.patchWs({phone:e.target.checked})}/> 휴대폰 미리보기</label><label><input type="checkbox" checked={s.ws.autosave} onChange={e=>s.patchWs({autosave:e.target.checked})}/> 자동 저장</label>
    <b>편집</b><StoryPanel/><button onClick={()=>s.setScriptOpen(true)}>대사 배분</button><button onClick={()=>s.setRefOpen(v=>!v)}>참고 이미지</button><button onClick={()=>setOverview(true)}>컷 조감도</button>
-   <b>환경</b><ThemeButton/><InstallButton/><button onClick={s.saveWorkspace}>작업 환경 저장</button>
+   <b>환경</b><Settings/><KeyPreset/><ThemeButton/><InstallButton/><button onClick={s.saveWorkspace}>작업 환경 저장</button>
    <label>마감일 {ddayLabel(daysLeft(s.doc.deadline))} <input type="date" value={s.doc.deadline??''} onChange={e=>s.updateDoc('마감일 변경',d=>({...d,deadline:e.target.value||null}))}/></label><small>진행률 {p.done}/{p.total}컷 ({p.percent}%)</small>
   </div>
    <button className={'tp-chip '+(menu?'on':'')} aria-expanded={menu} onClick={()=>setMenu(v=>!v)}>☰ 시작</button>

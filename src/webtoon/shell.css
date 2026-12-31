@@ -42,3 +42,20 @@
 .tp-menu{right:0;backdrop-filter:none;animation:none;transform-origin:bottom right;transform:scaleY(0);opacity:0;visibility:hidden;transition:transform .18s ease-out,opacity .18s,visibility 0s .18s}
 .tp-menu.open{transform:none;opacity:1;visibility:visible;transition:transform .18s ease-out,opacity .18s}
 .tp-menu>button{flex:none}
+
+/* 상단 1열: 9 · 4-1 · 4-2 · 8 */
+.tp-head{grid-template-columns:minmax(120px,200px) auto minmax(0,1fr) var(--right,270px);align-items:stretch}
+.tp-head>.tp-card{min-width:0;padding:6px 8px}
+.tp-stages nav{flex-wrap:nowrap;white-space:nowrap;height:100%}
+.tp-head>.tp-items{flex-wrap:nowrap;overflow-x:auto;white-space:nowrap}.tp-items>*{flex:none}
+.tp-items .on{background:#3b82f6;color:#fff}
+.tp-items .tp-drop{position:fixed}
+.tp-card.edit{order:1}.tp-head>.tp-card:has(+.tp-card.edit){border-color:#f59e0b;color:#fbbf24}
+/* 하단: AI 허브 · 도구툴 · 시작 */
+.tp-dock .tp-ai{flex:none}
+.tp-corner{justify-content:flex-end;flex:none}
+.tp-corner .tp-menu{width:100%}
+/* 독립 창 */
+.tp-win .tp-modal{width:auto;max-width:none;max-height:none;overflow:visible;padding:14px;display:grid;gap:10px}
+.tp-float{position:fixed;z-index:60;max-width:94vw;max-height:80vh;overflow:auto}
+.tp-float>header{display:flex;justify-content:space-between;padding:8px 14px;cursor:move;touch-action:none;border-bottom:1px solid var(--border)}
