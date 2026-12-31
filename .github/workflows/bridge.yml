@@ -1,0 +1,13 @@
+name: ToonPro Bridge 만들기
+on: workflow_dispatch
+permissions: { contents: write }
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm run build:bridge
+      - run: gh release upload (gh release view --json tagName -q .tagName) release-bridge/ToonPro_Bridge.exe --clobber
+        env: { GH_TOKEN: '${{ github.token }}' }
