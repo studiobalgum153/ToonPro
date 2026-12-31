@@ -79,7 +79,7 @@ export function EngineLed() {
     const check = async () => {
       const fail = (): [Light, string] => ['red', '상태를 확인하지 못했습니다.'];
       const row = async (id: string, name: string, url: string, run: () => Promise<Partial<Row>>, extra?: boolean): Promise<Row> =>
-        ({ id, name, url, extra, note: '', state: 'off', ...(off[id] ? {} : await run()) });
+        ({ id, name, url, ...(extra === undefined ? {} : { extra }), note: '', state: 'off', ...(off[id] ? {} : await run()) });
       const next = await Promise.all([
         row('text', '글 엔진 (Ollama)', 'http://127.0.0.1:11434', () => probe('http://127.0.0.1:11434/api/version').then(([state, note]) => ({ state, note }))),
         row('image', '그림 엔진 (ComfyUI)', window.tp ? 'http://127.0.0.1:8188' : comfyUrl(), () => picture().catch(fail).then(([state, note]) => ({ state, note }))),

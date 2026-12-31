@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 
 const URL_ = 'http://127.0.0.1:19850';
-const DOWNLOAD = 'https://github.com/studiobalgum153/ToonPro/releases/latest/download/ToonPro_Bridge.exe';
+const DOWNLOAD = 'https://github.com/studiobalgum153/ToonPro/releases/download/v11/ToonPro_Bridge.exe';
 const b64 = (u: Uint8Array) => { let s = ''; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode(...u.subarray(i, i + 32768)); return btoa(s); };
 const pack = (_: string, v: unknown) => (v instanceof ArrayBuffer ? { $b: b64(new Uint8Array(v)) } : v instanceof Uint8Array ? { $b: b64(v) } : v);
 
