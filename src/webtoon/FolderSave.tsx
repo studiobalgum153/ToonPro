@@ -37,7 +37,10 @@ export function FolderSave() {
       const { doc, layers, saveNow } = latest.current;
       await saveNow();
       const work = await sub(await sub(dir, 'toonpro'), clean(doc.title));
-      await sub(work, '_에셋_라이브러리');
+      const lib = await sub(work, '_에셋_라이브러리');
+      // 캐릭터 마스터 DB와 프리셋도 함께 저장합니다.
+      const local = Object.fromEntries(['tp.recipes', 'tp.items', 'toonpro.myPresets'].map((k) => [k, localStorage.getItem(k)]));
+      await write(lib, 'library.json', JSON.stringify({ sources: await db.loadMeta(`sources:${doc.title}`), local }));
       const ep = await sub(work, clean(/^\d+$/.test(doc.episode) ? `${doc.episode}회` : doc.episode));
       await sub(ep, '01_원본_데생');
       const out = await sub(ep, '02_출력_원고');

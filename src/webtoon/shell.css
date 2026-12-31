@@ -59,3 +59,11 @@
 .tp-win .tp-modal{width:auto;max-width:none;max-height:none;overflow:visible;padding:14px;display:grid;gap:10px}
 .tp-float{position:fixed;z-index:60;max-width:94vw;max-height:80vh;overflow:auto}
 .tp-float>header{display:flex;justify-content:space-between;padding:8px 14px;cursor:move;touch-action:none;border-bottom:1px solid var(--border)}
+
+/* Step 5: 레이아웃 전환과 웰컴 화면 */
+.tp-rsplit,.tp-rsplit-left{display:flex}
+.tp-main>.tp-right-left{order:-2}.tp-main>.tp-rsplit-left{order:-1}
+.tp-dock.start-left{flex-direction:row-reverse}
+.tp-dock.start-left .tp-tools{flex-direction:row}
+.tp-dock.start-left .tp-menu{left:0;right:auto;transform-origin:bottom left}
+.tp-welcome{margin:auto;display:grid;gap:10px;text-align:center;width:240px}.tp-welcome h2{font-size:28px;font-weight:800}

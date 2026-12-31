@@ -1,3 +1,4 @@
+import { usePrefs, Welcome } from './prefs';
 import { AiHub } from './aiSystems';
 import { TaskBar } from './TaskBar';
 import { Fragment, useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
@@ -34,7 +35,7 @@ import { StudioProvider, useStudio, TOOLS, PENS, BEGINNER_TOOLS, type Tool } fro
 import { AdminGate } from './AdminGate';
 import { combo, loadHidden, loadMap, SHORTCUT_LABEL } from './shortcuts';
 import { progress, daysLeft, ddayLabel } from './types';
-import { dataUrlToCanvas, exportPng, exportPsd, exportScenePng, importedToNodes, layersForExport, readPsdFile } from './files';
+import { dataUrlToCanvas, exportPng, exportPsd, exportScenePng, importedToNodes, layersForExport, readPsdFile, flatten, download } from './files';
 
 function IconButton({label,onClick,active,disabled,children}:{label:string;onClick:()=>void;active?:boolean;disabled?:boolean;children:ReactNode}){return <button className={'icon-button '+(active?'active':'')} aria-label={label} title={label} onClick={onClick} disabled={disabled}>{children}</button>}
 const toolIcons={brush:Brush,eraser:Eraser,lasso:Lasso,fill:PaintBucket,text:MessageSquareText,picker:Pipette,cut:PenLine,bubble:MousePointer2};
@@ -58,10 +59,11 @@ function Workbench(){const s=useStudio();const [stage,setStage]=useState(3);
 ];
  useEffect(()=>{const key=(e:KeyboardEvent)=>{if((e.target as HTMLElement)?.closest('input,textarea,[contenteditable=true],[role=dialog]'))return;const a=loadMap()[combo(e)];if(!a)return;e.preventDefault();if(empty&&a!=='settings')return;if(a==='settings')dispatchEvent(new Event('open-settings'));else if(a in TOOLS)pick(a as Tool);else if(a==='pencil')pencil();else if(a==='hand')setHand(v=>!v);else if(a==='palette')s.setPaletteOpen(v=>!v);else if(a==='undo')s.undo();else if(a==='redo')s.redo();else if(a==='save')dispatchEvent(new Event('tp-tab-save'));else if(a==='flip')s.setFlip(v=>!v);else if(a==='focus')s.setFocus(v=>!v);else if(a==='rotateRight')s.setRotation(v=>v+15);else if(a==='rotateLeft')s.setRotation(v=>v-15);else if(a==='resetView'){s.setZoom(.55);s.setFlip(false);s.setRotation(0)}else if(a==='zoomIn')s.setZoom(v=>Math.min(4,v*1.15));else if(a==='zoomOut')s.setZoom(v=>Math.max(.15,v/1.15));else if(a==='smaller')s.setSize(v=>Math.max(1,v-1));else if(a==='bigger')s.setSize(v=>Math.min(100,v+1));};addEventListener('keydown',key);return()=>removeEventListener('keydown',key)},[s,empty]);
  const exportFile=async(kind:string)=>{if(!s.cut)return;setBusy(true);try{if(kind==='png')exportPng(s.cut,s.layers);else if(kind==='scene'&&s.scene)exportScenePng(s.scene,s.layers,s.ws.gap);else if(kind==='engine')await window.webtoon?.exportLayers(layersForExport(s.cut,s.layers));else await exportPsd(s.cut,s.layers,kind==='psb')}catch(e){toast.error(e instanceof Error?e.message:'내보내기에 실패했습니다.')}finally{setBusy(false)}};
- const importFile=async(f:File)=>{if(!s.cut)return;setBusy(true);try{const items=await readPsdFile(f);const added=importedToNodes(f.name,items);for(const [id,c] of added.canvases){s.layers.set(id,c);s.touch(s.cut.id,id)}s.updateCut('PSD 가져오기',s.cut.id,c=>({...c,nodes:[...c.nodes,...added.nodes]}));toast.success('새 대상에 레이어를 가져왔습니다.')}catch(e){toast.error(e instanceof Error?e.message:'가져오기에 실패했습니다.')}finally{setBusy(false)}};
+ const importFile=async(f:File)=>{if(!s.cut)return;if(/\.(png|jpe?g|webp)$/i.test(f.name)){const r=new FileReader();r.onload=()=>dispatchEvent(new CustomEvent('insert-image',{detail:r.result}));r.readAsDataURL(f);return}setBusy(true);try{const items=await readPsdFile(f);const added=importedToNodes(f.name,items);for(const [id,c] of added.canvases){s.layers.set(id,c);s.touch(s.cut.id,id)}s.updateCut('PSD 가져오기',s.cut.id,c=>({...c,nodes:[...c.nodes,...added.nodes]}));toast.success('새 대상에 레이어를 가져왔습니다.')}catch(e){toast.error(e instanceof Error?e.message:'가져오기에 실패했습니다.')}finally{setBusy(false)}};
  
  const [mode,setMode]=useSaved('tp.mode','웹툰');const [picking,setPicking]=useState(false);const [editing,setEditing]=useState(false);const clickT=useRef(0);
- const [w,setW]=useSaved('tp.widths',{p:200,t:220,r:270});const [swapped,setSwapped]=useSaved('tp.swap',false);const [rtab,setRtab]=useState(0);const [menu,setMenu]=useState(false);
+ const [w,setW]=useSaved('tp.widths',{p:200,t:220,r:270});const [swapped,setSwapped]=useSaved('tp.swap',false);const [rtab,setRtab]=useState(0);const L=usePrefs();
+ useEffect(()=>{const swap=()=>setSwapped(v=>!v),reset=()=>{setSwapped(false);setW({p:200,t:220,r:270})};addEventListener('tp-swap',swap);addEventListener('tp-layout-reset',reset);return()=>{removeEventListener('tp-swap',swap);removeEventListener('tp-layout-reset',reset)}},[]);const [menu,setMenu]=useState(false);
  useEffect(()=>{const k=(e:KeyboardEvent)=>{if(e.key!=='Tab'||e.shiftKey||(e.target as HTMLElement).closest('input,select,textarea,button,[role=dialog]'))return;e.preventDefault();s.setFocus(v=>!v)};addEventListener('keydown',k);return()=>removeEventListener('keydown',k)},[s.setFocus]);
  const draw=!empty&&stage>=2;
  const toolBtn=(k:Tool)=>{const Icon=toolIcons[k];return <button key={k} className={'tp-chip '+(!hand&&s.tool===k&&s.pen!=='연필'?'on':'')} onClick={()=>{pick(k);if(k==='brush'&&s.pen==='연필')s.setPen('G펜')}}><Icon size={14} className="inline"/> {TOOLS[k]}</button>};
@@ -80,13 +82,14 @@ function Workbench(){const s=useStudio();const [stage,setStage]=useState(3);
  </div>
  <div className="tp-strip"><TabBar onTabs={onTabs}/></div>
  <div className="tp-main">
-  {!empty&&left.map(([k,el])=><Fragment key={k}>{el}<Splitter width={w[k]} dir={1} set={n=>setW(v=>({...v,[k]:n}))}/></Fragment>)}
+  {!empty&&left.filter(([k])=>k==='p'?!L.hidePreview:!L.hideTree).map(([k,el])=><Fragment key={k}>{el}<Splitter width={w[k]} dir={1} set={n=>setW(v=>({...v,[k]:n}))}/></Fragment>)}
   <section className="tp-panel tp-canvas">
+   {empty&&<Welcome/>}
    {!empty&&stage===0&&<div className="scroll"><StoryStudio key={tabId} onConti={(to)=>goStage(to??1)}/></div>}
    {!empty&&stage===1&&<div className="scroll"><ContiBoard key={tabId} goStage={goStage}/></div>}
    {draw&&<><header>{s.scene?.name} / {s.cut?.name}<span><button onClick={()=>s.setFlip(v=>!v)} aria-label="좌우 반전"><FlipHorizontal2 size={14}/></button> <button onClick={()=>s.setRotation(v=>v-15)} aria-label="왼쪽 회전"><RotateCcw size={14}/></button> <button onClick={()=>s.setRotation(v=>v+15)} aria-label="오른쪽 회전"><RotateCw size={14}/></button> <button onClick={()=>s.setZoom(v=>Math.max(.15,v/1.15))} aria-label="축소"><ZoomOut size={14}/></button> {Math.round(s.zoom*100)}% <button onClick={()=>s.setZoom(v=>Math.min(4,v*1.15))} aria-label="확대"><ZoomIn size={14}/></button></span></header><Canvas/><BubbleInspector/></>}
   </section>
-  {<><Splitter width={w.r} dir={-1} set={n=>setW(v=>({...v,r:n}))}/><section className="tp-panel side" style={{width:w.r}}>
+  {<><div className={L.rightLeft?'tp-rsplit-left':'tp-rsplit'}><Splitter width={w.r} dir={L.rightLeft?1:-1} set={n=>setW(v=>({...v,r:n}))}/></div><section className={'tp-panel side '+(L.rightLeft?'tp-right-left':'')} style={{width:w.r}}>
    {!empty&&<div className="tp-tabs">{['7-1 현재창 세팅','7-2 다음단계 세팅'].map((t,i)=><button key={t} className={rtab===i?'on':''} onClick={()=>setRtab(i)}>{t}</button>)}</div>}
    <div className="scroll">{empty?<HomeMenu onImport={()=>file.current?.click()}/>:<div className="tp-next">{rtab===1?<ArtStage key={'n'+stage} next mode={mode} stage={stage}/>:stage<2?<TextStage stage={stage}/>:<><ArtStage key={stage} mode={mode} stage={stage}/><label>브러시<select value={s.pen} onChange={e=>s.setPen(e.target.value)}>{Object.keys(PENS).map(n=><option key={n}>{n}</option>)}</select></label>
     <label>크기 {s.size}px<input type="range" min="1" max="100" value={s.size} onChange={e=>s.setSize(+e.target.value)}/></label>
@@ -98,7 +101,7 @@ function Workbench(){const s=useStudio();const [stage,setStage]=useState(3);
  </div>
  {!empty&&['애니메이션','동영상','광고','유튜브'].includes(mode)&&<Timeline/>}
  {!empty&&(mode==='사운드'||stage===5)&&<VoiceBar/>}
- <footer className="tp-dock">
+ <footer className={'tp-dock '+(L.startLeft?'start-left':'')}>
   <button className={'tp-chip tp-ai '+(s.dock?'on':'')} onClick={()=>dispatchEvent(new CustomEvent('tp-ai'))}><Sparkles size={14} className="inline"/> AI 허브</button>
   <nav className="tp-tools" aria-label="도구툴">
    {!empty&&stage===0&&<><button className="tp-chip" onClick={()=>dispatchEvent(new Event('tp-story'))}>스토리 작성</button><button className="tp-chip" onClick={()=>dispatchEvent(new CustomEvent('tp-conti',{detail:1}))}>콘티 만들기</button></>}
@@ -115,6 +118,8 @@ function Workbench(){const s=useStudio();const [stage,setStage]=useState(3);
    <b>파일</b><button onClick={()=>dispatchEvent(new Event('tp-tab-save'))}>저장</button><button onClick={()=>file.current?.click()}>PSD·PSB 가져오기</button><ImportSheet/>
    {['png','scene','psd','psb'].map(k=><button key={k} disabled={busy} onClick={()=>void exportFile(k)}>내보내기 · {k==='scene'?'장면 PNG':k.toUpperCase()}</button>)}
    {!empty&&<button onClick={()=>dispatchEvent(new Event('tp-tab-close'))}>작업 종료</button>}
+   {(['jpeg','webp'] as const).map(k=><button key={k} onClick={()=>{if(s.cut){const name=s.cut.name;flatten(s.cut,s.layers).toBlob(b=>{if(b)download(b,`${name}.${k==='jpeg'?'jpg':k}`)},'image/'+k,.95)}}}>내보내기 · {k==='jpeg'?'JPG':'WebP'}</button>)}
+   <button onClick={()=>file.current?.click()}>이미지 가져오기</button>
    {window.webtoon&&<><button onClick={()=>void exportFile('engine')}>Python 포맷 내보내기</button><button onClick={()=>{void (async()=>{if(!s.cut)return;try{const input=await window.webtoon!.importFile();if(!input.length)return;const items=await Promise.all(input.map(async l=>({name:l.name,group:'가져온 레이어',canvas:await dataUrlToCanvas(l.data)})));const added=importedToNodes('Python 가져오기',items);for(const [id,c] of added.canvases){s.layers.set(id,c);s.touch(s.cut.id,id)}s.updateCut('Python 포맷 가져오기',s.cut.id,c=>({...c,nodes:[...c.nodes,...added.nodes]}))}catch{toast.error('포맷 가져오기에 실패했습니다. Python 설치를 확인하세요.')}})()}}>Python 포맷 가져오기</button></>}
    <label><input type="checkbox" checked={s.ws.phone} onChange={e=>s.patchWs({phone:e.target.checked})}/> 휴대폰 미리보기</label><label><input type="checkbox" checked={s.ws.autosave} onChange={e=>s.patchWs({autosave:e.target.checked})}/> 자동 저장</label>
    <b>편집</b><StoryPanel/><button onClick={()=>s.setScriptOpen(true)}>대사 배분</button><button onClick={()=>s.setRefOpen(v=>!v)}>참고 이미지</button><button onClick={()=>setOverview(true)}>컷 조감도</button>
@@ -127,7 +132,7 @@ function Workbench(){const s=useStudio();const [stage,setStage]=useState(3);
  </footer>
  <CommandDialog open={s.paletteOpen} onOpenChange={s.setPaletteOpen}><DialogTitle className="sr-only">명령 검색</DialogTitle><DialogDescription className="sr-only">작업실 명령을 검색하여 실행합니다.</DialogDescription><CommandInput placeholder="어떤 작업을 할까요?"/><CommandList><CommandEmpty>찾는 명령이 없습니다.</CommandEmpty><CommandGroup heading="작업실 명령">{actions.map(a=><CommandItem key={a.name} onSelect={()=>{a.run();s.setPaletteOpen(false)}}>{a.name}</CommandItem>)}</CommandGroup></CommandList></CommandDialog>
  {overview&&<div className="overview"><div className="panel-title"><b>컷 조감도</b><span>{s.scene?.name}</span><button aria-label="컷 조감도 닫기" onClick={()=>setOverview(false)}><X size={15}/></button></div><div>{s.scene?.cuts.map(c=><button className={s.cut?.id===c.id?'active':''} onClick={()=>{s.selectCut(c.id);setOverview(false)}} key={c.id}><span>{c.name}</span><b>{c.done?'완료':'작업 중'}</b><small>{c.bubbles.length}개 대사 · {c.nodes.filter(n=>n.kind==='layer').length}개 레이어</small><CutSummary cut={c}/></button>)}</div></div>}
- <Reference/><ScriptDialog/><AiHub/><input ref={file} type="file" className="hidden" accept=".psd,.psb" aria-label="PSD 가져오기" onChange={e=>{const f=e.target.files?.[0];if(f)void importFile(f);e.target.value=''}}/>
+ <Reference/><ScriptDialog/><AiHub/><input ref={file} type="file" className="hidden" accept=".psd,.psb,.png,.jpg,.jpeg,.webp" aria-label="PSD 가져오기" onChange={e=>{const f=e.target.files?.[0];if(f)void importFile(f);e.target.value=''}}/>
  </div>
 }
 export default function Workspace(){return <StudioProvider><Workbench/><FolderSave/><Splash/></StudioProvider>}

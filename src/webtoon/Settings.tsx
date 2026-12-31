@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Settings as Gear } from 'lucide-react';
 import { toast } from 'sonner';
 import { useStudio } from './store';
+import { PrefsPanel } from './prefs';
 import { FloatWindow } from './FloatWindow';
 import { DEFAULTS, loadHidden, loadMap, saveHidden } from './shortcuts';
 
@@ -74,6 +75,7 @@ export function Settings() {
     <FloatWindow open={open} title="환경설정 · 단축키" onClose={close} onWindow={setWin} width={600} height={720}>
       <div style={{ padding: 20, fontSize: 13 }}>
         <div className="flex items-center justify-between"><h2 style={{ fontSize: 18, fontWeight: 700 }}>프로그램 설정</h2><Btn onClick={close}>닫기</Btn></div>
+        <PrefsPanel />
         <label className="mt-3 flex gap-2"><input type="checkbox" checked={s.ws.autosave} onChange={(e) => s.patchWs({ autosave: e.target.checked })} />자동 저장</label>
         <h3 className="mt-4" style={{ fontWeight: 700 }}>화면 배치</h3>
         <div className="mt-2 flex flex-wrap gap-2">{LAYOUTS.map(([id, name]) => <button key={id} type="button" aria-pressed={layout === id} className={'chip' + (layout === id ? ' on' : '')} onClick={() => setLayout(id)}>{name}</button>)}</div>

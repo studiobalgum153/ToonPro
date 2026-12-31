@@ -1,6 +1,7 @@
 // 설정창 공용: 프로그램 창 밖으로 옮길 수 있는 독립 새 창. 팝업이 막히면 끌어 옮기는 떠 있는 창으로 대신합니다.
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { translate } from './prefs';
 
 const Opener = createContext<Window | null>(null);
 let seq = 0;
@@ -17,7 +18,7 @@ export function FloatWindow({ open, title, onClose, onWindow, width = 480, heigh
 }) {
   const opener = useContext(Opener);
   // 내용은 항상 마운트해 두고(자동 생성 이벤트 수신), 열 때만 새 창으로 옮깁니다.
-  const [host] = useState(() => Object.assign(document.createElement('div'), { className: 'tp-win' }));
+  const [host] = useState(() => { const el = Object.assign(document.createElement('div'), { className: 'tp-win' }); translate(el); return el; });
   const slot = useRef<HTMLDivElement>(null);
   const [win, setWin] = useState<Window | null>(null);
   const [fallback, setFallback] = useState(false);
