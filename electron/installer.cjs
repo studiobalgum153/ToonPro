@@ -128,7 +128,7 @@ async function installWriter(ROOT, startOllama, say, setupUrl) {
 
 module.exports = (ROOT, ENGINE, startEngine, startOllama) => {
   let busy = false;
-  ipcMain.handle('tp:install', async (e) => {
+  ipcMain.handle('tp:install', async (e, options) => {
     if (busy) throw new Error('이미 설치 중입니다.');
     busy = true;
     const say = (message, percent) => e.sender.send('tp:progress', { message, percent });
@@ -137,7 +137,7 @@ module.exports = (ROOT, ENGINE, startEngine, startOllama) => {
       try { gpu = execFileSync('nvidia-smi', ['--query-gpu=name', '--format=csv,noheader'], { encoding: 'utf8', windowsHide: true }); }
       catch { throw new Error('NVIDIA 그래픽카드(드라이버)를 찾지 못했습니다. 이 PC에서는 자동 설치를 할 수 없습니다.'); }
       const spec = require('./profile.cjs')();
-      if (!spec.ok) throw new Error(`그래픽 메모리 ${spec.vram}GB: 내 PC 그림 생성에는 6GB 이상이 필요합니다. 온라인 AI 모드를 사용해 주세요.`);
+      require('./install-policy.cjs')(spec, options);
       fs.mkdirSync(ROOT, { recursive: true });
       // 관제실에 등록한 주소가 있으면 그것을, 없으면 기본 주소를 씁니다.
       const remote = (await require('./cloud.cjs').manifest()) || {};

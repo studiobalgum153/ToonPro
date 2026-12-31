@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { engineOff } from './engineOff';
 import { FloatWindow } from './FloatWindow';
+import { EngineInstall } from './EngineInstall';
 import { CastSlots } from './Cast';
 import { GenerateButtons } from './Generate';
 import { BridgeBanner, connectBridge } from './bridge';
@@ -26,7 +27,7 @@ declare global {
       diagnose?: () => Promise<{ installed: boolean; running: boolean; dir: string; log: string }>;
       status(): Promise<Status>; openEngine(): Promise<string>; connect(): Promise<string>;
       items(work: string): Promise<Item[]>; addItem(work: string, meta: Meta): Promise<Item[]>; importItems(work: string, entries: Packed[]): Promise<Item[]>; removeItem(work: string, id: string): Promise<Item[]>;
-      install(): Promise<void>; restart(): Promise<void>;
+      install(options?: { forceLowVram: boolean }): Promise<void>; restart(): Promise<void>;
       profile(): Promise<PcSpec>;
       generate(q: { work: string; stage: string; label: string; text: string; cut: number; prompt: string; base: string; cast: string[]; clientId?: string; transform: import('./ruleAssembler').TransformParams }): Promise<{ url: string; skipped: string[]; warnings: string[] }>;
     };
@@ -120,9 +121,9 @@ export function EngineBar({ work, stage }: { work: string; stage: number }) {
   useEffect(() => { const on = () => setPanel('setup'); addEventListener('tp-engine-setup', on); return () => removeEventListener('tp-engine-setup', on); }, []);
   const [spec, setSpec] = useState<PcSpec>();
   useEffect(() => { if (panel === 'setup') window.tp?.profile().then(setSpec); }, [panel]);
-  const install = () => {
+  const install = (forceLowVram: boolean) => {
     setError(''); setInstalling(true);
-    window.tp!.install().then(check, (e) => setError(e.message)).finally(() => setInstalling(false));
+    window.tp!.install({ forceLowVram }).then(check, (e) => setError(e.message)).finally(() => setInstalling(false));
   };
   const check = async () => (await connectBridge(), setDesktop(!!window.tp), engineOff('image') ? Promise.resolve().then((): Status => { setStatus('missing'); return 'preparing'; }) : tp().status().then((s) => { setStatus(s); if (s === 'connected') mark('toonpro.engine.ok', '1'); return s; }));
   useEffect(() => {
@@ -146,7 +147,7 @@ export function EngineBar({ work, stage }: { work: string; stage: number }) {
           <p>지금 상태: {LIGHT[status]}</p>
           {spec && <p>{spec.ok ? '✅' : '⚠️'} 내 PC: {spec.name || 'NVIDIA 그래픽카드 없음'} · 그래픽 메모리 {spec.vram}GB · RAM {spec.ram}GB</p>}
           {spec && <p><b>{TIER[spec.tier]}</b><br />남은 저장 공간 {spec.freeGB}GB{!spec.installed && spec.freeGB < 30 ? ' — 30GB 이상이 필요합니다.' : ''}</p>}
-          <button className={btn + ' w-full'} disabled={installing || !spec?.ok || (!spec.installed && spec.freeGB < 30)} onClick={install}>① 원클릭 자동 설치 시작 (권장)</button>
+          <EngineInstall spec={spec} installing={installing} onInstall={install} />
           <p className="text-xs">그림·글 엔진과 모델을 받습니다(20GB 이상). 저장 공간 40GB 이상, NVIDIA 그래픽카드가 필요합니다. 설치를 누르면 각 배포처의 사용 조건을 확인한 것으로 진행합니다.</p>
           {progress && <div><div>{progress.message} {progress.percent}%</div><progress className="w-full" max={100} value={progress.percent} /></div>}
           <button className={btn + ' w-full'} disabled={installing} onClick={() => { setError(''); window.tp!.connect().then(check, (e) => setError(e.message)); }}>② 기존 폴더 직접 연결</button>
