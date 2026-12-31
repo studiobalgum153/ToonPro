@@ -36,3 +36,9 @@
 .tp-dock{flex-wrap:nowrap;padding:6px}.tp-tools{flex:1;min-width:0;display:flex;gap:6px;align-items:center;overflow-x:auto;white-space:nowrap}.tp-tools button{flex:none;color:var(--foreground)}.tp-corner{flex:none;display:flex;gap:6px}.tp-corner button{flex:1}
 .tp-advance{flex:none;display:grid;gap:6px;padding:8px;border-top:1px solid var(--border)}.tp-advance button:disabled{opacity:.5}.tp-chip.sel{border-color:#3b82f6;color:#60a5fa}.tp-items input[type=range]{width:80px;vertical-align:middle}
 .tp-panel .text-muted-foreground{color:#c3c9d6}
+.tp-top h1 small{font-size:10px;font-weight:400;color:var(--muted-foreground)}
+.tp-tools{flex-direction:row-reverse}
+.tp-start{position:relative;display:flex;flex:1}.tp-start>button{flex:1}
+.tp-menu{right:0;backdrop-filter:none;animation:none;transform-origin:bottom right;transform:scaleY(0);opacity:0;visibility:hidden;transition:transform .18s ease-out,opacity .18s,visibility 0s .18s}
+.tp-menu.open{transform:none;opacity:1;visibility:visible;transition:transform .18s ease-out,opacity .18s}
+.tp-menu>button{flex:none}

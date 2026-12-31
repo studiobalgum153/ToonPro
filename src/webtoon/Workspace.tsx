@@ -71,7 +71,7 @@ function Workbench(){const s=useStudio();const [stage,setStage]=useState(3);
  const left=swapped?[['t',tree],['p',preview]] as const:[['p',preview],['t',tree]] as const;
  return <div className={'tp-shell '+(s.focus?'focus':'')}>
  <TaskBar/>
- <header className="tp-top"><AdminGate><h1>Toon<em>Pro</em></h1></AdminGate><Clock/><div><KeyPreset/> <Settings/> <EngineLed><OllamaLight/><EngineBar work={s.doc.title} stage={stage}/></EngineLed></div></header>
+ <header className="tp-top"><AdminGate><h1>Toon<em>Pro</em> <small>v3.2</small></h1></AdminGate><Clock/><div><KeyPreset/> <Settings/> <EngineLed><OllamaLight/><EngineBar work={s.doc.title} stage={stage}/></EngineLed></div></header>
  <div className="tp-head">
   <button className={'tp-card '+(editing?'edit':'')} title="클릭: 분야 선택 · 더블클릭: 편집 모드" onClick={()=>{clearTimeout(clickT.current);clickT.current=window.setTimeout(()=>setPicking(v=>!v),220)}} onDoubleClick={()=>{clearTimeout(clickT.current);setEditing(v=>!v)}}><b>콘텐츠 모드 / {editing?'편집 중':'선택'}</b><br/>{mode}</button>
   <div className="tp-card"><b>프로젝트</b><br/><button onClick={()=>{const v=prompt('작품명',s.doc.title);if(v)s.updateDoc('작품명 변경',d=>({...d,title:v}))}}>{s.doc.title} · {s.doc.episode}</button></div>
@@ -109,9 +109,8 @@ function Workbench(){const s=useStudio();const [stage,setStage]=useState(3);
   </nav>
   <div className="tp-corner" style={{width:w.r}}>
    <button className={'tp-chip '+(s.dock?'on':'')} onClick={()=>s.setDock(v=>!v)}><Sparkles size={14} className="inline"/> AI 허브</button>
-   <button className={'tp-chip '+(menu?'on':'')} aria-expanded={menu} onClick={()=>setMenu(v=>!v)}>☰ 시작</button>
-  </div>
-  {menu&&<div className="tp-glass tp-menu">
+   <span className="tp-start">
+    <div className={'tp-glass tp-menu '+(menu?'open':'')}>
    <b>파일</b><button onClick={()=>dispatchEvent(new Event('tp-tab-save'))}>저장</button><button onClick={()=>file.current?.click()}>PSD·PSB 가져오기</button><ImportSheet/>
    {['png','scene','psd','psb'].map(k=><button key={k} disabled={busy} onClick={()=>void exportFile(k)}>내보내기 · {k==='scene'?'장면 PNG':k.toUpperCase()}</button>)}
    {!empty&&<button onClick={()=>dispatchEvent(new Event('tp-tab-close'))}>작업 종료</button>}
@@ -120,7 +119,10 @@ function Workbench(){const s=useStudio();const [stage,setStage]=useState(3);
    <b>편집</b><StoryPanel/><button onClick={()=>s.setScriptOpen(true)}>대사 배분</button><button onClick={()=>s.setRefOpen(v=>!v)}>참고 이미지</button><button onClick={()=>setOverview(true)}>컷 조감도</button>
    <b>환경</b><ThemeButton/><InstallButton/><button onClick={s.saveWorkspace}>작업 환경 저장</button>
    <label>마감일 {ddayLabel(daysLeft(s.doc.deadline))} <input type="date" value={s.doc.deadline??''} onChange={e=>s.updateDoc('마감일 변경',d=>({...d,deadline:e.target.value||null}))}/></label><small>진행률 {p.done}/{p.total}컷 ({p.percent}%)</small>
-  </div>}
+  </div>
+   <button className={'tp-chip '+(menu?'on':'')} aria-expanded={menu} onClick={()=>setMenu(v=>!v)}>☰ 시작</button>
+   </span>
+  </div>
  </footer>
  <CommandDialog open={s.paletteOpen} onOpenChange={s.setPaletteOpen}><DialogTitle className="sr-only">명령 검색</DialogTitle><DialogDescription className="sr-only">작업실 명령을 검색하여 실행합니다.</DialogDescription><CommandInput placeholder="어떤 작업을 할까요?"/><CommandList><CommandEmpty>찾는 명령이 없습니다.</CommandEmpty><CommandGroup heading="작업실 명령">{actions.map(a=><CommandItem key={a.name} onSelect={()=>{a.run();s.setPaletteOpen(false)}}>{a.name}</CommandItem>)}</CommandGroup></CommandList></CommandDialog>
  {overview&&<div className="overview"><div className="panel-title"><b>컷 조감도</b><span>{s.scene?.name}</span><button aria-label="컷 조감도 닫기" onClick={()=>setOverview(false)}><X size={15}/></button></div><div>{s.scene?.cuts.map(c=><button className={s.cut?.id===c.id?'active':''} onClick={()=>{s.selectCut(c.id);setOverview(false)}} key={c.id}><span>{c.name}</span><b>{c.done?'완료':'작업 중'}</b><small>{c.bubbles.length}개 대사 · {c.nodes.filter(n=>n.kind==='layer').length}개 레이어</small><CutSummary cut={c}/></button>)}</div></div>}
