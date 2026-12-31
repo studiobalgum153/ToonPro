@@ -82,3 +82,12 @@ html,body{margin:0;max-width:100%;overflow-x:hidden}
 /* 중앙 작업 공간 */
 .tp-script{flex:1;min-height:0;width:100%;resize:none;padding:24px;line-height:1.8;background:#121316;border:0;color:inherit}
 .tp-extra{align-self:flex-start;margin:6px}
+
+/* 엔진 세팅창: 스위치와 입력칸 */
+.tp-led i.off,.tp-row i.off{background:#4b5563}
+.tp-win input:not([type]),.tp-float input:not([type]){box-sizing:border-box;width:100%;min-width:0;background:#121316;color:#f3f3f3;border:1px solid #4b5563;border-radius:6px;padding:7px 10px;font-size:12px}
+.tp-win input:focus-visible,.tp-switch:focus-visible{outline:2px solid #3b82f6}
+.tp-input{margin-top:6px}
+.tp-switch{flex:none;width:52px;height:24px;border-radius:12px;background:#4b5563;font-size:10px;font-weight:700;position:relative;text-align:right;padding:0 7px}
+.tp-switch::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff}
+.tp-switch[aria-checked="true"]{background:#2563eb;text-align:left}.tp-switch[aria-checked="true"]::after{left:31px}

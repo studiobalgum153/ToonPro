@@ -31,9 +31,9 @@ export function Modal({ title, onClose, children, open = true }: { title: string
 }
 
 interface Extra { id: string; name: string; url: string }
-type Light = 'green' | 'yellow' | 'red';
+type Light = 'green' | 'yellow' | 'red' | 'off';
 interface Row { id: string; name: string; url: string; state: Light; note: string; extra?: boolean }
-const SAY = { green: '정상연동', yellow: '준비중', red: '연결안됨' };
+const SAY = { green: '정상연동', yellow: '준비중', red: '연결안됨', off: '꺼짐' };
 const get = (url: string, init?: RequestInit) => fetch(url, { signal: AbortSignal.timeout(3000), ...init }).then((r) => r.type === 'opaque' || r.ok, () => false);
 /** 응답은 있는데 접속이 거절되면(CORS) 노란불로 구분합니다. */
 async function probe(url: string): Promise<[Light, string]> {
@@ -51,15 +51,22 @@ async function picture(): Promise<[Light, string]> {
 }
 
 /** 사운드 엔진: 주소를 비워 두면 흔히 쓰는 로컬 TTS 포트를 차례로 확인합니다. */
-const SOUND = ['http://127.0.0.1:9880', 'http://127.0.0.1:8880', 'http://127.0.0.1:7851', 'http://127.0.0.1:8020', 'http://127.0.0.1:50021'];
+const SOUND = [9880, 7851, 5050, 8000, 7860, 7865, 50000, 8080, 8880, 8020, 50021].map((p) => `http://127.0.0.1:${p}`);
 async function sound(custom: string): Promise<Row> {
-  const urls = custom ? [custom] : SOUND;
+  // ToonPro 화면을 띄운 포트는 사운드 엔진으로 오인하지 않습니다.
+  const urls = custom ? [custom] : SOUND.filter((u) => new URL(u).port !== location.port);
   const ok = await Promise.all(urls.map((u) => get(u, { mode: 'no-cors' })));
   const hit = urls[ok.indexOf(true)];
-  return { id: 'sound', name: '사운드 엔진 (TTS/오디오)', url: hit ?? (custom || '자동 감지'), state: hit ? 'green' : 'red', note: hit ? '' : '응답하는 사운드 엔진이 없습니다. 엔진을 켜거나 아래에 주소를 입력하세요.' };
+  return { id: 'sound', name: '사운드 엔진 (TTS/오디오)', url: hit ?? (custom || '자동 감지'), state: hit ? 'green' : 'red', note: hit ? (custom ? '' : '자동 감지: 포트 응답만 확인한 것입니다. 다른 프로그램이면 주소를 직접 입력하세요.') : '응답하는 사운드 엔진이 없습니다. 엔진을 켜거나 아래에 주소를 입력하세요.' };
 }
 
 export function EngineLed() {
+  const [off, setOff] = useSaved<Record<string, boolean>>('tp.engineOff', {});
+  const toggle = (id: string) => {
+    const on = !!off[id];
+    setOff({ ...off, [id]: !on });
+    if (id === 'text' || id === 'image') void window.tp?.enable?.(id, on).then(() => setTick((v) => v + 1));
+  };
   const [soundUrl, setSoundUrl] = useSaved('tp.soundUrl', '');
   const [open, setOpen] = useState(false);
   const [rows, setRows] = useState<Row[]>([]);
@@ -71,18 +78,20 @@ export function EngineLed() {
     let live = true;
     const check = async () => {
       const fail = (): [Light, string] => ['red', '상태를 확인하지 못했습니다.'];
-      const next: Row[] = await Promise.all([
-        probe('http://127.0.0.1:11434/api/version').then(([state, note]) => ({ id: 'text', name: '글 엔진 (Ollama)', url: 'http://127.0.0.1:11434', state, note })),
-        picture().catch(fail).then(([state, note]) => ({ id: 'image', name: '그림 엔진 (ComfyUI)', url: window.tp ? 'http://127.0.0.1:8188' : comfyUrl(), state, note })),
-        sound(soundUrl),
-        ...list.map(async (e) => { const ok = await get(e.url, { mode: 'no-cors' }); return { ...e, state: (ok ? 'green' : 'red') as Light, note: '', extra: true }; }),
+      const row = async (id: string, name: string, url: string, run: () => Promise<Partial<Row>>, extra?: boolean): Promise<Row> =>
+        ({ id, name, url, extra, note: '', state: 'off', ...(off[id] ? {} : await run()) });
+      const next = await Promise.all([
+        row('text', '글 엔진 (Ollama)', 'http://127.0.0.1:11434', () => probe('http://127.0.0.1:11434/api/version').then(([state, note]) => ({ state, note }))),
+        row('image', '그림 엔진 (ComfyUI)', window.tp ? 'http://127.0.0.1:8188' : comfyUrl(), () => picture().catch(fail).then(([state, note]) => ({ state, note }))),
+        row('sound', '사운드 엔진 (TTS/오디오)', soundUrl || '자동 감지', () => sound(soundUrl)),
+        ...list.map((e) => row(e.id, e.name, e.url, async () => ({ state: (await get(e.url, { mode: 'no-cors' })) ? 'green' : 'red' }), true)),
       ]);
       if (live) setRows(next);
     };
     void check();
     const t = setInterval(check, 5000);
     return () => { live = false; clearInterval(t); };
-  }, [list, tick, soundUrl]);
+  }, [list, tick, soundUrl, off]);
   const retry = async (id: string) => {
     setBusy(id);
     try { if (id === 'image') await window.tp?.restart(); } catch { /* 상태 표시로 알립니다 */ }
@@ -93,11 +102,12 @@ export function EngineLed() {
     <Modal open={open} title="엔진 세팅" onClose={() => setOpen(false)}>
       {rows.map((r) => <div key={r.id}>
         <div className="tp-row"><i className={r.state} title={SAY[r.state]} /><b>{r.name}</b><small>{r.url}</small>
-          {r.state !== 'green' && <button className="tp-chip" disabled={busy === r.id} onClick={() => void retry(r.id)}>{r.id === 'image' && window.tp ? '실행 / 재연결' : '재연결'}</button>}
+          {r.state !== 'green' && r.state !== 'off' && <button className="tp-chip" disabled={busy === r.id} onClick={() => void retry(r.id)}>{r.id === 'image' && window.tp ? '실행 / 재연결' : '재연결'}</button>}
           {r.id === 'image' && r.state === 'red' && window.tp && <button className="tp-chip" onClick={() => void window.tp!.connect().then(() => setTick((v) => v + 1), (e) => alert(e.message))}>폴더 연결</button>}
           {r.extra && <button className="tp-chip" onClick={() => setList(list.filter((x) => x.id !== r.id))}>삭제</button>}
+          <button role="switch" aria-checked={!off[r.id]} aria-label={`${r.name} 사용`} className="tp-switch" onClick={() => toggle(r.id)}><span>{off[r.id] ? 'OFF' : 'ON'}</span></button>
         </div>
-        {r.id === 'sound' && <input key={soundUrl} defaultValue={soundUrl} aria-label="사운드 엔진 주소" placeholder="주소 URL (비우면 자동 감지) 입력 후 Enter" onKeyDown={(e) => { if (e.key === 'Enter') { const v = e.currentTarget.value.trim(); if (!v || /^https?:\/\//.test(v)) { setSoundUrl(v); setTick((n) => n + 1); } } }} />}
+        {r.id === 'sound' && <input className="tp-input" key={soundUrl} defaultValue={soundUrl} aria-label="사운드 엔진 주소" placeholder="주소 URL · 비우면 자동 감지 (Enter)" onKeyDown={(e) => { if (e.key === 'Enter') { const v = e.currentTarget.value.trim(); if (!v || /^https?:\/\//.test(v)) { setSoundUrl(v); setTick((n) => n + 1); } } }} />}
         {r.note && <small style={{ display: 'block', wordBreak: 'break-all' }}>{r.note}</small>}
       </div>)}
       <button className="tp-primary" onClick={() => dispatchEvent(new Event('tp-engine-setup'))}>엔진 설치 도우미</button>

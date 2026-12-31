@@ -10,6 +10,7 @@ import { toEnglish } from './ai';
 import { webTp } from './comfy';
 import { dataUrlToCanvas } from './files';
 import { useStudio } from './store';
+import { engineOff } from './engineOff';
 import { picked } from './studio';
 import { shown, splitNodes } from './aiSystems';
 import { H, W, type Cut } from './types';
@@ -68,6 +69,7 @@ export function GenerateButtons({ stage }: { stage: number }) {
 
   const run = async (all: boolean, ids?: string[]) => {
     if (!target) return;
+    if (engineOff('image')) { toast.info('그림 엔진이 꺼져 있습니다. 엔진 세팅창에서 켜 주세요.'); return; }
     if (progress) { toast.info('지금 그리는 중입니다. 끝난 뒤 눌러 주세요.'); return; }
     const cuts = s.doc.scenes.flatMap((sc) => sc.cuts).map((cut, i) => ({ cut, no: i + 1 }));
     // 전체 생성은 내용이 있고 AI 그림이 아직 없는 컷만 그립니다.

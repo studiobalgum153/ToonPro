@@ -1,3 +1,4 @@
+import { engineOff } from './engineOff';
 import { dialogueStyle } from './StyleVault';
 import { report, taskSignal } from './taskMonitor';
 // 내 PC 글 엔진(Ollama). keep_alive 0: 답한 뒤 모델을 내려 그림 엔진에 그래픽 메모리를 돌려줍니다.
@@ -51,7 +52,7 @@ ${story}`), 'json', count);
 export function OllamaLight() {
   const [state, setState] = useState('🔴 글 엔진 연결 안 됨');
   useEffect(() => {
-    const check = () => fetch(`${URL_}/api/tags`, { signal: AbortSignal.timeout(4000) }).then((r) => r.json()).then(
+    const check = () => engineOff('text') ? setState('⚫ 글 엔진 꺼짐') : fetch(`${URL_}/api/tags`, { signal: AbortSignal.timeout(4000) }).then((r) => r.json()).then(
       (d) => setState(d.models?.some((m: any) => m.name === MODEL) ? '🟢 글 엔진 연결됨' : `🟡 글 모델 없음 (${MODEL})`),
       () => setState('🔴 글 엔진 연결 안 됨'));
     void check();

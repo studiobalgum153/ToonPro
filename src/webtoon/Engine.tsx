@@ -1,5 +1,6 @@
 // PC 프로그램 전용: 엔진 상태등, 초기 세팅, 작품 소스 창.
 import { useEffect, useState } from 'react';
+import { engineOff } from './engineOff';
 import { FloatWindow } from './FloatWindow';
 import { CastSlots } from './Cast';
 import { GenerateButtons } from './Generate';
@@ -20,6 +21,7 @@ declare global {
   interface Window {
     tpProgress?(fn: (p: { message: string; percent: number }) => void): () => void;
     tp?: {
+      enable?: (id: string, on: boolean) => Promise<void>;
       diagnose?: () => Promise<{ installed: boolean; running: boolean; dir: string; log: string }>;
       status(): Promise<Status>; openEngine(): Promise<string>; connect(): Promise<string>;
       items(work: string): Promise<Item[]>; addItem(work: string, meta: Meta): Promise<Item[]>; importItems(work: string, entries: Packed[]): Promise<Item[]>; removeItem(work: string, id: string): Promise<Item[]>;
@@ -121,7 +123,7 @@ export function EngineBar({ work, stage }: { work: string; stage: number }) {
     setError(''); setInstalling(true);
     window.tp!.install().then(check, (e) => setError(e.message)).finally(() => setInstalling(false));
   };
-  const check = () => tp().status().then((s) => { setStatus(s); if (s === 'connected') mark('toonpro.engine.ok', '1'); return s; });
+  const check = () => engineOff('image') ? Promise.resolve().then((): Status => { setStatus('missing'); return 'preparing'; }) : tp().status().then((s) => { setStatus(s); if (s === 'connected') mark('toonpro.engine.ok', '1'); return s; });
   useEffect(() => {
     setDesktop(!!window.tp);
     // 한 번도 연결된 적 없는 PC에서만 도우미를 자동으로 한 번 띄웁니다.

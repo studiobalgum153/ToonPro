@@ -16,8 +16,11 @@ let writer = null;
 const gpuEnv = () => { const env = { ...process.env }; delete env.CUDA_VISIBLE_DEVICES; return env; };
 
 // 글 엔진(Ollama). 이미 켜져 있거나 설치되어 있지 않으면 아무것도 하지 않습니다.
+const OFF = path.join(ROOT, 'engine-off.json');
+const offList = () => { try { return JSON.parse(fs.readFileSync(OFF, 'utf8')); } catch { return {}; } };
+
 async function startOllama() {
-  if (writer) return;
+  if (writer || offList().text) return;
   // 이미 켜진 글 엔진이 ToonPro의 접속을 거절하면(403) 끄고 다시 켭니다.
   const status = await fetch('http://127.0.0.1:11434/api/version', { headers: { Origin: require('./web.cjs').ORIGIN }, signal: AbortSignal.timeout(1500) }).then((r) => r.status, () => 0);
   if (status && status !== 403) return;
@@ -38,7 +41,7 @@ const alive = () => fetch(`${URL_}/system_stats`, { signal: AbortSignal.timeout(
 
 async function startEngine() {
   const origin = require('./web.cjs').ORIGIN;
-  if (engine || !installed() || (await alive())) return;
+  if (offList().image || engine || !installed() || (await alive())) return;
   // bat의 pause와 검은 창을 피하려고 python을 직접 실행합니다.
   const log = fs.openSync(path.join(ROOT, 'engine.log'), 'w');
   engine = spawn(path.join(ENGINE, 'python_embeded', 'python.exe'), ['-s', path.join('ComfyUI', 'main.py'), '--windows-standalone-build', '--disable-auto-launch', '--port', '8188', '--enable-cors-header', origin, ...require('./profile.cjs')().args], { cwd: ENGINE, env: gpuEnv(), windowsHide: true, stdio: ['ignore', log, log] });
@@ -76,6 +79,16 @@ ipcMain.handle('tp:status', async () => {
   if (await alive()) return 'connected';
   if (!installed()) return 'missing';
   return 'preparing';
+});
+// ON/OFF: ToonPro가 직접 실행한 엔진만 종료합니다.
+ipcMain.handle('tp:enable', async (_e, id, on) => {
+  if (id !== 'text' && id !== 'image') return;
+  fs.mkdirSync(ROOT, { recursive: true });
+  fs.writeFileSync(OFF, JSON.stringify({ ...offList(), [id]: !on }));
+  if (on) return id === 'text' ? startOllama() : startEngine();
+  const proc = id === 'text' ? writer : engine;
+  if (proc) spawnSync('taskkill', ['/pid', String(proc.pid), '/T', '/F'], { windowsHide: true });
+  if (id === 'text') writer = null; else engine = null;
 });
 ipcMain.handle('tp:diagnose', () => {
   let log = '';
