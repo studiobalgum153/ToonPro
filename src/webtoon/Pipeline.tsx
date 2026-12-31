@@ -11,7 +11,7 @@ const fire = (name: string, detail?: unknown) => dispatchEvent(new CustomEvent(n
 export type Look = Record<number, { style: string; tool: string }>;
 
 /** 작품 진입 전의 표준 메뉴 */
-export function HomeMenu({ enter, onImport }: { enter: () => void; onImport: () => void }) {
+export function HomeMenu({ onImport }: { onImport: () => void }) {
   const s = useStudio();
   const [pop, setPop] = useState<'edit' | 'as' | null>(null);
   const [name, setName] = useState('');
@@ -19,7 +19,7 @@ export function HomeMenu({ enter, onImport }: { enter: () => void; onImport: () 
     try {
       const images = await Promise.all([...s.layers].map(([id, c]) => new Promise<[string, Blob]>((ok, no) => c.toBlob((b) => (b ? ok([id, b]) : no(new Error('blob')))))));
       await openInNewTab({ ...s.doc, title: name.trim() }, images);
-      setPop(null); enter(); toast.success('새 이름의 작업 탭을 만들었습니다. 저장을 눌러 확정하세요.');
+      setPop(null); toast.success('새 이름의 작업 탭을 만들었습니다. 저장을 눌러 확정하세요.');
     } catch { toast.error('다른 이름으로 저장하지 못했습니다.'); }
   };
   const print = () => {
@@ -32,7 +32,7 @@ export function HomeMenu({ enter, onImport }: { enter: () => void; onImport: () 
     win.focus(); win.print();
   };
   const rows: [string, () => void][] = [
-    ['현재 작품 작업 시작', enter], ['파일 · 새 작업', () => { fire('tp-tab-new'); enter(); }], ['편집', () => setPop('edit')],
+    ['파일 · 새 작업', () => { fire('tp-tab-new'); }], ['편집', () => setPop('edit')],
     ['불러오기', () => fire('tp-tab-open')], ['PSD·PSB 가져오기', onImport], ['저장하기', () => fire('tp-tab-save')],
     ['다른 이름으로 저장', () => { setName(s.doc.title + ' 사본'); setPop('as'); }], ['인쇄', print], ['환경설정', () => fire('open-settings')],
   ];
@@ -61,7 +61,7 @@ export function TextStage({ stage }: { stage: number }) {
 }
 
 /** 그림 단계의 화풍·도구. next=true면 다음 단계 설정과 실행 버튼입니다. */
-export function ArtStage({ mode, stage, goStage, next }: { mode: string; stage: number; goStage: (i: number) => void; next?: boolean }) {
+export function ArtStage({ mode, stage, next }: { mode: string; stage: number; next?: boolean }) {
   const s = useStudio();
   const target = next ? stage + 1 : stage;
   const [look, setLook] = useSaved<Look>('tp.look', {});
@@ -70,13 +70,6 @@ export function ArtStage({ mode, stage, goStage, next }: { mode: string; stage: 
   if (target > 5) return <p>마지막 단계입니다.</p>;
   const cur = look[target] ?? { style: '만화체', tool: '연필' };
   const put = (p: Partial<typeof cur>) => setLook({ ...look, [target]: { ...cur, ...p } });
-  const go = (to: number) => {
-    if (stage === 0) return void fire('tp-conti', to);
-    const ids = s.doc.scenes.flatMap((sc) => sc.cuts).filter((c) => c.note || c.bubbles.length || c.nodes.some((n) => n.name === '원본 그림' || n.name === 'AI 그림')).map((c) => c.id);
-    if (to !== target) setLook({ ...look, [to]: cur });
-    goStage(to);
-    if (to > 1) setTimeout(() => fire('tp-generate', ids), 300);
-  };
   const select = (label: string, value: string, list: string[], on: (v: string) => void): ReactNode => <label>{label}<select value={value} onChange={(e) => on(e.target.value)}>{list.map((v) => <option key={v}>{v}</option>)}</select></label>;
   return <>
     {next && <b>다음 단계: {MODES[mode]![target]}</b>}
@@ -84,13 +77,11 @@ export function ArtStage({ mode, stage, goStage, next }: { mode: string; stage: 
     {select('표현 도구', cur.tool, ['연필', '샤프', 'G펜', '먹선'], (tool) => put({ tool }))}
     <label>내 스타일 등록<input placeholder="예: 굵은 외곽선, 수채 느낌" value={added} onChange={(e) => setAdded(e.target.value)} /></label>
     <button className="tp-chip" disabled={!added.trim()} onClick={() => { setMine([...new Set([...mine, added.trim()])]); put({ style: added.trim() }); setAdded(''); }}>등록</button>
-    {next && <><button className="tp-primary" onClick={() => go(target)}>적용 / 다음단계 실행</button>
-      {target < 5 && <button className="tp-chip" onClick={() => go(5)}>최종 완성본으로 직행</button>}</>}
   </>;
 }
 
 /** 4-2: 현재 레이어의 선 보정 (실행취소 가능) */
-export function LineFix() {
+export function LineFix({ only }: { only?: 'clean' }) {
   const s = useStudio();
   const fix = (kind: 'dust' | 'clean') => {
     const cut = s.cut, leaf = s.leaf, canvas = leaf && s.layers.get(leaf.id);
@@ -116,5 +107,56 @@ export function LineFix() {
     ctx.putImageData(img, 0, 0);
     s.touch(cut.id, leaf.id);
   };
-  return <><button className="tp-chip" onClick={() => fix('dust')}>지저분한 선 지우기</button><button className="tp-chip" onClick={() => fix('clean')}>깔끔한 선 정리</button></>;
+  return <>{!only && <button className="tp-chip" onClick={() => fix('dust')}>지저분한 선 지우기</button>}<button className="tp-chip" onClick={() => fix('clean')}>{only ? '선 정리' : '깔끔한 선 정리'}</button></>;
+}
+
+/** 7번 패널 맨 아래 고정 버튼 */
+export function AdvanceBar({ stage, goStage }: { stage: number; goStage: (i: number) => void }) {
+  const s = useStudio();
+  const go = (to: number) => {
+    if (stage === 0) return void fire('tp-conti', to);
+    const ids = s.doc.scenes.flatMap((sc) => sc.cuts).filter((c) => c.note || c.bubbles.length || c.nodes.some((n) => n.name === '원본 그림' || n.name === 'AI 그림')).map((c) => c.id);
+    try {
+      const look = JSON.parse(localStorage.getItem('tp.look') ?? '{}') as Look;
+      const next = look[stage + 1];
+      if (next && to > stage + 1) localStorage.setItem('tp.look', JSON.stringify({ ...look, [to]: next }));
+    } catch { /* 설정 저장 불가 */ }
+    goStage(to);
+    if (to > 1) setTimeout(() => fire('tp-generate', ids), 300);
+  };
+  return <div className="tp-advance">
+    <button className="tp-primary" disabled={stage > 4} onClick={() => go(stage + 1)}>{stage > 4 ? '마지막 단계입니다' : '적용 / 다음단계 실행'}</button>
+    {stage < 4 && <button className="tp-chip" onClick={() => go(5)}>최종 완성본으로 직행</button>}
+  </div>;
+}
+
+/** 펜선 4-2: 펜촉, 손떨림 보정, 선 정리 */
+export function InkBar() {
+  const s = useStudio();
+  const [smooth, setSmooth] = useState(() => Number(localStorage.getItem('tp.smooth') ?? 0.5));
+  return <>
+    {['G펜', '둥근펜', '먹선'].map((p) => <button key={p} className={'tp-chip ' + (s.pen === p ? 'sel' : '')} onClick={() => { s.setTool('brush'); s.setPen(p); }}>{p}</button>)}
+    <label className="tp-chip">손떨림 보정 <input type="range" min="0" max="0.9" step="0.1" value={smooth} onChange={(e) => { setSmooth(+e.target.value); localStorage.setItem('tp.smooth', e.target.value); }} /></label>
+    <LineFix only="clean" />
+  </>;
+}
+
+/** 선택한 레이어의 선 폭을 1px씩 넓히거나 좁힙니다. */
+export function LineWidth() {
+  const s = useStudio();
+  const run = (grow: boolean) => {
+    const cut = s.cut, leaf = s.leaf, canvas = leaf && s.layers.get(leaf.id);
+    if (!cut || !leaf || !canvas || leaf.locked) return void toast.error('잠기지 않은 선 레이어를 선택하세요.');
+    s.recordPixels('선 폭 수정', cut.id, leaf.id);
+    const ctx = ctx2d(canvas), img = ctx.getImageData(0, 0, W, H), d = img.data, src = d.slice();
+    for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+      const p = (y * W + x) * 4;
+      let best = p;
+      for (const q of [p - 4, p + 4, p - W * 4, p + W * 4]) if (grow ? src[q + 3]! > src[best + 3]! : src[q + 3]! < src[best + 3]!) best = q;
+      if (best !== p) { if (grow) { d[p] = src[best]!; d[p + 1] = src[best + 1]!; d[p + 2] = src[best + 2]!; } d[p + 3] = src[best + 3]!; }
+    }
+    ctx.putImageData(img, 0, 0);
+    s.touch(cut.id, leaf.id);
+  };
+  return <><button className="tp-chip" onClick={() => run(true)}>선 굵게</button><button className="tp-chip" onClick={() => run(false)}>선 가늘게</button></>;
 }

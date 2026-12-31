@@ -15,7 +15,7 @@ import { StageSide } from './StageInspector';
 import { PanelButton } from './PanelTool';
 import { ImportSheet } from './ImportSheet';
 import { ImageFx, Timeline, VoiceBar, KeyPreset } from './ProTools';
-import { HomeMenu, TextStage, ArtStage } from './Pipeline';
+import { AdvanceBar, LineWidth, HomeMenu, TextStage, ArtStage } from './Pipeline';
 import { Clock, EngineLed, StageBar, Splitter, useSaved } from './Shell';
 import { OllamaLight } from './ollama';
 import { TabBar } from './TabBar';
@@ -46,7 +46,7 @@ function Workbench(){const s=useStudio();const [stage,setStage]=useState(3);
  useEffect(()=>{dispatchEvent(new CustomEvent('tp-hand',{detail:hand}))},[hand,stage]);
  const pick=(t:Tool)=>{setHand(false);s.setTool(t)};const pencil=()=>{pick('brush');s.setPen('연필')};
  const [tabId,setTabId]=useState('');const [empty,setEmpty]=useState(false);const onTabs=useCallback((id:string,none:boolean)=>{setTabId(id);setEmpty(none)},[]);
- const [entered,setEntered]=useState(false);const goStage=(i:number)=>{setStage(i);setEntered(true);setRtab(0);dispatchEvent(new CustomEvent('story-panel',{detail:false}));if(i<2)return;if(s.ws.view==='preview')s.patchWs({view:'both'});
+ const goStage=(i:number)=>{setStage(i);setRtab(0);dispatchEvent(new CustomEvent('story-panel',{detail:false}));if(i<2)return;if(s.ws.view==='preview')s.patchWs({view:'both'});
   const layer=(name:string)=>{const n=s.cut?.nodes.find(x=>x.kind==='layer'&&x.name===name&&s.cut?.nodes.some(p=>p.id===x.parentId&&p.name!=='배경'));if(n)s.setSel({nodeId:n.id})};
   if(i===2){s.setTool('brush');s.setPen('연필');s.setColor('#3a6ea5');s.setSize(5);layer(s.cut?.nodes.some(n=>n.kind==='layer'&&n.name==='데생')?'데생':'선화')}
   else if(i===3){s.setTool('brush');s.setPen('G펜');s.setColor('#1b1b1f');s.setSize(8);layer('선화')}
@@ -86,21 +86,31 @@ function Workbench(){const s=useStudio();const [stage,setStage]=useState(3);
    {draw&&<><header>{s.scene?.name} / {s.cut?.name}<span><button onClick={()=>s.setFlip(v=>!v)} aria-label="좌우 반전"><FlipHorizontal2 size={14}/></button> <button onClick={()=>s.setRotation(v=>v-15)} aria-label="왼쪽 회전"><RotateCcw size={14}/></button> <button onClick={()=>s.setRotation(v=>v+15)} aria-label="오른쪽 회전"><RotateCw size={14}/></button> <button onClick={()=>s.setZoom(v=>Math.max(.15,v/1.15))} aria-label="축소"><ZoomOut size={14}/></button> {Math.round(s.zoom*100)}% <button onClick={()=>s.setZoom(v=>Math.min(4,v*1.15))} aria-label="확대"><ZoomIn size={14}/></button></span></header><Canvas/><BubbleInspector/></>}
   </section>
   {<><Splitter width={w.r} dir={-1} set={n=>setW(v=>({...v,r:n}))}/><section className="tp-panel side" style={{width:w.r}}>
-   {entered&&<div className="tp-tabs">{['7-1 현재창 세팅','7-2 다음단계 세팅'].map((t,i)=><button key={t} className={rtab===i?'on':''} onClick={()=>setRtab(i)}>{t}</button>)}</div>}
-   <div className="scroll">{!entered?<HomeMenu enter={()=>setEntered(true)} onImport={()=>file.current?.click()}/>:<div className="tp-next">{rtab===1?<ArtStage key={'n'+stage} next mode={mode} stage={stage} goStage={goStage}/>:stage<2?<TextStage stage={stage}/>:<><ArtStage key={stage} mode={mode} stage={stage} goStage={goStage}/><label>브러시<select value={s.pen} onChange={e=>s.setPen(e.target.value)}>{Object.keys(PENS).map(n=><option key={n}>{n}</option>)}</select></label>
+   {!empty&&<div className="tp-tabs">{['7-1 현재창 세팅','7-2 다음단계 세팅'].map((t,i)=><button key={t} className={rtab===i?'on':''} onClick={()=>setRtab(i)}>{t}</button>)}</div>}
+   <div className="scroll">{empty?<HomeMenu onImport={()=>file.current?.click()}/>:<div className="tp-next">{rtab===1?<ArtStage key={'n'+stage} next mode={mode} stage={stage}/>:stage<2?<TextStage stage={stage}/>:<><ArtStage key={stage} mode={mode} stage={stage}/><label>브러시<select value={s.pen} onChange={e=>s.setPen(e.target.value)}>{Object.keys(PENS).map(n=><option key={n}>{n}</option>)}</select></label>
     <label>크기 {s.size}px<input type="range" min="1" max="100" value={s.size} onChange={e=>s.setSize(+e.target.value)}/></label>
     <label>색상<input type="color" value={s.color} onChange={e=>s.setColor(e.target.value)}/></label>
     <label>컷 간격 {s.ws.gap}px<input type="range" min="0" max="200" value={s.ws.gap} onChange={e=>s.patchWs({gap:+e.target.value})}/></label>
     <label><span><input type="checkbox" checked={s.ws.onion} onChange={e=>s.patchWs({onion:e.target.checked})}/> 어니언 스킨</span></label>
-    <ImageFx/><StageSide stage={stage} tree={null} exportFile={exportFile}/></>}</div>}</div></section></>}
+    <ImageFx/><StageSide stage={stage} tree={null} exportFile={exportFile}/></>}</div>}</div>{!empty&&<AdvanceBar stage={stage} goStage={goStage}/>}</section></>}
   {s.dock&&!s.focus&&<AiDock/>}
  </div>
  {!empty&&['애니메이션','동영상','광고','유튜브'].includes(mode)&&<Timeline/>}
  {!empty&&(mode==='사운드'||stage===5)&&<VoiceBar/>}
  <footer className="tp-dock">
-  <button className="tp-chip" aria-expanded={menu} onClick={()=>setMenu(v=>!v)}>☰ 시작</button>
-  <button className={'tp-chip '+(s.dock?'on':'')} onClick={()=>s.setDock(v=>!v)}><Sparkles size={14} className="inline"/> AI 허브</button>
-  {draw&&<>{stage===2&&pencilBtn}{main.map(toolBtn)}<SelectButtons/>{rest.map(toolBtn)}{stage!==2&&pencilBtn}<PanelButton/><button className={'tp-chip '+(hand?'on':'')} onClick={()=>setHand(v=>!v)}><Hand size={14} className="inline"/> 손</button><button className="tp-chip" onClick={()=>void s.undo()} aria-label="실행취소"><Undo2 size={14}/></button><button className="tp-chip" onClick={()=>void s.redo()} aria-label="다시 실행"><Redo2 size={14}/></button></>}
+  <nav className="tp-tools" aria-label="도구툴">
+   {!empty&&stage===0&&<><button className="tp-chip" onClick={()=>dispatchEvent(new Event('tp-story'))}>스토리 작성</button><button className="tp-chip" onClick={()=>dispatchEvent(new CustomEvent('tp-conti',{detail:1}))}>콘티 만들기</button></>}
+   {!empty&&stage===1&&<><button className="tp-chip" onClick={()=>dispatchEvent(new CustomEvent('tp-conti',{detail:1}))}>콘티 다시 만들기</button><button className="tp-chip" onClick={()=>goStage(2)}>데생으로</button></>}
+   {draw&&<>{stage===2&&<>{pencilBtn}{(['eraser','lasso'] as Tool[]).map(toolBtn)}<SelectButtons/></>}
+    {stage===3&&<><button className={'tp-chip '+(!hand&&s.tool==='brush'&&s.pen!=='연필'?'on':'')} onClick={()=>{pick('brush');s.setPen('G펜')}}><Brush size={14} className="inline"/> 펜</button><LineWidth/>{(['eraser','lasso'] as Tool[]).map(toolBtn)}<SelectButtons/></>}
+    {stage===4&&<>{(['fill','brush','picker','eraser','lasso'] as Tool[]).map(toolBtn)}<SelectButtons/></>}
+    {stage===5&&<>{(['text','bubble','brush','eraser','lasso'] as Tool[]).map(toolBtn)}<SelectButtons/></>}
+    {(Object.keys(TOOLS) as Tool[]).filter(k=>!(stage===4?['fill','brush','picker','eraser','lasso']:stage===5?['text','bubble','brush','eraser','lasso']:stage===3?['brush','eraser','lasso']:['eraser','lasso']).includes(k)).map(toolBtn)}{stage!==2&&pencilBtn}<PanelButton/><button className={'tp-chip '+(hand?'on':'')} onClick={()=>setHand(v=>!v)}><Hand size={14} className="inline"/> 손</button><button className="tp-chip" onClick={()=>void s.undo()} aria-label="실행취소"><Undo2 size={14}/></button><button className="tp-chip" onClick={()=>void s.redo()} aria-label="다시 실행"><Redo2 size={14}/></button></>}
+  </nav>
+  <div className="tp-corner" style={{width:w.r}}>
+   <button className={'tp-chip '+(s.dock?'on':'')} onClick={()=>s.setDock(v=>!v)}><Sparkles size={14} className="inline"/> AI 허브</button>
+   <button className={'tp-chip '+(menu?'on':'')} aria-expanded={menu} onClick={()=>setMenu(v=>!v)}>☰ 시작</button>
+  </div>
   {menu&&<div className="tp-glass tp-menu">
    <b>파일</b><button onClick={()=>dispatchEvent(new Event('tp-tab-save'))}>저장</button><button onClick={()=>file.current?.click()}>PSD·PSB 가져오기</button><ImportSheet/>
    {['png','scene','psd','psb'].map(k=><button key={k} disabled={busy} onClick={()=>void exportFile(k)}>내보내기 · {k==='scene'?'장면 PNG':k.toUpperCase()}</button>)}

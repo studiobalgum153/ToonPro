@@ -217,7 +217,7 @@ export function Canvas() {
   function stroke(d: Drag, raw: Pt, pressure: number) {
     const c = ctx2d(s.ensureLayer(d.nodeId));
     const b = PENS[pen] ?? { min: 0.5, alpha: 1, smooth: 0.4 };
-    const k = tool === "cut" ? 0 : b.smooth;
+    const k = tool === "cut" ? 0 : Number(localStorage.getItem('tp.smooth') ?? b.smooth);
     const p = { x: raw.x + (d.last.x - raw.x) * k, y: raw.y + (d.last.y - raw.y) * k };
     if (tool === "cut" && d.base) c.putImageData(d.base, 0, 0);
     c.save();

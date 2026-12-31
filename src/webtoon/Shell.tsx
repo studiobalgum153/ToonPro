@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type PointerEvent as RPE, type ReactNode }
 import { useStudio, PENS } from './store';
 import { webTp } from './comfy';
 import type { Status } from './Engine';
-import { LineFix } from './Pipeline';
+import { LineFix, InkBar } from './Pipeline';
 import './shell.css';
 
 export function useSaved<T>(key: string, base: T) {
@@ -71,8 +71,8 @@ interface Item { id: string; name: string; options: string[]; pick: string; on: 
 const item = (name: string, options: string[]): Item => ({ id: name, name, options, pick: options[0]!, on: true });
 const BASE: Item[][] = [
   [item('장르', ['일상', '로맨스', '액션'])], [item('연출', ['기본', '클로즈업', '와이드'])],
-  [item('데생 펜', ['연필', '둥근펜']), item('화풍', ['웹툰', '극화', '그림체'])],
-  [item('펜선', ['G펜', '둥근펜', '먹선']), item('화풍', ['웹툰', '극화', '그림체'])],
+  [item('데생 도구', ['연필', '둥근펜'])],
+  [],
   [item('컬러', ['셀 채색', '수채', '흑백'])], [item('말풍선', ['기본', '외침', '생각'])],
 ];
 
@@ -80,7 +80,7 @@ export function StageBar({ mode, setMode, stage, goStage, picking, editing, clos
   const s = useStudio();
   const [all, setAll] = useSaved<Record<string, Item[]>>('tp.items', {});
   const key = `${mode}:${stage}`;
-  const items = all[key] ?? (stage === 2 || stage === 3 ? [] : BASE[stage]!);
+  const items = all[key] ?? BASE[stage]!;
   const [open, setOpen] = useState('');
   const [edit, setEdit] = useState<Item | null>(null);
   const put = (it: Item) => setAll({ ...all, [key]: items.some((x) => x.id === it.id) ? items.map((x) => (x.id === it.id ? it : x)) : [...items, it] });
@@ -88,7 +88,7 @@ export function StageBar({ mode, setMode, stage, goStage, picking, editing, clos
     <nav aria-label="진행 단계">{picking
       ? Object.keys(MODES).map((m) => <button key={m} className={m === mode ? 'on' : ''} onClick={() => { setMode(m); if (!editing) closePick(); }}>{m}</button>)
       : MODES[mode]!.map((n, i) => <button key={n} className={i === stage ? 'on' : ''} onClick={() => goStage(i)}>{n}{i < 5 && <em>→</em>}</button>)}</nav>
-    <div className="tp-items">{(stage===2||stage===3)&&!editing&&<LineFix/>}{items.filter((i) => i.on || editing).map((it) => <span key={it.id}>
+    <div className="tp-items">{stage===2&&!editing&&<LineFix/>}{stage===3&&!editing&&<InkBar/>}{items.filter((i) => i.on || editing).map((it) => <span key={it.id}>
       <button className={'tp-chip ' + (it.on ? '' : 'off')} onClick={() => (editing ? setEdit(it) : setOpen(open === it.id ? '' : it.id))}>{it.name}: {it.pick}</button>
       {open === it.id && !editing && <div className="tp-glass tp-drop">{it.options.map((o) => <button key={o} onClick={() => { put({ ...it, pick: o }); if (PENS[o]) s.setPen(o); setOpen(''); }}>{o}</button>)}</div>}
     </span>)}
