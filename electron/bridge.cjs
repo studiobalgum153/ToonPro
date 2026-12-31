@@ -10,6 +10,8 @@ if (!app.requestSingleInstanceLock()) app.exit(0);
 app.setAsDefaultProtocolClient('toonpro-bridge');
 app.on('window-all-closed', () => {});
 require('./engine.cjs');
+// PC 프로그램(main.cjs)과 같은 사운드 엔진 모듈: 한국어 목소리 확인 후 9880(사용 중이면 7851) 포트를 엽니다.
+require('./audio.cjs');
 const { ORIGIN } = require('./web.cjs');
 // 아무 사이트나 PC를 조종하지 못하도록 ToonPro 주소만 허용
 const ALLOW = [ORIGIN, 'http://localhost:8080'];
