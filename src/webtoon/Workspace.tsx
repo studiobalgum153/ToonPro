@@ -25,6 +25,7 @@ import { OllamaLight } from './ollama';
 import { TabBar } from './TabBar';
 import { ThemeButton } from './ThemeButton';
 import './startMenu.css';
+import { BatchModal } from './BatchModal';
 import { Settings } from './Settings';
 import { SelectButtons } from './SelectTool';
 import { Splash } from './Splash';
@@ -134,7 +135,7 @@ function Workbench(){const s=useStudio();const [stage,setStage]=useState(3);
    {window.webtoon&&<><button onClick={()=>void exportFile('engine')}>Python 포맷 내보내기</button><button onClick={()=>{void (async()=>{if(!s.cut)return;try{const input=await window.webtoon!.importFile();if(!input.length)return;const items=await Promise.all(input.map(async l=>({name:l.name,group:'가져온 레이어',canvas:await dataUrlToCanvas(l.data)})));const added=importedToNodes('Python 가져오기',items);for(const [id,c] of added.canvases){s.layers.set(id,c);s.touch(s.cut.id,id)}s.updateCut('Python 포맷 가져오기',s.cut.id,c=>({...c,nodes:[...c.nodes,...added.nodes]}))}catch{toast.error('포맷 가져오기에 실패했습니다. Python 설치를 확인하세요.')}})()}}>Python 포맷 가져오기</button></>}
    </div></details>
    <details className="tp-acc"><summary>🎬 편집 · 보기</summary><div className="tp-acc-body">
-   <StoryPanel/><button onClick={()=>s.setScriptOpen(true)}>대사 배분</button><button onClick={()=>s.setRefOpen(v=>!v)}>참고 이미지</button><button onClick={()=>setOverview(true)}>컷 조감도</button>
+   <StoryPanel/><BatchModal work={s.doc.title}/><button onClick={()=>s.setScriptOpen(true)}>대사 배분</button><button onClick={()=>s.setRefOpen(v=>!v)}>참고 이미지</button><button onClick={()=>setOverview(true)}>컷 조감도</button>
    <label className="tp-switch"><input type="checkbox" role="switch" checked={s.ws.phone} onChange={e=>s.patchWs({phone:e.target.checked})}/> 휴대폰 미리보기</label><label className="tp-switch"><input type="checkbox" role="switch" checked={s.ws.autosave} onChange={e=>s.patchWs({autosave:e.target.checked})}/> 자동 저장</label>
    </div></details>
    <details className="tp-acc"><summary>⚙️ 작업 환경 · 단축키</summary><div className="tp-acc-body">
