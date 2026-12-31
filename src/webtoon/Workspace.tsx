@@ -24,6 +24,7 @@ import { Clock, EngineLed, StageBar, Splitter, useSaved } from './Shell';
 import { OllamaLight } from './ollama';
 import { TabBar } from './TabBar';
 import { ThemeButton } from './ThemeButton';
+import './startMenu.css';
 import { Settings } from './Settings';
 import { SelectButtons } from './SelectTool';
 import { Splash } from './Splash';
@@ -80,7 +81,7 @@ function Workbench(){const s=useStudio();const [stage,setStage]=useState(3);
  const left=swapped?[['t',tree],['p',preview]] as const:[['p',preview],['t',tree]] as const;
  return <div className={'tp-shell '+(s.focus?'focus':'')}>
  <TaskBar/>
- <header className="tp-top"><AdminGate><h1>Toon<em>Pro</em> <small>v3.2</small></h1></AdminGate><Clock/><div><EngineLed/></div></header>
+ <header className="tp-top"><AdminGate><h1>Toon<em>Pro</em> <small>v3.2</small></h1></AdminGate><Clock/><div className="tp-top-tools"><ThemeButton/><EngineLed/></div></header>
  <div className="tp-head" style={{'--right':w.r+'px'} as CSSProperties}>
   <ProjectMenu mode={mode}/>
   <StageBar mode={mode} setMode={setMode} stage={stage} goStage={goStage} picking={picking} editing={editing} closePick={()=>setPicking(false)}/>
@@ -123,16 +124,23 @@ function Workbench(){const s=useStudio();const [stage,setStage]=useState(3);
   <div className="tp-corner" style={{width:w.r}}>
    <span className="tp-start">
     <div className={'tp-glass tp-menu '+(menu?'open':'')}>
-   <b>파일</b><button onClick={()=>dispatchEvent(new Event('tp-tab-save'))}>저장</button><button onClick={()=>file.current?.click()}>PSD·PSB 가져오기</button><ImportSheet/>
-   {['png','scene','psd','psb'].map(k=><button key={k} disabled={busy} onClick={()=>void exportFile(k)}>내보내기 · {k==='scene'?'장면 PNG':k.toUpperCase()}</button>)}
+   <details className="tp-acc" open><summary>📁 파일 · 열기</summary><div className="tp-acc-body">
+   <button onClick={()=>dispatchEvent(new Event('tp-tab-save'))}>저장</button><ImportSheet/><button onClick={()=>file.current?.click()}>PSD·PSB 가져오기</button><button onClick={()=>file.current?.click()}>이미지 가져오기</button>
    {!empty&&<button onClick={()=>dispatchEvent(new Event('tp-tab-close'))}>작업 종료</button>}
-   {(['jpeg','webp'] as const).map(k=><button key={k} onClick={()=>{if(s.cut){const name=s.cut.name;flatten(s.cut,s.layers).toBlob(b=>{if(b)download(b,`${name}.${k==='jpeg'?'jpg':k}`)},'image/'+k,.95)}}}>내보내기 · {k==='jpeg'?'JPG':'WebP'}</button>)}
-   <button onClick={()=>file.current?.click()}>이미지 가져오기</button>
+   </div></details>
+   <details className="tp-acc"><summary>📤 내보내기</summary><div className="tp-acc-body tp-acc-grid">
+   {['png','scene','psd','psb'].map(k=><button key={k} disabled={busy} onClick={()=>void exportFile(k)}>{k==='scene'?'장면 PNG':k.toUpperCase()}</button>)}
+   {(['jpeg','webp'] as const).map(k=><button key={k} onClick={()=>{if(s.cut){const name=s.cut.name;flatten(s.cut,s.layers).toBlob(b=>{if(b)download(b,`${name}.${k==='jpeg'?'jpg':k}`)},'image/'+k,.95)}}}>{k==='jpeg'?'JPG':'WebP'}</button>)}
    {window.webtoon&&<><button onClick={()=>void exportFile('engine')}>Python 포맷 내보내기</button><button onClick={()=>{void (async()=>{if(!s.cut)return;try{const input=await window.webtoon!.importFile();if(!input.length)return;const items=await Promise.all(input.map(async l=>({name:l.name,group:'가져온 레이어',canvas:await dataUrlToCanvas(l.data)})));const added=importedToNodes('Python 가져오기',items);for(const [id,c] of added.canvases){s.layers.set(id,c);s.touch(s.cut.id,id)}s.updateCut('Python 포맷 가져오기',s.cut.id,c=>({...c,nodes:[...c.nodes,...added.nodes]}))}catch{toast.error('포맷 가져오기에 실패했습니다. Python 설치를 확인하세요.')}})()}}>Python 포맷 가져오기</button></>}
-   <label><input type="checkbox" checked={s.ws.phone} onChange={e=>s.patchWs({phone:e.target.checked})}/> 휴대폰 미리보기</label><label><input type="checkbox" checked={s.ws.autosave} onChange={e=>s.patchWs({autosave:e.target.checked})}/> 자동 저장</label>
-   <b>편집</b><StoryPanel/><button onClick={()=>s.setScriptOpen(true)}>대사 배분</button><button onClick={()=>s.setRefOpen(v=>!v)}>참고 이미지</button><button onClick={()=>setOverview(true)}>컷 조감도</button>
-   <b>환경</b><Settings/><KeyPreset/><ThemeButton/><InstallButton/><button onClick={s.saveWorkspace}>작업 환경 저장</button>
+   </div></details>
+   <details className="tp-acc"><summary>🎬 편집 · 보기</summary><div className="tp-acc-body">
+   <StoryPanel/><button onClick={()=>s.setScriptOpen(true)}>대사 배분</button><button onClick={()=>s.setRefOpen(v=>!v)}>참고 이미지</button><button onClick={()=>setOverview(true)}>컷 조감도</button>
+   <label className="tp-switch"><input type="checkbox" role="switch" checked={s.ws.phone} onChange={e=>s.patchWs({phone:e.target.checked})}/> 휴대폰 미리보기</label><label className="tp-switch"><input type="checkbox" role="switch" checked={s.ws.autosave} onChange={e=>s.patchWs({autosave:e.target.checked})}/> 자동 저장</label>
+   </div></details>
+   <details className="tp-acc"><summary>⚙️ 작업 환경 · 단축키</summary><div className="tp-acc-body">
+   <Settings/><KeyPreset/><InstallButton/><button onClick={s.saveWorkspace}>작업 환경 저장</button>
    <label>마감일 {ddayLabel(daysLeft(s.doc.deadline))} <input type="date" value={s.doc.deadline??''} onChange={e=>s.updateDoc('마감일 변경',d=>({...d,deadline:e.target.value||null}))}/></label><small>진행률 {p.done}/{p.total}컷 ({p.percent}%)</small>
+   </div></details>
   </div>
    <button className={'tp-chip '+(menu?'on':'')} aria-expanded={menu} onClick={()=>setMenu(v=>!v)}>☰ 시작</button>
    </span>
