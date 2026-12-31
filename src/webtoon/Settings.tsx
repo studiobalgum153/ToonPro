@@ -75,7 +75,7 @@ export function Settings() {
         <label className="mt-3 flex gap-2"><input type="checkbox" checked={s.ws.autosave} onChange={(e) => s.patchWs({ autosave: e.target.checked })} />자동 저장</label>
         <h3 className="mt-4" style={{ fontWeight: 700 }}>화면 배치</h3>
         <div className="mt-2 flex flex-wrap gap-2">{LAYOUTS.map(([id, name]) => <button key={id} type="button" aria-pressed={layout === id} className={'chip' + (layout === id ? ' on' : '')} onClick={() => setLayout(id)}>{name}</button>)}</div>
-        <p className="mt-3 text-muted-foreground">도구의 체크를 끄면 프로 모드 툴바에서 숨깁니다. 바꿀 단축키를 누른 뒤 새 키를 입력하세요. Esc는 취소입니다.</p>
+        <p className="mt-3 text-muted-foreground">도구의 체크를 끄면 툴바에서 숨깁니다. 바꿀 단축키를 누른 뒤 새 키를 입력하세요. Esc는 취소입니다.</p>
         {GROUPS.map(([title, rows]) => <section key={title} className="mt-4"><h3 style={{ fontWeight: 700 }}>{title}</h3>
           {rows.map(([id, name]) => <div key={id} className="flex items-center justify-between py-1">{title === '도구'
               ? <label className="flex gap-2"><input type="checkbox" checked={!hidden.includes(id)} onChange={() => toggle(id)} />{name}</label>
