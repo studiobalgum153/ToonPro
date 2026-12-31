@@ -51,7 +51,7 @@ export const webTp = {
     await db.saveMeta(`sources:${work}`, list);
     return view(list);
   },
-  generate: async (q: { work: string; stage: string; label: string; text: string; cut: number; prompt: string; base: string; cast: string[]; transform: TransformParams; negative?: string; styleRef?: string; clientId?: string }) => {
+  generate: async (q: { work: string; stage: string; label: string; text: string; cut: number; prompt: string; base: string; cast: string[]; transform: TransformParams; negative?: string; styleRef?: string; styleRefs?: string[]; clientId?: string }) => {
     const w: any = structuredClone(workflow);
     const info = await (await api('/object_info')).json();
     const options = (node: string, key: string): string[] => info[node]?.input.required[key]?.[0] ?? [];
@@ -102,8 +102,14 @@ export const webTp = {
       const file = adapters.find((m) => !/face/i.test(m));
       if (!info.IPAdapterAdvanced || !file || !vision) skipped.push('화풍 대표 샘플');
       else {
-        const image = add('LoadImage', { image: await upload(styleRef) });
-        model = [add('IPAdapterAdvanced', { model, ipadapter: [add('IPAdapterModelLoader', { ipadapter_file: file }), 0], clip_vision: [add('CLIPVisionLoader', { clip_name: vision }), 0], image: [image, 0], weight: q.transform.styleWeight || 0.6, weight_type: 'linear', combine_embeds: 'concat', start_at: 0, end_at: 1, embeds_scaling: 'V only' }), 0];
+        // 샘플 여러 장은 하나로 묶어 평균 화풍으로 적용합니다.
+        const samples = q.styleRefs?.length ? q.styleRefs : [styleRef];
+        let image: string | undefined;
+        for (const u of samples) {
+          const one = add('LoadImage', { image: await upload(u) });
+          image = image ? add('ImageBatch', { image1: [image, 0], image2: [one, 0] }) : one;
+        }
+        model = [add('IPAdapterAdvanced', { model, ipadapter: [add('IPAdapterModelLoader', { ipadapter_file: file }), 0], clip_vision: [add('CLIPVisionLoader', { clip_name: vision }), 0], image: [image, 0], weight: q.transform.styleWeight || 0.6, weight_type: 'linear', combine_embeds: samples.length > 1 ? 'average' : 'concat', start_at: 0, end_at: 1, embeds_scaling: 'V only' }), 0];
       }
     }
     w[5].inputs.model = model;

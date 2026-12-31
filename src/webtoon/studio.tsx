@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { CastSlots, useCharacters } from './Cast';
 import { FloatWindow } from './FloatWindow';
 import { useStudio } from './store';
+import { MiniIcon, StylePresets } from './StylePresets';
 import * as db from './storage';
 
 /** 단계이름@내부단계(0 글, 1 콘티, 2 데생, 3 선, 4 색, 5 마감):프리셋 */
@@ -44,7 +45,6 @@ export function Presets({ mode, stage }: { mode: string; stage: number }) {
   const [list, setList] = useState<Map1>(() => read('tp.presets', {}));
   const [sel, setSel] = useState<Map1>(() => read('tp.sel', {}));
   const [del, setDel] = useState(false);
-  const [name, setName] = useState<string | null>(null);
   const [casting, setCasting] = useState(false);
   const chars = useCharacters(s.doc.title);
   const [extra, setExtra] = useState<Extra>(() => read('tp.charExtra', {}));
@@ -56,13 +56,12 @@ export function Presets({ mode, stage }: { mode: string; stage: number }) {
     if (del) { saveList(items.filter((x) => x !== p)); saveSel(on.filter((x) => x !== p)); return; }
     saveSel(on.includes(p) ? on.filter((x) => x !== p) : [...on, p]);
   };
-  const add = () => { const v = name?.trim(); if (v && !items.includes(v)) saveList([...items, v]); setName(null); };
+  const add = (name: string) => { const v = name.trim(); if (v && !items.includes(v)) saveList([...items, v]); };
   const canCast = ['웹툰', '만화', '애니메이션', '광고', '사운드'].includes(mode) && stage === 1;
   return <>
     {canCast && <button className="tp-chip" onClick={() => setCasting(true)}>👥 캐릭터 1~N 일괄 캐스팅</button>}
-    {items.map((p) => <button key={p} className={'tp-chip ' + (on.includes(p) ? 'on' : '')} aria-pressed={on.includes(p)} onClick={() => tap(p)}>{del ? '✕ ' : ''}{p}</button>)}
-    {name === null ? <button className="tp-chip" onClick={() => setName('')}>+ 새 프리셋</button>
-      : <input autoFocus className="tp-chip" placeholder="이름 입력 후 Enter" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') add(); if (e.key === 'Escape') setName(null); }} onBlur={add} />}
+    {items.map((p) => <button key={p} className={'tp-chip ' + (on.includes(p) ? 'on' : '')} aria-pressed={on.includes(p)} onClick={() => tap(p)}><MiniIcon name={p} />{del ? '✕ ' : ''}{p}</button>)}
+    <StylePresets del={del} onTextPreset={add} />
     <button className={'tp-chip ' + (del ? 'on' : '')} onClick={() => setDel(!del)}>삭제</button>
     <FloatWindow open={casting} title="캐릭터 일괄 캐스팅" onClose={() => setCasting(false)}>
       <div className="tp-modal"><p>슬롯에 연결하면 이번 회차의 같은 번호 인물에 모두 적용됩니다. 컷에서 따로 지정한 배역은 유지됩니다.</p><CastSlots />
