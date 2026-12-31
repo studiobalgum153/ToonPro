@@ -14,7 +14,8 @@ import { ContiBoard } from './ContiBoard';
 import { StageSide } from './StageInspector';
 import { PanelButton } from './PanelTool';
 import { ImportSheet } from './ImportSheet';
-import { Clock, EngineLed, StageBar, NextStage, Splitter, useSaved } from './Shell';
+import { HomeMenu, TextStage, ArtStage } from './Pipeline';
+import { Clock, EngineLed, StageBar, Splitter, useSaved } from './Shell';
 import { OllamaLight } from './ollama';
 import { TabBar } from './TabBar';
 import { ThemeButton } from './ThemeButton';
@@ -44,7 +45,7 @@ function Workbench(){const s=useStudio();const [stage,setStage]=useState(3);
  useEffect(()=>{dispatchEvent(new CustomEvent('tp-hand',{detail:hand}))},[hand,stage]);
  const pick=(t:Tool)=>{setHand(false);s.setTool(t)};const pencil=()=>{pick('brush');s.setPen('연필')};
  const [tabId,setTabId]=useState('');const [empty,setEmpty]=useState(false);const onTabs=useCallback((id:string,none:boolean)=>{setTabId(id);setEmpty(none)},[]);
- const goStage=(i:number)=>{setStage(i);dispatchEvent(new CustomEvent('story-panel',{detail:false}));if(i<2)return;if(s.ws.view==='preview')s.patchWs({view:'both'});
+ const [entered,setEntered]=useState(false);const goStage=(i:number)=>{setStage(i);setEntered(true);setRtab(0);dispatchEvent(new CustomEvent('story-panel',{detail:false}));if(i<2)return;if(s.ws.view==='preview')s.patchWs({view:'both'});
   const layer=(name:string)=>{const n=s.cut?.nodes.find(x=>x.kind==='layer'&&x.name===name&&s.cut?.nodes.some(p=>p.id===x.parentId&&p.name!=='배경'));if(n)s.setSel({nodeId:n.id})};
   if(i===2){s.setTool('brush');s.setPen('연필');s.setColor('#3a6ea5');s.setSize(5);layer(s.cut?.nodes.some(n=>n.kind==='layer'&&n.name==='데생')?'데생':'선화')}
   else if(i===3){s.setTool('brush');s.setPen('G펜');s.setColor('#1b1b1f');s.setSize(8);layer('선화')}
@@ -62,14 +63,14 @@ function Workbench(){const s=useStudio();const [stage,setStage]=useState(3);
  useEffect(()=>{const k=(e:KeyboardEvent)=>{if(e.key!=='Tab'||e.shiftKey||(e.target as HTMLElement).closest('input,select,textarea,button,[role=dialog]'))return;e.preventDefault();s.setFocus(v=>!v)};addEventListener('keydown',k);return()=>removeEventListener('keydown',k)},[s.setFocus]);
  const draw=!empty&&stage>=2;
  const toolBtn=(k:Tool)=>{const Icon=toolIcons[k];return <button key={k} className={'tp-chip '+(!hand&&s.tool===k&&s.pen!=='연필'?'on':'')} onClick={()=>{pick(k);if(k==='brush'&&s.pen==='연필')s.setPen('G펜')}}><Icon size={14} className="inline"/> {TOOLS[k]}</button>};
- const order:Tool[]=stage===4?['fill','brush','picker','eraser','lasso']:stage===5?['text','bubble','brush','eraser','cut']:['brush','eraser','lasso','bubble','cut','fill','picker','text'];
+ const main:Tool[]=stage===2?['eraser','lasso']:stage===3?['brush','eraser','lasso']:stage===4?['fill','brush','picker','eraser']:['text','bubble','brush','eraser'];const rest=(Object.keys(TOOLS) as Tool[]).filter(k=>!main.includes(k));
  const pencilBtn=<button key="pencil" className={'tp-chip '+(!hand&&s.tool==='brush'&&s.pen==='연필'?'on':'')} onClick={pencil}><Pencil size={14} className="inline"/> 연필</button>;
  const preview=<section key="p" className="tp-panel side" style={{width:w.p}}><header>미리보기<button onClick={()=>setSwapped(v=>!v)} aria-label="미리보기와 레이어 트리 자리 바꾸기"><ArrowLeftRight size={14}/></button></header><div className="scroll"><Preview/></div></section>;
  const tree=<section key="t" className="tp-panel side" style={{width:w.t}}><header>레이어 트리<button onClick={()=>setSwapped(v=>!v)} aria-label="자리 바꾸기"><ArrowLeftRight size={14}/></button></header><div className="scroll"><Tree/></div></section>;
  const left=swapped?[['t',tree],['p',preview]] as const:[['p',preview],['t',tree]] as const;
  return <div className={'tp-shell '+(s.focus?'focus':'')}>
  <TaskBar/>
- <header className="tp-top"><AdminGate><h1>Toon<em>Pro</em></h1></AdminGate><Clock/><div><EngineLed><OllamaLight/><EngineBar work={s.doc.title} stage={stage}/></EngineLed></div></header>
+ <header className="tp-top"><AdminGate><h1>Toon<em>Pro</em></h1></AdminGate><Clock/><div><Settings/> <EngineLed><OllamaLight/><EngineBar work={s.doc.title} stage={stage}/></EngineLed></div></header>
  <div className="tp-head">
   <button className={'tp-card '+(editing?'edit':'')} title="클릭: 분야 선택 · 더블클릭: 편집 모드" onClick={()=>{clearTimeout(clickT.current);clickT.current=window.setTimeout(()=>setPicking(v=>!v),220)}} onDoubleClick={()=>{clearTimeout(clickT.current);setEditing(v=>!v)}}><b>콘텐츠 모드 / {editing?'편집 중':'선택'}</b><br/>{mode}</button>
   <div className="tp-card"><b>프로젝트</b><br/><button onClick={()=>{const v=prompt('작품명',s.doc.title);if(v)s.updateDoc('작품명 변경',d=>({...d,title:v}))}}>{s.doc.title} · {s.doc.episode}</button></div>
@@ -83,21 +84,20 @@ function Workbench(){const s=useStudio();const [stage,setStage]=useState(3);
    {!empty&&stage===1&&<div className="scroll"><ContiBoard key={tabId} goStage={goStage}/></div>}
    {draw&&<><header>{s.scene?.name} / {s.cut?.name}<span><button onClick={()=>s.setFlip(v=>!v)} aria-label="좌우 반전"><FlipHorizontal2 size={14}/></button> <button onClick={()=>s.setRotation(v=>v-15)} aria-label="왼쪽 회전"><RotateCcw size={14}/></button> <button onClick={()=>s.setRotation(v=>v+15)} aria-label="오른쪽 회전"><RotateCw size={14}/></button> <button onClick={()=>s.setZoom(v=>Math.max(.15,v/1.15))} aria-label="축소"><ZoomOut size={14}/></button> {Math.round(s.zoom*100)}% <button onClick={()=>s.setZoom(v=>Math.min(4,v*1.15))} aria-label="확대"><ZoomIn size={14}/></button></span></header><Canvas/><BubbleInspector/></>}
   </section>
-  {!empty&&<><Splitter width={w.r} dir={-1} set={n=>setW(v=>({...v,r:n}))}/><section className="tp-panel side" style={{width:w.r}}>
-   <div className="tp-tabs">{['7-1 현재창 세팅','7-2 다음단계 세팅'].map((t,i)=><button key={t} className={rtab===i?'on':''} onClick={()=>setRtab(i)}>{t}</button>)}</div>
-   <div className="scroll">{rtab===1?<NextStage mode={mode} stage={stage} goStage={goStage}/>:<div className="tp-next">
-    <label>브러시<select value={s.pen} onChange={e=>s.setPen(e.target.value)}>{Object.keys(PENS).map(n=><option key={n}>{n}</option>)}</select></label>
+  {<><Splitter width={w.r} dir={-1} set={n=>setW(v=>({...v,r:n}))}/><section className="tp-panel side" style={{width:w.r}}>
+   {entered&&<div className="tp-tabs">{['7-1 현재창 세팅','7-2 다음단계 세팅'].map((t,i)=><button key={t} className={rtab===i?'on':''} onClick={()=>setRtab(i)}>{t}</button>)}</div>}
+   <div className="scroll">{!entered?<HomeMenu enter={()=>setEntered(true)} onImport={()=>file.current?.click()}/>:<div className="tp-next">{rtab===1?<ArtStage key={'n'+stage} next mode={mode} stage={stage} goStage={goStage}/>:stage<2?<TextStage stage={stage}/>:<><ArtStage key={stage} mode={mode} stage={stage} goStage={goStage}/><label>브러시<select value={s.pen} onChange={e=>s.setPen(e.target.value)}>{Object.keys(PENS).map(n=><option key={n}>{n}</option>)}</select></label>
     <label>크기 {s.size}px<input type="range" min="1" max="100" value={s.size} onChange={e=>s.setSize(+e.target.value)}/></label>
     <label>색상<input type="color" value={s.color} onChange={e=>s.setColor(e.target.value)}/></label>
     <label>컷 간격 {s.ws.gap}px<input type="range" min="0" max="200" value={s.ws.gap} onChange={e=>s.patchWs({gap:+e.target.value})}/></label>
     <label><span><input type="checkbox" checked={s.ws.onion} onChange={e=>s.patchWs({onion:e.target.checked})}/> 어니언 스킨</span></label>
-    {draw&&<StageSide stage={stage} tree={null} exportFile={exportFile}/>}</div>}</div></section></>}
+    <StageSide stage={stage} tree={null} exportFile={exportFile}/></>}</div>}</div></section></>}
   {s.dock&&!s.focus&&<AiDock/>}
  </div>
  <footer className="tp-dock">
   <button className="tp-chip" aria-expanded={menu} onClick={()=>setMenu(v=>!v)}>☰ 시작</button>
   <button className={'tp-chip '+(s.dock?'on':'')} onClick={()=>s.setDock(v=>!v)}><Sparkles size={14} className="inline"/> AI 허브</button>
-  {draw&&<>{stage===2&&pencilBtn}{order.map(toolBtn)}{stage!==2&&pencilBtn}<SelectButtons/><PanelButton/><button className={'tp-chip '+(hand?'on':'')} onClick={()=>setHand(v=>!v)}><Hand size={14} className="inline"/> 손</button><button className="tp-chip" onClick={()=>void s.undo()} aria-label="실행취소"><Undo2 size={14}/></button><button className="tp-chip" onClick={()=>void s.redo()} aria-label="다시 실행"><Redo2 size={14}/></button></>}
+  {draw&&<>{stage===2&&pencilBtn}{main.map(toolBtn)}<SelectButtons/>{rest.map(toolBtn)}{stage!==2&&pencilBtn}<PanelButton/><button className={'tp-chip '+(hand?'on':'')} onClick={()=>setHand(v=>!v)}><Hand size={14} className="inline"/> 손</button><button className="tp-chip" onClick={()=>void s.undo()} aria-label="실행취소"><Undo2 size={14}/></button><button className="tp-chip" onClick={()=>void s.redo()} aria-label="다시 실행"><Redo2 size={14}/></button></>}
   {menu&&<div className="tp-glass tp-menu">
    <b>파일</b><button onClick={()=>dispatchEvent(new Event('tp-tab-save'))}>저장</button><button onClick={()=>file.current?.click()}>PSD·PSB 가져오기</button><ImportSheet/>
    {['png','scene','psd','psb'].map(k=><button key={k} disabled={busy} onClick={()=>void exportFile(k)}>내보내기 · {k==='scene'?'장면 PNG':k.toUpperCase()}</button>)}
@@ -105,7 +105,7 @@ function Workbench(){const s=useStudio();const [stage,setStage]=useState(3);
    {window.webtoon&&<><button onClick={()=>void exportFile('engine')}>Python 포맷 내보내기</button><button onClick={()=>{void (async()=>{if(!s.cut)return;try{const input=await window.webtoon!.importFile();if(!input.length)return;const items=await Promise.all(input.map(async l=>({name:l.name,group:'가져온 레이어',canvas:await dataUrlToCanvas(l.data)})));const added=importedToNodes('Python 가져오기',items);for(const [id,c] of added.canvases){s.layers.set(id,c);s.touch(s.cut.id,id)}s.updateCut('Python 포맷 가져오기',s.cut.id,c=>({...c,nodes:[...c.nodes,...added.nodes]}))}catch{toast.error('포맷 가져오기에 실패했습니다. Python 설치를 확인하세요.')}})()}}>Python 포맷 가져오기</button></>}
    <label><input type="checkbox" checked={s.ws.phone} onChange={e=>s.patchWs({phone:e.target.checked})}/> 휴대폰 미리보기</label><label><input type="checkbox" checked={s.ws.autosave} onChange={e=>s.patchWs({autosave:e.target.checked})}/> 자동 저장</label>
    <b>편집</b><StoryPanel/><button onClick={()=>s.setScriptOpen(true)}>대사 배분</button><button onClick={()=>s.setRefOpen(v=>!v)}>참고 이미지</button><button onClick={()=>setOverview(true)}>컷 조감도</button>
-   <b>환경</b><Settings/><ThemeButton/><InstallButton/><button onClick={s.saveWorkspace}>작업 환경 저장</button>
+   <b>환경</b><ThemeButton/><InstallButton/><button onClick={s.saveWorkspace}>작업 환경 저장</button>
    <label>마감일 {ddayLabel(daysLeft(s.doc.deadline))} <input type="date" value={s.doc.deadline??''} onChange={e=>s.updateDoc('마감일 변경',d=>({...d,deadline:e.target.value||null}))}/></label><small>진행률 {p.done}/{p.total}컷 ({p.percent}%)</small>
   </div>}
  </footer>

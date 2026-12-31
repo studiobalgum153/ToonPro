@@ -12,6 +12,8 @@ import { dataUrlToCanvas, importedToNodes } from './files';
 import { useStudio } from './store';
 import { H, W, type Cut } from './types';
 
+const LOOK: Record<string, string> = { 만화체: 'manga style', 극화체: 'gekiga style, realistic, heavy shading', 순정만화: 'shoujo manga style, delicate lines', 연필: 'pencil strokes', 샤프: 'fine mechanical pencil lines', G펜: 'g-pen inking', 먹선: 'bold brush ink' };
+const lookWords = (stage: number) => { try { const v = JSON.parse(localStorage.getItem('tp.look') ?? '{}')[stage]; return v ? `${LOOK[v.style] ?? v.style}, ${LOOK[v.tool] ?? v.tool}` : ''; } catch { return ''; } };
 const STAGE: Record<number, [string, string]> = { 1: ['conti', '콘티'], 2: ['dessin', '데생'], 3: ['lineart', '펜터치'], 4: ['color', '채색'], 5: ['color', '완성'] };
 const WORDS: [RegExp, string][] = [[/옥상/, 'rooftop'], [/고물상/, 'junkyard, scrap metal'], [/로봇/, 'robot'], [/두 |둘/, '2others'], [/일하/, 'working'], [/난간/, 'railing'], [/도시/, 'cityscape'], [/교실|학교/, 'classroom'], [/골목|거리/, 'street, alley'], [/방|침대/, 'bedroom'], [/숲|공원/, 'park, trees'], [/바다|해변/, 'beach, ocean'], [/하늘/, 'sky'], [/노을|석양/, 'sunset'], [/밤/, 'night'], [/비가|빗/, 'rain'], [/달리|달려|뛰/, 'running'], [/앉/, 'sitting'], [/누워|눕/, 'lying down'], [/걷|걸어/, 'walking'], [/눈물|울/, 'crying, tears'], [/웃/, 'smile'], [/놀/, 'surprised'], [/화가|분노/, 'angry'], [/뒷모습|바라보|내려다/, 'from behind'], [/클로즈/, 'close-up, face focus'], [/바스트/, 'upper body'], [/풀샷|원경|전신/, 'wide shot, full body'], [/미디엄/, 'cowboy shot'], [/하이 ?앵글/, 'from above'], [/로우 ?앵글/, 'from below'], [/그녀|여자|소녀/, '1girl'], [/그가|남자|소년/, '1boy']];
 const describe = (c: Cut) => [c.shot, c.angle, c.place, c.note, ...(c.figures ?? []).map((f) => `${f.name} ${f.pose ?? ''}`), ...c.bubbles.map((b) => `${b.who ?? ''}: ${b.text}`)].filter(Boolean).join(' ');
@@ -52,7 +54,7 @@ export function GenerateButtons({ stage }: { stage: number }) {
     const styleRef = await styleRefDataUrl(target![0]);
     report(`참조 이미지 준비 중 (${done + 1}/${total}컷)`, Math.round((done / total) * 100));
     const unwatch = watchComfy(comfyUrl(), clientId, '그림 그리는 중', done, total);
-    const res = await (window.tp ?? webTp).generate({ ...(styleRef && { styleRef }), clientId, transform: applyStyleTransformParams(loadTransform()), negative: art.negative, cast, work: s.doc.title, stage: target![0], label: target![1], text, cut: index, prompt: ['masterpiece, best quality, webtoon style, clean rough lineart, dynamic composition, detailed background', english || words.join(', '), art.prompt].filter(Boolean).join(', '), base: drawn ? base.toDataURL() : '' }).finally(unwatch);
+    const res = await (window.tp ?? webTp).generate({ ...(styleRef && { styleRef }), clientId, transform: applyStyleTransformParams(loadTransform()), negative: art.negative, cast, work: s.doc.title, stage: target![0], label: target![1], text, cut: index, prompt: ['masterpiece, best quality, webtoon style, clean rough lineart, dynamic composition, detailed background', english || words.join(', '), art.prompt, lookWords(stage)].filter(Boolean).join(', '), base: drawn ? base.toDataURL() : '' }).finally(unwatch);
     if (signal.aborted) return;
     const added = importedToNodes('AI 그림', [{ group: target![1], name: 'AI 그림', canvas: await dataUrlToCanvas(res.url) }]);
     for (const [id, c] of added.canvases) s.layers.set(id, c);

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type PointerEvent as RPE, type ReactNode }
 import { useStudio, PENS } from './store';
 import { webTp } from './comfy';
 import type { Status } from './Engine';
+import { LineFix } from './Pipeline';
 import './shell.css';
 
 export function useSaved<T>(key: string, base: T) {
@@ -79,7 +80,7 @@ export function StageBar({ mode, setMode, stage, goStage, picking, editing, clos
   const s = useStudio();
   const [all, setAll] = useSaved<Record<string, Item[]>>('tp.items', {});
   const key = `${mode}:${stage}`;
-  const items = all[key] ?? BASE[stage]!;
+  const items = all[key] ?? (stage === 2 || stage === 3 ? [] : BASE[stage]!);
   const [open, setOpen] = useState('');
   const [edit, setEdit] = useState<Item | null>(null);
   const put = (it: Item) => setAll({ ...all, [key]: items.some((x) => x.id === it.id) ? items.map((x) => (x.id === it.id ? it : x)) : [...items, it] });
@@ -87,7 +88,7 @@ export function StageBar({ mode, setMode, stage, goStage, picking, editing, clos
     <nav aria-label="진행 단계">{picking
       ? Object.keys(MODES).map((m) => <button key={m} className={m === mode ? 'on' : ''} onClick={() => { setMode(m); if (!editing) closePick(); }}>{m}</button>)
       : MODES[mode]!.map((n, i) => <button key={n} className={i === stage ? 'on' : ''} onClick={() => goStage(i)}>{n}{i < 5 && <em>→</em>}</button>)}</nav>
-    <div className="tp-items">{items.filter((i) => i.on || editing).map((it) => <span key={it.id}>
+    <div className="tp-items">{(stage===2||stage===3)&&!editing&&<LineFix/>}{items.filter((i) => i.on || editing).map((it) => <span key={it.id}>
       <button className={'tp-chip ' + (it.on ? '' : 'off')} onClick={() => (editing ? setEdit(it) : setOpen(open === it.id ? '' : it.id))}>{it.name}: {it.pick}</button>
       {open === it.id && !editing && <div className="tp-glass tp-drop">{it.options.map((o) => <button key={o} onClick={() => { put({ ...it, pick: o }); if (PENS[o]) s.setPen(o); setOpen(''); }}>{o}</button>)}</div>}
     </span>)}
@@ -99,25 +100,6 @@ export function StageBar({ mode, setMode, stage, goStage, picking, editing, clos
       <button className="tp-primary" onClick={() => { const options = edit.options.map((o) => o.trim()).filter(Boolean); if (!options.length || !edit.name.trim()) return; put({ ...edit, options, pick: options.includes(edit.pick) ? edit.pick : options[0]! }); setEdit(null); }}>저장</button>
     </Modal>}
   </div>;
-}
-
-/** [7-2] 다음 단계에 쓸 펜을 미리 정하고 실행합니다. */
-export function NextStage({ mode, stage, goStage }: { mode: string; stage: number; goStage: (i: number) => void }) {
-  const s = useStudio();
-  const [pen, setPen] = useState('G펜');
-  const [size, setSize] = useState(8);
-  if (stage > 4) return <p>마지막 단계입니다.</p>;
-  const run = () => {
-    if (stage === 0) { dispatchEvent(new CustomEvent('tp-conti', { detail: 1 })); return; }
-    goStage(stage + 1);
-    s.setPen(pen); s.setSize(size);
-    const ids = s.doc.scenes.flatMap((sc) => sc.cuts).filter((c) => c.note || c.bubbles.length || c.nodes.some((n) => n.name === '원본 그림' || n.name === 'AI 그림')).map((c) => c.id);
-    setTimeout(() => dispatchEvent(new CustomEvent('tp-generate', { detail: ids })), 300);
-  };
-  return <div className="tp-next"><b>다음 단계: {MODES[mode]![stage + 1]}</b>
-    <label>브러시 종류<select value={pen} onChange={(e) => setPen(e.target.value)}>{Object.keys(PENS).map((p) => <option key={p}>{p}</option>)}</select></label>
-    <label>펜선 두께 {size}px<input type="range" min="1" max="40" value={size} onChange={(e) => setSize(+e.target.value)} /></label>
-    <button className="tp-primary" onClick={run}>적용 / 다음 단계 실행</button></div>;
 }
 
 export function Splitter({ width, set, dir }: { width: number; set: (w: number) => void; dir: 1 | -1 }) {

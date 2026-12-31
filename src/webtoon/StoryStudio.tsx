@@ -140,6 +140,8 @@ export function StoryStudio({ onConti }: { onConti: (to?: number) => void }) {
       else toast.info('컷은 나눴습니다. 그림 엔진을 켠 뒤 각 컷의 재생성을 눌러 주세요.');
     });
   };
+  const storyRef = useRef(makeStory); storyRef.current = makeStory;
+  useEffect(() => { const on = () => void storyRef.current(); addEventListener('tp-story', on); return () => removeEventListener('tp-story', on); }, []);
   const makeConti = (to = 1) => runTask('콘티 생성', () => doConti(to)).catch(() => {});
   const contiRef = useRef(makeConti);
   contiRef.current = makeConti;

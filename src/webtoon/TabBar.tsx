@@ -167,6 +167,9 @@ export function TabBar({ onTabs }: { onTabs: (activeId: string, empty: boolean) 
     const cut = scene.cuts[0]!;
     await add({ ...d, title: '새 작업', episode: '1', story: '', scenes: [{ ...scene, name: '장면 1', cuts: [{ ...cut, name: '컷 1', bubbles: [] }] }] }, [], true);
   });
+  const extra = useRef({ blank, open: () => file.current?.click() });
+  extra.current.blank = blank;
+  useEffect(() => { const n = () => void extra.current.blank(), o = () => extra.current.open(); addEventListener('tp-tab-new', n); addEventListener('tp-tab-open', o); return () => { removeEventListener('tp-tab-new', n); removeEventListener('tp-tab-open', o); }; }, []);
   const load = (f?: File) => f && run(async () => {
     // 이미지·PSD 등은 공용 불러오기로, 작업 파일은 아래에서 새 탭으로 엽니다.
     if (!/\.(toon|toonpro)$/i.test(f.name)) return handleFileLoad(f);
