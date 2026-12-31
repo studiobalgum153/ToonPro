@@ -18,6 +18,7 @@ app.on('second-instance', () => dialog.showMessageBox({ message: `ToonPro Bridge
 app.setAsDefaultProtocolClient('toonpro-bridge');
 app.on('window-all-closed', () => {});
 require('./engine.cjs');
+require('./lora.cjs');
 // PC 프로그램(main.cjs)과 같은 사운드 엔진 모듈: 윈도우 음성으로 9880(사용 중이면 7851) 포트를 엽니다.
 const audio = require('./audio.cjs');
 const { ORIGIN } = require('./web.cjs');

@@ -51,7 +51,7 @@ export const webTp = {
     await db.saveMeta(`sources:${work}`, list);
     return view(list);
   },
-  generate: async (q: { work: string; stage: string; label: string; text: string; cut: number; prompt: string; base: string; cast: string[]; transform: TransformParams; negative?: string; styleRef?: string; styleRefs?: string[]; clientId?: string }) => {
+  generate: async (q: { work: string; stage: string; label: string; text: string; cut: number; prompt: string; base: string; cast: string[]; transform: TransformParams; negative?: string; styleRef?: string; styleRefs?: string[]; styleStrength?: number; lora?: { file: string; base: string; strength: number }; clientId?: string }) => {
     const w: any = structuredClone(workflow);
     const info = await (await api('/object_info')).json();
     const options = (node: string, key: string): string[] => info[node]?.input.required[key]?.[0] ?? [];
@@ -61,7 +61,7 @@ export const webTp = {
     const items = await load(q.work), notes: string[] = [], skipped: string[] = [];
     const refs: { item: Stored; face: boolean; weight: number }[] = [];
     const style = items.find((i) => i.kind === 'style' && i.stage === q.label) ?? items.find((i) => i.kind === 'style' && i.stage === '전체');
-    if (style && !(q as { styleRef?: string }).styleRef) refs.push({ item: style, face: false, weight: 0.6 });
+    if (style && !q.lora && !(q as { styleRef?: string }).styleRef) refs.push({ item: style, face: false, weight: 0.6 });
     for (const item of [...items].sort((a, b) => q.cast.indexOf(a.id) - q.cast.indexOf(b.id))) {
       const here = item.kind === 'characters' ? q.cast.includes(item.id) : item.kind === 'backgrounds' && q.cut >= item.from! && q.cut <= item.to!;
       if (!here) continue;
@@ -89,6 +89,16 @@ export const webTp = {
     return [add('MaskComposite', { destination: [none, 0], source: [one, 0], x: i * part, y: 0, operation: 'add' }), 0];
   };
   let model: [string, number] = ['1', 0];
+    // 정밀 학습 화풍: 학습에 쓴 체크포인트에 LoRA를 연결합니다.
+    if (q.lora) {
+      if (!models.includes(q.lora.base)) throw new Error(`학습에 사용한 모델이 없습니다: ${q.lora.base}`);
+      w[1].inputs.ckpt_name = q.lora.base;
+      const id = add('LoraLoader', { model, clip: ['1', 1], lora_name: q.lora.file, strength_model: q.lora.strength, strength_clip: q.lora.strength });
+      model = [id, 0];
+      w[2].inputs.clip = [id, 1];
+      w[3].inputs.clip = [id, 1];
+    }
+    if (q.styleStrength) w[3].inputs.text += ', collage, multiple panels, grid';
     for (const ref of refs) {
       if (q.transform.styleWeight && (ref.face || ref.item.kind === 'style')) ref.weight = q.transform.styleWeight;
       const file = adapters.find((m) => /face/i.test(m) === ref.face);
@@ -109,7 +119,7 @@ export const webTp = {
           const one = add('LoadImage', { image: await upload(u) });
           image = image ? add('ImageBatch', { image1: [image, 0], image2: [one, 0] }) : one;
         }
-        model = [add('IPAdapterAdvanced', { model, ipadapter: [add('IPAdapterModelLoader', { ipadapter_file: file }), 0], clip_vision: [add('CLIPVisionLoader', { clip_name: vision }), 0], image: [image, 0], weight: q.transform.styleWeight || 0.6, weight_type: 'linear', combine_embeds: samples.length > 1 ? 'average' : 'concat', start_at: 0, end_at: 1, embeds_scaling: 'V only' }), 0];
+        model = [add('IPAdapterAdvanced', { model, ipadapter: [add('IPAdapterModelLoader', { ipadapter_file: file }), 0], clip_vision: [add('CLIPVisionLoader', { clip_name: vision }), 0], image: [image, 0], weight: q.styleStrength || q.transform.styleWeight || 0.6, weight_type: 'linear', combine_embeds: samples.length > 1 ? 'average' : 'concat', start_at: 0, end_at: 1, embeds_scaling: 'V only' }), 0];
       }
     }
     w[5].inputs.model = model;

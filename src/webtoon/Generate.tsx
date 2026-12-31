@@ -57,11 +57,11 @@ export function GenerateButtons({ stage }: { stage: number }) {
     const clientId = crypto.randomUUID();
     // 4-2에서 켠 화풍이 있으면 화풍 스튜디오 샘플보다 우선합니다.
     const mine = await activeArtStyle(target![0]);
-    const styleRef = mine?.rep ?? await styleRefDataUrl(target![0]);
+    const styleRef = mine?.lora ? undefined : mine?.rep ?? await styleRefDataUrl(target![0]);
     const transform = applyStyleTransformParams(loadTransform());
     report(`참조 이미지 준비 중 (${done + 1}/${total}컷)`, Math.round((done / total) * 100));
     const unwatch = watchComfy(comfyUrl(), clientId, '그림 그리는 중', done, total);
-    const res = await (window.tp ?? webTp).generate({ ...(styleRef && { styleRef }), clientId, ...(mine && { styleRefs: mine.images }), transform: mine ? { ...transform, prompt: [transform.prompt, mine.prompt].filter(Boolean).join(', ') } : transform, negative: art.negative, cast, work: s.doc.title, stage: target![0], label: target![1], text, cut: index, prompt: ['masterpiece, best quality, webtoon style, clean rough lineart, dynamic composition, detailed background', english || words.join(', '), art.prompt, lookWords(stage)].filter(Boolean).join(', '), base: drawn ? base.toDataURL() : '' }).finally(unwatch);
+    const res = await (window.tp ?? webTp).generate({ ...(styleRef && { styleRef }), clientId, ...(mine && (mine.lora ? { lora: { ...mine.lora, strength: 0.85 } } : { styleRefs: mine.images, styleStrength: 0.6 })), transform: mine ? { ...transform, prompt: [transform.prompt, mine.lora ? mine.lora.trigger : `${mine.prompt}, single scene, single panel`].filter(Boolean).join(', ') } : transform, negative: art.negative, cast, work: s.doc.title, stage: target![0], label: target![1], text, cut: index, prompt: ['masterpiece, best quality, webtoon style, clean rough lineart, dynamic composition, detailed background', english || words.join(', '), art.prompt, lookWords(stage)].filter(Boolean).join(', '), base: drawn ? base.toDataURL() : '' }).finally(unwatch);
     if (signal.aborted) return;
     const added = splitNodes(await dataUrlToCanvas(res.url));
     for (const [id, c] of added.canvases) s.layers.set(id, c);

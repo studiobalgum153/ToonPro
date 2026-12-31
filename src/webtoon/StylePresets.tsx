@@ -2,9 +2,10 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { rpc, writeLocal } from './bridge';
 import { FloatWindow } from './FloatWindow';
+import { LoraTrainer, watchLora, type Lora } from './LoraTrainer';
 import { loadMeta, saveMeta } from './storage';
 
-export type ArtStyle = { id: string; name: string; images: string[]; rep: number; thumb: string; memo: string; line: string; color: string };
+export type ArtStyle = { id: string; name: string; images: string[]; rep: number; thumb: string; memo: string; line: string; color: string; lora?: Lora };
 const BASE = { memo: '균일하고 깔끔한 선, 자연스러운 명암, 셀 채색', line: 'consistent line weight, clean inking', color: 'soft cel shading, balanced colors' };
 const INDEX = 'toonpro/styles/index.json';
 const folder = (n: string) => n.replace(/[\\/:*?"<>|.]+/g, '_').trim() || 'style';
@@ -49,7 +50,7 @@ export async function activeArtStyle(stage: string) {
   const s = list.find((x) => x.id === active);
   if (!s) return undefined;
   const rep = s.images[s.rep] ?? s.images[0]!;
-  return { prompt: [s.line, stage === 'color' ? s.color : ''].filter(Boolean).join(', '), rep, images: [rep, ...s.images.filter((u) => u !== rep)].slice(0, 4) };
+  return { lora: s.lora, prompt: [s.line, stage === 'color' ? s.color : ''].filter(Boolean).join(', '), rep, images: [rep, ...s.images.filter((u) => u !== rep)].slice(0, 4) };
 }
 
 const dataUrl = (f: Blob) => new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result as string); r.onerror = () => no(r.error); r.readAsDataURL(f); });
@@ -78,21 +79,28 @@ async function analyze(images: string[]) {
   return { memo: text(j.memo, BASE.memo), line: text(j.line, BASE.line), color: text(j.color, BASE.color) };
 }
 
+async function addTrained(p: { id: string; name: string; images: string[] }, lora: Lora) {
+  await load();
+  const name = list.some((x) => folder(x.name) === folder(p.name)) ? `${p.name} ${list.length + 1}` : p.name;
+  const next: ArtStyle = { ...BASE, id: p.id, name, images: p.images, rep: 0, thumb: await shrink(p.images[0]!, 64, true), lora };
+  await commit([...list, next], next);
+}
 const empty = (): ArtStyle => ({ id: '', name: '', images: [], rep: 0, thumb: '', ...BASE });
 export const MiniIcon = ({ name }: { name: string }) => <span aria-hidden style={{ display: 'inline-grid', placeItems: 'center', width: 18, height: 18, marginRight: 4, borderRadius: 4, verticalAlign: 'middle', fontSize: 10, color: '#fff', background: `hsl(${[...name].reduce((a, c) => a + c.charCodeAt(0), 0) % 360} 55% 42%)` }}>{name[0]}</span>;
 
 export function StylePresets({ del, onTextPreset }: { del: boolean; onTextPreset: (name: string) => void }) {
   useSyncExternalStore((f) => { subs.add(f); return () => { subs.delete(f); }; }, () => version, () => 0);
-  useEffect(() => { void load().catch(() => {}); }, []);
+  useEffect(() => { void load().catch(() => {}); watchLora(addTrained); }, []);
+  const [tab, setTab] = useState(0);
   const [form, setForm] = useState<ArtStyle | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   const [sure, setSure] = useState(false);
-  const open = (s: ArtStyle) => { setForm(s); setMsg(''); setSure(false); };
+  const open = (s: ArtStyle) => { setForm(s); setTab(0); setMsg(''); setSure(false); };
   const patch = (p: Partial<ArtStyle>) => setForm((f) => f && { ...f, ...p });
   const addFiles = async (files: FileList | null) => {
     const urls = await Promise.all(Array.from(files ?? []).filter((f) => /^image\/(png|jpeg|webp)$/.test(f.type)).map(dataUrl));
-    setForm((f) => f && { ...f, images: [...f.images, ...urls] });
+    setForm((f) => f && { ...f, images: [...f.images, ...urls].slice(0, f.id ? undefined : 5) });
   };
   const remove = async (id: string) => { await load(); await commit(list.filter((x) => x.id !== id)); if (active === id) setActive(''); };
   const save = async (run: boolean) => {
@@ -120,10 +128,12 @@ export function StylePresets({ del, onTextPreset }: { del: boolean; onTextPreset
     {list.map((s) => <button key={s.id} className={'tp-chip ' + (active === s.id ? 'on' : '')} aria-pressed={active === s.id} title="클릭: 적용 / 우클릭: 수정·삭제"
       onClick={() => { if (!del) setActive(active === s.id ? '' : s.id); else if (confirm(`'${s.name}' 화풍을 삭제할까요?`)) void remove(s.id); }}
       onContextMenu={(e) => { e.preventDefault(); open(s); }}>
-      <img src={s.thumb} alt="" style={{ display: 'inline-block', width: 18, height: 18, marginRight: 4, borderRadius: 4, verticalAlign: 'middle' }} />{del ? '✕ ' : ''}{s.name}</button>)}
+      <img src={s.thumb} alt="" style={{ display: 'inline-block', width: 18, height: 18, marginRight: 4, borderRadius: 4, verticalAlign: 'middle' }} />{del ? '✕ ' : ''}{s.name}{s.lora ? ' · LoRA' : ''}</button>)}
     <button className="tp-chip" onClick={() => open(empty())}>+ 새 프리셋</button>
     <FloatWindow open={!!form} title="새 스타일/프리셋 등록" onClose={() => setForm(null)}>
       {form && <div className="tp-modal" onKeyDown={(e) => e.stopPropagation()} onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); }} onDrop={(e) => { e.preventDefault(); e.stopPropagation(); void addFiles(e.dataTransfer.files); }}>
+        {!form.id && ['빠른 스타일 참조 (1~5장, 즉시 사용)', '작가 화풍 정밀 학습 (LoRA)'].map((t, i) => <button key={t} className={'tp-chip ' + (tab === i ? 'on' : '')} aria-pressed={tab === i} onClick={() => setTab(i)}>{t}</button>)}
+        {tab === 1 ? <LoraTrainer /> : <>
         <p>① 스타일 이름</p>
         <input style={{ width: '100%' }} value={form.name} placeholder="내 고유 웹툰 화풍, 거친 액션 펜선" onChange={(e) => patch({ name: e.target.value })} />
         <p>② 작가 원고 샘플 그림 (PNG · JPG · WebP)</p>
@@ -140,6 +150,7 @@ export function StylePresets({ del, onTextPreset }: { del: boolean; onTextPreset
         <button className="tp-chip" disabled={busy} onClick={() => void save(false)}>{form.id ? '수정 저장' : '분석 없이 등록'}</button>
         {form.id ? <button className="tp-chip" disabled={busy} onClick={() => { if (!sure) return setSure(true); void remove(form.id); setForm(null); }}>{sure ? '정말 삭제' : '삭제'}</button>
           : <button className="tp-chip" disabled={busy || !form.name.trim()} onClick={() => { onTextPreset(form.name); setForm(null); }}>이름만 프리셋 추가</button>}
+        </>}
       </div>}
     </FloatWindow>
   </>;

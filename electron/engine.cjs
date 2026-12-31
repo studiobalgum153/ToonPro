@@ -172,3 +172,5 @@ require('./installer.cjs')(ROOT, ENGINE, startEngine, startOllama);
 require('./generate.cjs')(library, readIndex);
 app.whenReady().then(() => { fs.mkdirSync(WORKS, { recursive: true }); startEngine(); startOllama(); });
 app.on('will-quit', stopEngine);
+
+module.exports = { ENGINE };
