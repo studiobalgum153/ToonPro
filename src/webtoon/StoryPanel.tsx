@@ -109,7 +109,7 @@ export function Marks() {
     e.stopPropagation();
     if (!drag) return;
     const next = drag.mark;
-    s.updateCut('마커 이동', cut.id, (c) => ({ ...c, marks: c.marks?.map((m) => (m.id === next.id ? next : m)) }));
+    s.updateCut('마커 이동', cut.id, (c) => ({ ...c, marks: (c.marks ?? []).map((m) => (m.id === next.id ? next : m)) }));
     setDrag(null);
   };
   return <>{(cut.marks ?? []).map((raw) => {
@@ -168,7 +168,7 @@ export function StoryPanel() {
           {!l.characters.length && <span>자료실에서 캐릭터를 먼저 등록하세요.</span>}
         </div>
         {castOf(cut, l).map((ch) => <div key={ch.id} className="space-y-1">
-          <div className="flex justify-between" style={{ color: ch.color }}><b>● {ch.name}</b><button onClick={() => patch('마커 삭제', (c) => ({ ...c, marks: c.marks?.filter((m) => m.charId !== ch.id) }))}>컷에서 빼기</button></div>
+          <div className="flex justify-between" style={{ color: ch.color }}><b>● {ch.name}</b><button onClick={() => patch('마커 삭제', (c) => ({ ...c, marks: (c.marks ?? []).filter((m) => m.charId !== ch.id) }))}>컷에서 빼기</button></div>
           <Field value={cut.acts?.[ch.id] ?? ''} placeholder="행동·표정" save={(v) => patch('행동·표정', (c) => ({ ...c, acts: { ...c.acts, [ch.id]: v } }))} />
         </div>)}
         <b>작가의 의도·상황 설명</b>

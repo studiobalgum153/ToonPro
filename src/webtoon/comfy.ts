@@ -51,7 +51,7 @@ export const webTp = {
     await db.saveMeta(`sources:${work}`, list);
     return view(list);
   },
-  generate: async (q: { work: string; stage: string; label: string; text: string; cut: number; prompt: string; base: string; cast: string[]; transform: TransformParams; clientId?: string }) => {
+  generate: async (q: { work: string; stage: string; label: string; text: string; cut: number; prompt: string; base: string; cast: string[]; transform: TransformParams; negative?: string; styleRef?: string; clientId?: string }) => {
     const w: any = structuredClone(workflow);
     const info = await (await api('/object_info')).json();
     const options = (node: string, key: string): string[] => info[node]?.input.required[key]?.[0] ?? [];

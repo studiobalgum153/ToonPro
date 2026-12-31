@@ -43,7 +43,7 @@ export async function generateConti(story: string, opt: Record<string, string>, 
     method: 'POST', headers: headers(a),
     body: JSON.stringify({ model: a.model, messages: [
       { role: 'system', content: `너는 웹툰 콘티 작가다. JSON 배열만 출력한다. 각 항목은 {"angle":"샷·앵글","action":"지문과 연출","line":"이름: 대사","sfx":"효과음","people":[{"name":"이름","x":0.5,"size":0.6,"pose":"서기"}],"place":"옥상","camera":"줌인","sec":3} 이며 없으면 빈 값이다. x는 화면 가로 위치(0~1), size는 화면 높이 대비 인물 크기(0~1)다. angle은 풀샷|미디엄샷|바스트샷|클로즈업 중 내용에 맞게 고른다. camera는 기본이 고정이며 꼭 필요한 순간에만 줌인|줌아웃|패닝을 쓴다. sec는 읽는 데 걸리는 초다. pose는 ${POSES.join('|')} 중 하나, place는 ${PLACES.join('|')} 중 하나이며 맞는 곳이 없으면 빈 문자열이다.${await dialogueStyle()}` },
-      { role: 'user', content: `매체: ${opt.medium}, 장르: ${opt.genre}, 템포: ${opt.tempo}, 컷 수: 정확히 ${count}개\n\n[스토리]\n${story}` },
+      { role: 'user', content: `매체: ${opt['medium']}, 장르: ${opt['genre']}, 템포: ${opt['tempo']}, 컷 수: 정확히 ${count}개\n\n[스토리]\n${story}` },
     ] }),
   });
   if (!res.ok) throw new Error(`AI 응답 오류 ${res.status}`);

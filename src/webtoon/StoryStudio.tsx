@@ -47,9 +47,9 @@ const ratio = (m: string) => (/쇼츠|틱톡|웹툰/.test(m) ? '9/16' : /만화/
 
 /** 분량 → 컷 수(추정). 컷 수는 100개까지만 만듭니다. */
 export function cutCount(o: Record<string, string>) {
-  const n = Math.max(0, Number(o.amount) || 0);
-  const sec = o.tempo?.startsWith('빠른') || o.tempo?.startsWith('광고') ? 2.5 : o.tempo?.startsWith('영화') ? 8 : 4;
-  const raw = o.unit === '컷' ? n : o.unit === '페이지' ? n * 5 : (n * (o.unit === '분' ? 60 : o.unit === '시간' ? 3600 : 1)) / sec;
+  const n = Math.max(0, Number(o['amount']) || 0);
+  const sec = o['tempo']?.startsWith('빠른') || o['tempo']?.startsWith('광고') ? 2.5 : o['tempo']?.startsWith('영화') ? 8 : 4;
+  const raw = o['unit'] === '컷' ? n : o['unit'] === '페이지' ? n * 5 : (n * (o['unit'] === '분' ? 60 : o['unit'] === '시간' ? 3600 : 1)) / sec;
   return Math.max(1, Math.round(raw));
 }
 
@@ -60,14 +60,14 @@ function beats(tempo: string) {
 }
 
 function outline(o: Record<string, string>) {
-  const pos = (o.pos || '').split('|').filter(Boolean);
-  const twists = Array.from({ length: Number(o.twists) }, (_, i) => `- 반전 ${i + 1} (${pos[i % pos.length] ?? '위치 자유'}): `);
-  return [`# ${o.genre} · ${o.type} (${o.length})`, `분량 ${o.amount}${o.unit} / ${o.tempo}`, '', '## 한 줄 요약', '', '## 주인공과 목표', '', ...beats(o.tempo!).flatMap((b) => [`## ${b}`, '']), '## 반전', ...(twists.length ? twists : ['- 없음'])].join('\n');
+  const pos = (o['pos'] || '').split('|').filter(Boolean);
+  const twists = Array.from({ length: Number(o['twists']) }, (_, i) => `- 반전 ${i + 1} (${pos[i % pos.length] ?? '위치 자유'}): `);
+  return [`# ${o['genre']} · ${o['type']} (${o['length']})`, `분량 ${o['amount']}${o['unit']} / ${o['tempo']}`, '', '## 한 줄 요약', '', '## 주인공과 목표', '', ...beats(o['tempo']!).flatMap((b) => [`## ${b}`, '']), '## 반전', ...(twists.length ? twists : ['- 없음'])].join('\n');
 }
 
 const prompt = (o: Record<string, string>, story: string, conti: boolean) =>
-  `너는 ${o.medium} 전문 ${conti ? '콘티 작가' : '스토리 작가'}야.\n장르: ${o.genre} / 유형: ${o.type} / 연재 분량: ${o.length}\n반전: ${o.twists}회 (${(o.pos || '').replace(/\|/g, ', ')})\n전개: ${o.tempo} / 분량: ${o.amount}${o.unit} (약 ${cutCount(o)}컷)\n` +
-  (conti ? `콘티 형식: ${o.view}. 번호, 샷·앵글, 지문, 대사, 효과음 표로 작성해.\n` : '위 조건으로 이야기를 작성해.\n') + `\n[스토리]\n${story || '(아직 없음)'}`;
+  `너는 ${o['medium']} 전문 ${conti ? '콘티 작가' : '스토리 작가'}야.\n장르: ${o['genre']} / 유형: ${o['type']} / 연재 분량: ${o['length']}\n반전: ${o['twists']}회 (${(o['pos'] || '').replace(/\|/g, ', ')})\n전개: ${o['tempo']} / 분량: ${o['amount']}${o['unit']} (약 ${cutCount(o)}컷)\n` +
+  (conti ? `콘티 형식: ${o['view']}. 번호, 샷·앵글, 지문, 대사, 효과음 표로 작성해.\n` : '위 조건으로 이야기를 작성해.\n') + `\n[스토리]\n${story || '(아직 없음)'}`;
 
 function Chips({ list, value, onPick, multi }: { list: string[]; value: string; onPick: (v: string) => void; multi?: boolean }) {
   const on = value.split('|').filter(Boolean);
@@ -100,7 +100,7 @@ export function StoryStudio({ onConti }: { onConti: (to?: number) => void }) {
       const sc = makeScene(`콘티 장면 ${i + 1}`, part.length);
       return { ...sc, cuts: sc.cuts.map((c, j) => {
         const r = part[j]!, said = r.line ? parseLine(r.line) : null;
-        return { ...c, shot: r.angle, figures: r.people ?? [], place: r.place, camera: r.camera, sec: r.sec, sfx: r.sfx, bubbles: said ? layoutBubbles([said]) : [], note: r.action };
+        return { ...c, shot: r.angle, figures: r.people ?? [], ...(r.place !== undefined && { place: r.place }), ...(r.camera !== undefined && { camera: r.camera }), ...(r.sec !== undefined && { sec: r.sec }), sfx: r.sfx, bubbles: said ? layoutBubbles([said]) : [], note: r.action };
       }) };
     });
     s.updateDoc('콘티 생성', (d) => ({ ...d, scenes: [...d.scenes, ...scenes] }));
@@ -126,7 +126,7 @@ export function StoryStudio({ onConti }: { onConti: (to?: number) => void }) {
     const scenes = Array.from({ length: Math.ceil(rows.length / 6) }, (_, i) => {
       const part = rows.slice(i * 6, i * 6 + 6);
       const sc = makeScene(`콘티 장면 ${i + 1}`, part.length);
-      return { ...sc, cuts: sc.cuts.map((c, j) => ({ ...c, shot: part[j]!.shot, note: part[j]!.text, prompt: part[j]!.prompt ?? '', bubbles: part[j]!.bubbles, who: part[j]!.who, figures: [] })) };
+      return { ...sc, cuts: sc.cuts.map((c, j) => ({ ...c, shot: part[j]!.shot, note: part[j]!.text, prompt: part[j]!.prompt ?? '', bubbles: part[j]!.bubbles, ...(part[j]!.who !== undefined && { who: part[j]!.who! }), figures: [] })) };
     });
     // 그림이 없는 이전 콘티 장면은 새 결과로 바꿉니다.
     const old = (sc: { name: string; cuts: { nodes: { id: string }[] }[] }) => sc.name.startsWith('콘티 장면') && !sc.cuts.some((c) => c.nodes.some((n) => s.layers.has(n.id)));
@@ -160,19 +160,19 @@ export function StoryStudio({ onConti }: { onConti: (to?: number) => void }) {
         <b className="border-b px-3 py-2">① 이 스토리 옵션</b>
         <div className="min-h-0 flex-1 space-y-2 overflow-auto p-3">
           <div className="flex flex-wrap gap-2">{PRESETS.map(([name, p]) => <button key={name} className="rounded-full border px-2 py-1" onClick={() => set(p)}>⚡ {name}</button>)}</div>
-          <Group title="기본 기획" open>연재 분량<Chips list={F.length} value={o.length!} onPick={(length) => set({ length })} />장르<Chips list={F.genre} value={o.genre!} onPick={(genre) => set({ genre })} />이야기 유형<Chips list={F.type} value={o.type!} onPick={(type) => set({ type })} /></Group>
-          <Group title="전개·반전">반전 횟수<Chips list={F.twists} value={o.twists!} onPick={(twists) => set({ twists })} />반전 위치<Chips multi list={F.pos} value={o.pos!} onPick={(pos) => set({ pos })} /></Group>
+          <Group title="기본 기획" open>연재 분량<Chips list={F.length} value={o['length']!} onPick={(length) => set({ length })} />장르<Chips list={F.genre} value={o['genre']!} onPick={(genre) => set({ genre })} />이야기 유형<Chips list={F.type} value={o['type']!} onPick={(type) => set({ type })} /></Group>
+          <Group title="전개·반전">반전 횟수<Chips list={F.twists} value={o['twists']!} onPick={(twists) => set({ twists })} />반전 위치<Chips multi list={F.pos} value={o['pos']!} onPick={(pos) => set({ pos })} /></Group>
         </div>
         <div className="flex gap-2 px-3 pb-2"><button className={main} onClick={makeStory}>✨ 이야기 틀 만들기</button><button className="w-full rounded-md border py-1" onClick={() => copy(false)}>AI용 프롬프트 복사</button></div>
       </section>
       <section aria-label="콘티 옵션" className="flex min-h-0 flex-1 flex-col border-t-4">
         <b className="border-b px-3 py-2">② 다음 단계: 콘티 옵션</b>
         <div className="min-h-0 flex-1 space-y-2 overflow-auto p-3">
-          <Group title="매체" open><select aria-label="콘티 매체" className="w-full rounded-md border bg-card p-1" value={o.medium} onChange={(e) => set({ medium: e.target.value })}>{MEDIA.map(([g, list]) => <optgroup key={g} label={g}>{list.map((m) => <option key={m}>{m}</option>)}</optgroup>)}</select></Group>
-          <Group title="전개 템포"><Chips list={F.tempo} value={o.tempo!} onPick={(tempo) => set({ tempo })} /></Group>
-          <Group title="출력 스타일"><Chips list={F.view} value={o.view!} onPick={(view) => set({ view })} /></Group>
+          <Group title="매체" open><select aria-label="콘티 매체" className="w-full rounded-md border bg-card p-1" value={o['medium']} onChange={(e) => set({ medium: e.target.value })}>{MEDIA.map(([g, list]) => <optgroup key={g} label={g}>{list.map((m) => <option key={m}>{m}</option>)}</optgroup>)}</select></Group>
+          <Group title="전개 템포"><Chips list={F.tempo} value={o['tempo']!} onPick={(tempo) => set({ tempo })} /></Group>
+          <Group title="출력 스타일"><Chips list={F.view} value={o['view']!} onPick={(view) => set({ view })} /></Group>
           <Group title="분량" open>
-          <div className="flex gap-2"><input key={o.amount} type="number" min="1" aria-label="분량" defaultValue={o.amount} className="w-24 rounded-md border bg-card p-1" onBlur={(e) => e.currentTarget.value !== o.amount && set({ amount: e.currentTarget.value })} /><select aria-label="분량 단위" className="rounded-md border bg-card p-1" value={o.unit} onChange={(e) => set({ unit: e.target.value })}>{F.unit.map((u) => <option key={u}>{u}</option>)}</select></div>
+          <div className="flex gap-2"><input key={o['amount']} type="number" min="1" aria-label="분량" defaultValue={o['amount']} className="w-24 rounded-md border bg-card p-1" onBlur={(e) => e.currentTarget.value !== o['amount'] && set({ amount: e.currentTarget.value })} /><select aria-label="분량 단위" className="rounded-md border bg-card p-1" value={o['unit']} onChange={(e) => set({ unit: e.target.value })}>{F.unit.map((u) => <option key={u}>{u}</option>)}</select></div>
           <div>약 {cutCount(o)}컷{cutCount(o) > 100 && ' (초안은 100컷까지)'}</div>
         </Group>
           <AiSettings />

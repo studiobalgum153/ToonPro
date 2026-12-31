@@ -119,7 +119,7 @@ export function PanelButton() {
       <label className="flex gap-2">색<input type="color" value={frame.color} onChange={(e) => change({ color: e.target.value })} /></label>
       <select aria-label="칸선 모양" className="w-full rounded-md border bg-card p-1" value={frame.line} onChange={(e) => change({ line: e.target.value as Frame['line'] })}><option value="solid">실선</option><option value="rough">거친 선</option><option value="double">이중선</option></select>
       <div>칸 사이 여백은 다음 분할부터, 바깥 여백은 첫 분할에 적용됩니다.</div>
-      <button className="w-full rounded-md border py-1" onClick={() => cut && s.updateCut('분할 해제', cut.id, (c) => ({ ...c, panels: undefined }))}>분할 모두 해제</button>
+      <button className="w-full rounded-md border py-1" onClick={() => cut && s.updateCut('분할 해제', cut.id, (c) => { const next = { ...c }; delete next.panels; return next; })}>분할 모두 해제</button>
       <button className="w-full rounded-md border py-1" onClick={() => set({ mode: 'off' })}>도구 닫기</button>
     </div>}
   </>;

@@ -275,7 +275,7 @@ export function cloneCut(cut: Cut, name: string): [Cut, Map<string, string>] {
     parentId: n.parentId ? (map.get(n.parentId) ?? null) : null,
   }));
   return [
-    { ...cut, id: uid("cut"), name, done: false, nodes, marks: cut.marks?.map((m) => ({ ...m, id: uid("mark") })), bubbles: cut.bubbles.map((b) => ({ ...b, id: uid("b") })) },
+    { ...cut, id: uid("cut"), name, done: false, nodes, ...(cut.marks && { marks: cut.marks.map((m) => ({ ...m, id: uid("mark") })) }), bubbles: cut.bubbles.map((b) => ({ ...b, id: uid("b") })) },
     map,
   ];
 }
