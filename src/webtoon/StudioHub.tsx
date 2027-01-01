@@ -8,6 +8,7 @@ import { Source } from './Engine';
 import { Presets } from './studio';
 import { Gated } from './engineGate';
 import { useStudio } from './store';
+import { quickStyle, useStyles } from './StylePresets';
 import { bridged, connectBridge, rpc } from './bridge';
 
 const TABS = ['🧠 내 그림체 AI 학습', '🧑‍🎤 캐릭터 · 의상', '✨ 펜선 · 채색 · 효과', '📁 작품 · 원고 폴더'];
@@ -30,6 +31,7 @@ export function StudioHub({ mode, stage }: { mode: string; stage: number }) {
   const s = useStudio();
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState(0);
+  const styles = useStyles();
   const safe = s.doc.title.replace(/[\\/:*?"<>|]/g, '_');
   const folders: [string, string][] = [['작품 폴더', `toonpro/${safe}`], ['스타일 · 에셋 폴더', `toonpro/${safe}/_에셋_라이브러리`], ['완성본 폴더', `toonpro/${safe}/${/^\d+$/.test(s.doc.episode) ? `${s.doc.episode}회` : s.doc.episode}/02_출력_원고`]];
   const openFolder = async (path: string) => {
@@ -39,14 +41,14 @@ export function StudioHub({ mode, stage }: { mode: string; stage: number }) {
   };
   return <>
     <button type="button" className="tp-studio-btn" onClick={() => setOpen(true)}>🎨 작가 통합 자료 · AI 화풍 스튜디오</button>
-    <FloatWindow top={!(window as unknown as { tpGate?: unknown }).tpGate} open={open} title="작가 통합 자료 · AI 화풍 스튜디오" onClose={() => setOpen(false)} width={1000} height={760}>
-      {open && <div className="space-y-3 p-3 text-sm [&_button]:rounded-md [&_button]:border [&_button]:px-2 [&_button]:py-1">
+    <FloatWindow top={!(window as unknown as { tpGate?: unknown }).tpGate} open={open} title="작가 통합 자료 · AI 화풍 스튜디오" onClose={() => setOpen(false)} width={780} height={Math.min(760, Math.round(screen.availHeight * 0.85))}>
+      {open && <div className="tp-hub space-y-3 text-sm [&_button]:rounded-md [&_button]:border [&_button]:px-2 [&_button]:py-1">
         <nav className="flex flex-wrap gap-1">{TABS.map((t, i) => <button key={t} aria-pressed={tab === i} className={tab === i ? 'border-primary font-bold' : 'opacity-70'} onClick={() => setTab(i)}>{t}</button>)}
           <button className="ml-auto" onClick={() => setOpen(false)}>✕ 닫기</button></nav>
         <div hidden={tab !== 0} className="space-y-2">
           <p className="rounded-lg border p-2">① 원고 폴더 선택 → ② 화풍 유형과 집중 포인트 입력 → ③ 학습 시작</p>
           <StyleVaultCard />
-          <Gated id="lora"><LoraTrainer trained={[]} /></Gated>
+          <LoraTrainer onQuick={quickStyle} trained={styles.flatMap((x) => (x.lora ? [{ id: x.id, name: x.name, lora: x.lora }] : []))} />
         </div>
         <div hidden={tab !== 1}><Source work={s.doc.title} /></div>
         <div hidden={tab !== 2}><Presets mode={mode} stage={stage} /></div>

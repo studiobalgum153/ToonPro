@@ -1,3 +1,5 @@
+import { Hideable } from './Hideable';
+import { inScope, presetLists, presetMeta } from './configStore';
 // 8대 콘텐츠: 4-1 제작 순서, 4-2 프리셋, 9번 작품 목록, 캐릭터 일괄 캐스팅
 import { useEffect, useState } from 'react';
 import { CastSlots, useCharacters } from './Cast';
@@ -42,27 +44,31 @@ export function Presets({ mode, stage }: { mode: string; stage: number }) {
   const s = useStudio();
   const key = `${mode}:${stage}`;
   current = key;
-  const [list, setList] = useState<Map1>(() => read('tp.presets', {}));
+  const list = presetLists.use(), meta = presetMeta.use();
   const [sel, setSel] = useState<Map1>(() => read('tp.sel', {}));
-  const [del, setDel] = useState(false);
   const [casting, setCasting] = useState(false);
   const chars = useCharacters(s.doc.title);
   const [extra, setExtra] = useState<Extra>(() => read('tp.charExtra', {}));
   const items = list[key] ?? FLOW[mode]?.find((x) => x.code === stage)?.presets ?? [];
   const on = sel[key] ?? [];
-  const saveList = (next: string[]) => { const v = { ...list, [key]: next }; setList(v); write('tp.presets', v); };
+  const saveList = (next: string[]) => presetLists.set({ ...list, [key]: next });
   const saveSel = (next: string[]) => { const v = { ...sel, [key]: next }; setSel(v); write('tp.sel', v); };
   const tap = (p: string) => {
-    if (del) { saveList(items.filter((x) => x !== p)); saveSel(on.filter((x) => x !== p)); return; }
     saveSel(on.includes(p) ? on.filter((x) => x !== p) : [...on, p]);
   };
   const add = (name: string) => { const v = name.trim(); if (v && !items.includes(v)) saveList([...items, v]); };
+  // 이 단계의 프리셋 + 다른 콘텐츠에서 범위를 넓혀 둔 프리셋
+  const shown = [...new Set([
+    ...items.filter((p) => { const m = meta[`t:${key}:${p}`]; return !m?.hidden && inScope(m?.scope ?? `mode:${mode}`, mode, s.doc.title); }),
+    ...Object.entries(meta).flatMap(([id, m]) => { const [t, from, code, ...rest] = id.split(':'); const p = rest.join(':'); const k = `${from}:${code}`;
+      return t === 't' && from !== mode && Number(code) === stage && !m.hidden && m.scope && inScope(m.scope, mode, s.doc.title) && (list[k] ?? FLOW[from!]?.find((x) => x.code === stage)?.presets ?? []).includes(p) ? [p] : []; }),
+  ])];
+  const idOf = (p: string) => Object.keys(meta).find((id) => id.startsWith('t:') && id.endsWith(`:${stage}:${p}`) && !items.includes(p)) ?? `t:${key}:${p}`;
   const canCast = ['웹툰', '만화', '애니메이션', '광고', '사운드'].includes(mode) && stage === 1;
   return <>
     {canCast && <button className="tp-chip" onClick={() => setCasting(true)}>👥 캐릭터 1~N 일괄 캐스팅</button>}
-    {items.map((p) => <button key={p} className={'tp-chip ' + (on.includes(p) ? 'on' : '')} aria-pressed={on.includes(p)} onClick={() => tap(p)}><MiniIcon name={p} />{del ? '✕ ' : ''}{p}</button>)}
-    <StylePresets del={del} onTextPreset={add} />
-    <button className={'tp-chip ' + (del ? 'on' : '')} onClick={() => setDel(!del)}>삭제</button>
+    {shown.map((p) => <Hideable key={p} id={idOf(p)}><button className={'tp-chip ' + (on.includes(p) ? 'on' : '')} aria-pressed={on.includes(p)} onClick={() => tap(p)}><MiniIcon name={p} />{p}</button></Hideable>)}
+    <StylePresets mode={mode} work={s.doc.title} onTextPreset={add} />
     <FloatWindow open={casting} title="캐릭터 일괄 캐스팅" onClose={() => setCasting(false)}>
       <div className="tp-modal"><p>슬롯에 연결하면 이번 회차의 같은 번호 인물에 모두 적용됩니다. 컷에서 따로 지정한 배역은 유지됩니다.</p><CastSlots />
         {chars.filter((c) => s.doc.cast?.includes(c.id)).map((c) => <div key={c.id} className="tp-row"><b>{c.name}</b>

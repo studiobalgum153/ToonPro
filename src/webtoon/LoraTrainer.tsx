@@ -49,7 +49,7 @@ async function toTags(text: string) {
   return String((await res.json()).response).replace(/[\n()"']/g, ' ').trim();
 }
 
-export function LoraTrainer({ trained }: { trained: { id: string; name: string; lora: Lora }[] }) {
+export function LoraTrainer({ trained, onQuick }: { trained: { id: string; name: string; lora: Lora }[]; onQuick: (name: string, images: string[], line: string) => Promise<void> }) {
   const j = useSyncExternalStore((f) => { subs.add(f); return () => { subs.delete(f); }; }, () => job, () => job);
   const [name, setName] = useState('');
   const [files, setFiles] = useState<File[]>([]);
@@ -64,6 +64,23 @@ export function LoraTrainer({ trained }: { trained: { id: string; name: string; 
   useEffect(() => () => urls.forEach((u) => URL.revokeObjectURL(u)), [urls]);
   useEffect(() => setMsg(''), [j.phase]);
   const running = j.phase === 'running', grow = steps === 'grow';
+  const take = (list: FileList | null) => {
+    const next = Array.from(list ?? []).filter((f) => /^image\/(png|jpeg|webp)$/.test(f.type)).slice(0, 100);
+    if (!next.length) return;
+    setFiles(next); setRep(0);
+    const dir = next[0]!.webkitRelativePath.split('/')[0];
+    if (dir) setName((v) => v || dir);
+  };
+  const quick = async () => {
+    if (!name.trim() || !files.length) return setMsg('원고와 화풍 이름을 넣어 주세요.');
+    setStarting(true);
+    try {
+      const images = await Promise.all([files[rep]!, ...files.filter((_, i) => i !== rep).slice(0, 4)].map(preview));
+      await onQuick(name.trim(), images, [KINDS.find((k) => k[0] === kind)![1], await toTags(focus.trim())].filter((t) => t && !/[^\x00-\x7f]/.test(t)).join(', '));
+      setMsg('상단 바에 등록했습니다.');
+    } catch (e) { setMsg(`등록 실패: ${(e as Error).message}`); }
+    finally { setStarting(false); }
+  };
   const start = async () => {
     const old = grow ? trained.find((t) => t.id === growId) : undefined;
     if (grow && !old) return setMsg('추가 학습할 화풍을 골라 주세요.');
@@ -83,23 +100,28 @@ export function LoraTrainer({ trained }: { trained: { id: string; name: string; 
     finally { setStarting(false); }
   };
   return <div>
-    <p>① 화풍 모델 이름</p><input style={{ width: '100%' }} value={name} disabled={grow} onChange={(e) => setName(e.target.value)} />
-    <p>② 작품 화풍 유형</p>
-    <select value={kind} onChange={(e) => setKind(e.target.value)}>{KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
-    <p>③ 집중 학습 포인트 (선택)</p>
-    <textarea rows={2} style={{ width: '100%' }} value={focus} placeholder="거친 먹선과 짙은 그림자 강조" onChange={(e) => setFocus(e.target.value)} />
-    <p>④ 원고 폴더 (폴더째 선택, 컷 분할 후 최대 150컷 자동 선별, 현재 {files.length}장)</p>
-    <input type="file" multiple disabled={running} ref={(el) => el?.setAttribute('webkitdirectory', '')} onChange={(e) => { setFiles(Array.from(e.target.files ?? []).filter((f) => /^image\/(png|jpeg|webp)$/.test(f.type)).slice(0, 600)); setRep(0); const folder = e.target.files?.[0]?.webkitRelativePath.split('/')[0]; if (folder && !name.trim()) setName(folder); }} />
-    {!!urls.length && <p>⑤ 대표 썸네일: 그림을 눌러 지정</p>}
-    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, maxHeight: 180, overflow: 'auto' }}>{urls.map((u, i) => <img key={u} src={u} alt={`원고 ${i + 1}`} onClick={() => setRep(i)} style={{ width: 48, height: 48, objectFit: 'cover', borderRadius: 4, cursor: 'pointer', border: `3px solid ${i === rep ? '#3b82f6' : 'transparent'}` }} />)}</div>
-    <p>⑥ 학습 강도</p>
-    <select value={steps} onChange={(e) => setSteps(e.target.value)}><option value="1000">가볍게 (1000 스텝, 빠른 테스트)</option><option value="1500">표준 (1500 스텝, 권장)</option><option value="2500">정밀 (2500 스텝, 고밀도 재현)</option><option value="grow">기존 화풍에 추가 원고 누적 학습 (성장 모드)</option></select>
-    {grow && <select value={growId} onChange={(e) => setGrowId(e.target.value)}><option value="">화풍 선택</option>{trained.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>}
+    <div className="tp-two">
+      <section onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); }} onDrop={(e) => { e.preventDefault(); e.stopPropagation(); take(e.dataTransfer.files); }}>
+        <label className="tp-dropbox">원고 폴더 선택 (또는 그림 여러 장 끌어다 놓기)<br />현재 {files.length}장 · 학습 권장 15~30장
+          <input type="file" multiple disabled={running} ref={(el) => el?.setAttribute('webkitdirectory', '')} onChange={(e) => take(e.target.files)} /></label>
+        <div className="tp-thumbs">{urls.map((u, i) => <img key={u} src={u} alt={`원고 ${i + 1}`} onClick={() => setRep(i)} className={i === rep ? 'on' : ''} />)}</div>
+        {!!urls.length && <small>그림을 눌러 대표 아이콘 지정</small>}
+      </section>
+      <section>
+        <label>① 화풍 이름<input value={name} disabled={grow} onChange={(e) => setName(e.target.value)} /></label>
+        <label>② 작품 화풍 유형<select value={kind} onChange={(e) => setKind(e.target.value)}>{KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
+        <label>③ 집중 학습 포인트 (선택)<textarea rows={2} value={focus} placeholder="거친 먹선과 짙은 그림자 강조" onChange={(e) => setFocus(e.target.value)} /></label>
+        <label>④ 학습 강도<select value={steps} onChange={(e) => setSteps(e.target.value)}><option value="1000">가볍게 (1000 스텝)</option><option value="1500">표준 (1500 스텝, 권장)</option><option value="2500">정밀 (2500 스텝)</option><option value="grow">누적 학습 (성장 모드)</option></select></label>
+        {grow && <select value={growId} onChange={(e) => setGrowId(e.target.value)}><option value="">화풍 선택</option>{trained.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>}
+      </section>
+    </div>
     <p role="status">{msg || (j.phase === 'done' ? '학습 완료! 4-2에 등록했습니다.' : j.message)}</p>
     {running ? <>
       <ol style={{ paddingLeft: 18 }}>{['원고 자동 분할·리사이징', 'AI 화풍 특징 태깅', 'GPU 신경망 학습'].map((t, i) => <li key={t} style={{ fontWeight: j.step === i + 1 ? 700 : 400, opacity: j.step === i + 1 ? 1 : 0.6 }}>{t}</li>)}</ol>
       <progress max={100} value={j.pct ?? 0} style={{ width: '100%' }} /><p>{j.pct ?? 0}%{j.eta ? `, 남은 시간 약 ${j.eta}` : ''}</p>
       <button className="tp-chip" onClick={() => void rpc('loraStop').catch(() => setMsg('중단 요청을 보내지 못했습니다.'))}>학습 중단</button>
-    </> : <button className="tp-chip on" disabled={starting} onClick={() => void start()}>AI 화풍 학습 시작</button>}
+    </> : <div className="tp-two">
+      <button className="tp-chip" disabled={starting} onClick={() => void quick()}>⚡ 빠른 스타일로 즉시 등록</button>
+      <button className="tp-chip on" disabled={starting} onClick={() => void start()}>🧠 AI 화풍 정밀 학습 시작 (LoRA)</button></div>}
   </div>;
 }

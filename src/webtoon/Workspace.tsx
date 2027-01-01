@@ -3,6 +3,7 @@ import { DockGrip, StudioHub } from './StudioHub';
 import { setTargetCuts } from './workSpec';
 import { HelpMenu } from './HelpMenu';
 import { FLOW } from './studio';
+import { ModeCapsule, modeStore } from './contentModes';
 import { Gated } from './engineGate';
 import { usePrefs, Welcome } from './prefs';
 import { ProjectMenu, codes, stepName } from './studio';
@@ -78,7 +79,7 @@ function Workbench(){const s=useStudio();const [stage,setStage]=useState(0);cons
  const exportFile=async(kind:string)=>{if(!s.cut)return;setBusy(true);try{if(kind==='png')exportPng(s.cut,s.layers);else if(kind==='scene'&&s.scene)exportScenePng(s.scene,s.layers,s.ws.gap);else if(kind==='engine')await window.webtoon?.exportLayers(layersForExport(s.cut,s.layers));else await exportPsd(s.cut,s.layers,kind==='psb')}catch(e){toast.error(e instanceof Error?e.message:'내보내기에 실패했습니다.')}finally{setBusy(false)}};
  const importFile=async(f:File)=>{if(!s.cut)return;if(/\.(png|jpe?g|webp)$/i.test(f.name)){const r=new FileReader();r.onload=()=>dispatchEvent(new CustomEvent('insert-image',{detail:r.result}));r.readAsDataURL(f);return}setBusy(true);try{const items=await readPsdFile(f);const added=importedToNodes(f.name,items);for(const [id,c] of added.canvases){s.layers.set(id,c);s.touch(s.cut.id,id)}s.updateCut('PSD 가져오기',s.cut.id,c=>({...c,nodes:[...c.nodes,...added.nodes]}));toast.success('새 대상에 레이어를 가져왔습니다.')}catch(e){toast.error(e instanceof Error?e.message:'가져오기에 실패했습니다.')}finally{setBusy(false)}};
  
- const [mode,setMode]=useSaved('tp.mode','웹툰');const [picking,setPicking]=useState(false);const [editing,setEditing]=useState(false);const clickT=useRef(0);
+ const [mode,setMode]=useSaved('tp.mode','웹툰');modeStore().use();const [picking,setPicking]=useState(false);const [editing,setEditing]=useState(false);const clickT=useRef(0);
  const [w,setW]=useSaved('tp.widths',{p:200,t:220,r:270});const [swapped,setSwapped]=useSaved('tp.swap',false);const [rtab,setRtab]=useState(0);const L=usePrefs();
  useEffect(()=>{const swap=()=>setSwapped(v=>!v),reset=()=>{setSwapped(false);setW({p:200,t:220,r:270})};addEventListener('tp-swap',swap);addEventListener('tp-layout-reset',reset);return()=>{removeEventListener('tp-swap',swap);removeEventListener('tp-layout-reset',reset)}},[]);const [menu,setMenu]=useState(false);
  useEffect(()=>{const k=(e:KeyboardEvent)=>{if(e.key!=='Tab'||e.shiftKey||(e.target as HTMLElement).closest('input,select,textarea,button,[role=dialog]'))return;e.preventDefault();s.setFocus(v=>!v)};addEventListener('keydown',k);return()=>removeEventListener('keydown',k)},[s.setFocus]);
@@ -100,7 +101,7 @@ function Workbench(){const s=useStudio();const [stage,setStage]=useState(0);cons
  <div className="tp-head" style={{'--right':w.r+'px'} as CSSProperties}>
   <ProjectMenu mode={mode}/>
   <StageBar mode={mode} setMode={setMode} stage={stage} goStage={goStage} picking={picking} editing={editing} closePick={()=>setPicking(false)}/>
-  <button className={'tp-card '+(editing?'edit':'')} title="클릭: 분야 선택 · 더블클릭: 편집 모드" onClick={()=>{clearTimeout(clickT.current);clickT.current=window.setTimeout(()=>setPicking(v=>!v),220)}} onDoubleClick={()=>{clearTimeout(clickT.current);setEditing(v=>!v)}}><b>콘텐츠 모드 / {editing?'편집 중':'선택'}</b><br/>{mode}</button>
+  <ModeCapsule mode={mode} editing={editing} onPick={()=>setPicking(v=>!v)} onEdit={()=>setEditing(v=>!v)}/>
  </div>
  <div className="tp-strip"><TabBar onTabs={onTabs}/></div>
  <div className="tp-main">

@@ -5,6 +5,8 @@ import { rpc, writeLocal } from './bridge';
 import { FloatWindow } from './FloatWindow';
 import { LoraTrainer, watchLora, type Lora } from './LoraTrainer';
 import { loadMeta, saveMeta } from './storage';
+import { Hideable } from './Hideable';
+import { inScope, presetMeta } from './configStore';
 
 export type ArtStyle = { id: string; name: string; images: string[]; rep: number; thumb: string; memo: string; line: string; color: string; lora?: Lora };
 const BASE = { memo: '균일하고 깔끔한 선, 자연스러운 명암, 셀 채색', line: 'consistent line weight, clean inking', color: 'soft cel shading, balanced colors' };
@@ -115,10 +117,25 @@ async function scenes(url: string) {
   img.close();
   return out.length ? out : [url];
 }
+export function useStyles() {
+  useSyncExternalStore((f) => { subs.add(f); return () => { subs.delete(f); }; }, () => version, () => 0);
+  useEffect(() => { void load().catch(() => {}); }, []);
+  return list;
+}
+export async function removeStyle(id: string) { await load(); await commit(list.filter((x) => x.id !== id)); if (active === id) setActive(''); }
+/** 학습 없이 대표 그림으로 즉시 등록 */
+export async function quickStyle(name: string, images: string[], line: string) {
+  await load();
+  const unique = list.some((x) => folder(x.name) === folder(name)) ? `${name} ${list.length + 1}` : name;
+  const next: ArtStyle = { ...BASE, line: line || BASE.line, id: crypto.randomUUID(), name: unique, images, rep: 0, thumb: await shrink(images[0]!, 64, true) };
+  await commit([...list, next], next);
+  setActive(next.id);
+}
 const empty = (): ArtStyle => ({ id: '', name: '', images: [], rep: 0, thumb: '', ...BASE });
 export const MiniIcon = ({ name }: { name: string }) => <span aria-hidden style={{ display: 'inline-grid', placeItems: 'center', width: 18, height: 18, marginRight: 4, borderRadius: 4, verticalAlign: 'middle', fontSize: 10, color: '#fff', background: `hsl(${[...name].reduce((a, c) => a + c.charCodeAt(0), 0) % 360} 55% 42%)` }}>{name[0]}</span>;
 
-export function StylePresets({ del, onTextPreset }: { del: boolean; onTextPreset: (name: string) => void }) {
+export function StylePresets({ onTextPreset, mode = '', work = '', managerOnly = false }: { onTextPreset: (name: string) => void; mode?: string; work?: string; managerOnly?: boolean }) {
+  const meta = presetMeta.use();
   useSyncExternalStore((f) => { subs.add(f); return () => { subs.delete(f); }; }, () => version, () => 0);
   useEffect(() => { void load().catch(() => {}); watchLora(addTrained); }, []);
   const [tab, setTab] = useState(0);
@@ -126,6 +143,12 @@ export function StylePresets({ del, onTextPreset }: { del: boolean; onTextPreset
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   const [sure, setSure] = useState(false);
+  useEffect(() => {
+    if (!managerOnly) return;
+    const edit = (e: Event) => { const x = list.find((y) => y.id === (e as CustomEvent<string>).detail); if (x) open(x); };
+    addEventListener('tp-style-edit', edit);
+    return () => removeEventListener('tp-style-edit', edit);
+  }, [managerOnly]);
   const loraState = useStates().lora;
   const open = (s: ArtStyle) => { setForm(s); setTab(0); setMsg(''); setSure(false); };
   const patch = (p: Partial<ArtStyle>) => setForm((f) => f && { ...f, ...p });
@@ -134,7 +157,7 @@ export function StylePresets({ del, onTextPreset }: { del: boolean; onTextPreset
     const cut = (await Promise.all(urls.map(scenes))).flat();
     setForm((f) => f && { ...f, images: [...f.images, ...cut].slice(0, f.id ? undefined : 5) });
   };
-  const remove = async (id: string) => { await load(); await commit(list.filter((x) => x.id !== id)); if (active === id) setActive(''); };
+  const remove = removeStyle;
   const save = async (run: boolean) => {
     const f = form!, name = f.name.trim();
     if (!name) return setMsg('스타일 이름을 입력해 주세요.');
@@ -157,15 +180,14 @@ export function StylePresets({ del, onTextPreset }: { del: boolean; onTextPreset
     finally { setBusy(false); }
   };
   return <>
-    {list.map((s) => <button key={s.id} className={'tp-chip ' + (active === s.id ? 'on' : '')} aria-pressed={active === s.id} title="클릭: 적용 / 우클릭: 수정·삭제"
-      onClick={() => { if (!del) setActive(active === s.id ? '' : s.id); else if (confirm(`'${s.name}' 화풍을 삭제할까요?`)) void remove(s.id); }}
-      onContextMenu={(e) => { e.preventDefault(); open(s); }}>
-      <img src={s.thumb} alt="" style={{ display: 'inline-block', width: 18, height: 18, marginRight: 4, borderRadius: 4, verticalAlign: 'middle' }} />{del ? '✕ ' : ''}{s.name}{s.lora ? ' · LoRA' : ''}</button>)}
+    {!managerOnly && list.filter((s) => !meta[`a:${s.id}`]?.hidden && inScope(meta[`a:${s.id}`]?.scope ?? 'all', mode, work)).map((s) => <Hideable key={s.id} id={`a:${s.id}`}><button className={'tp-chip ' + (active === s.id ? 'on' : '')} aria-pressed={active === s.id} title="클릭: 적용 / 우클릭: 수정 / 꾹 누르기: 숨김"
+      onClick={() => setActive(active === s.id ? '' : s.id)} onContextMenu={(e) => { e.preventDefault(); open(s); }}>
+      <img src={s.thumb} alt="" style={{ display: 'inline-block', width: 18, height: 18, marginRight: 4, borderRadius: 4, verticalAlign: 'middle' }} />{s.name}{s.lora ? ' · LoRA' : ''}</button></Hideable>)}
     <button className="tp-chip" onClick={() => open(empty())}>+ 새 프리셋</button>
     <FloatWindow open={!!form} title="새 스타일/프리셋 등록" onClose={() => setForm(null)}>
       {form && <div className="tp-modal" onKeyDown={(e) => e.stopPropagation()} onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); }} onDrop={(e) => { e.preventDefault(); e.stopPropagation(); void addFiles(e.dataTransfer.files); }}>
         {!form.id && ['빠른 스타일 참조 (1~5장, 즉시 사용)', '작가 화풍 정밀 학습 (LoRA)'].map((t, i) => <button key={t} className={'tp-chip ' + (tab === i ? 'on' : '')} aria-pressed={tab === i} style={i === 1 && loraState === 'hidden' ? { display: 'none' } : undefined} onClick={() => setTab(i)}>{t}</button>)}
-        {tab === 1 ? <Gated id="lora"><LoraTrainer trained={list.flatMap((s) => (s.lora ? [{ id: s.id, name: s.name, lora: s.lora }] : []))} /></Gated> : <>
+        {tab === 1 ? <Gated id="lora"><LoraTrainer onQuick={quickStyle} trained={list.flatMap((s) => (s.lora ? [{ id: s.id, name: s.name, lora: s.lora }] : []))} /></Gated> : <>
         <p>① 스타일 이름</p>
         <input style={{ width: '100%' }} value={form.name} placeholder="내 고유 웹툰 화풍, 거친 액션 펜선" onChange={(e) => patch({ name: e.target.value })} />
         <p>② 작가 원고 샘플 그림 (PNG · JPG · WebP)</p>
