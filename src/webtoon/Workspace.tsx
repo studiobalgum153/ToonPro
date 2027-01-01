@@ -1,4 +1,5 @@
 import { SpecPanel } from './SpecPanel';
+import { DockGrip, StudioHub } from './StudioHub';
 import { setTargetCuts } from './workSpec';
 import { HelpMenu } from './HelpMenu';
 import { FLOW } from './studio';
@@ -124,7 +125,7 @@ function Workbench(){const s=useStudio();const [stage,setStage]=useState(0);cons
  {!empty&&!track&&['애니메이션','동영상','광고','유튜브'].includes(mode)&&<Timeline/>}
  {mode==='애니메이션'&&<Gated id="motion"><MotionTransfer/></Gated>}
  {!empty&&!track&&(mode==='사운드'||stage===5)&&<VoiceBar/>}
- <footer className={'tp-dock '+(L.startLeft?'start-left':'')}>
+ <footer className={'tp-dock '+(L.startLeft?'start-left':'')}><DockGrip/>
   <button className={'tp-chip tp-ai '+(s.dock?'on':'')} onClick={()=>dispatchEvent(new CustomEvent('tp-ai'))}><Sparkles size={14} className="inline"/> AI 허브</button>
   <nav className="tp-tools" aria-label="도구툴">
    {!empty&&stage===0&&<><button className="tp-chip" onClick={()=>dispatchEvent(new Event('tp-story'))}>스토리 작성</button><button className="tp-chip" onClick={()=>dispatchEvent(new CustomEvent('tp-conti',{detail:1}))}>콘티 만들기</button></>}
@@ -137,7 +138,7 @@ function Workbench(){const s=useStudio();const [stage,setStage]=useState(0);cons
   </nav>
   <div className="tp-corner" style={{width:w.r}}>
    <span className="tp-start">
-    <div className={'tp-glass tp-menu '+(menu?'open':'')}>
+    <div className={'tp-glass tp-menu '+(menu?'open':'')}><StudioHub mode={mode} stage={stage}/>
    <details className="tp-acc" open><summary>📁 파일 · 열기</summary><div className="tp-acc-body">
    <button onClick={()=>dispatchEvent(new Event('tp-tab-save'))}>저장</button><ImportSheet/><button onClick={()=>file.current?.click()}>PSD·PSB 가져오기</button><button onClick={()=>file.current?.click()}>이미지 가져오기</button>
    {!empty&&<button onClick={()=>dispatchEvent(new Event('tp-tab-close'))}>작업 종료</button>}

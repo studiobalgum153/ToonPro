@@ -41,7 +41,7 @@ declare global {
 const KINDS: [Kind, string][] = [['style', '스타일'], ['characters', '캐릭터'], ['outfits', '의상·아이템'], ['backgrounds', '배경']];
 const STAGES = ['전체', '콘티', '데생', '펜터치', '채색', '완성'];
 
-function Source({ work }: { work: string }) {
+export function Source({ work }: { work: string }) {
   const [kind, setKind] = useState<Kind>('style');
   const [items, setItems] = useState<Item[]>([]);
   const [form, setForm] = useState({ name: '', note: '', stage: '전체', owner: '', from: 1, to: 5 });

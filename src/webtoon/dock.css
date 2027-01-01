@@ -1,0 +1,22 @@
+/* 시작 메뉴 카테고리 색 */
+.tp-menu>details.tp-acc{--c:#38bdf8;border-left:4px solid var(--c);border-radius:8px;background:color-mix(in srgb,var(--c) 12%,transparent)}
+.tp-menu>details.tp-acc:nth-of-type(2){--c:#34d399}
+.tp-menu>details.tp-acc:nth-of-type(3){--c:#a78bfa}
+.tp-menu>details.tp-acc:nth-of-type(4){--c:#818cf8}
+.tp-menu>details.tp-acc:nth-of-type(5){--c:#2dd4bf}
+.tp-menu>details.tp-acc>summary{color:var(--c);font-weight:700}
+.tp-menu .tp-studio-btn{background:linear-gradient(135deg,#fbbf24,#d97706);color:#1c1300;font-weight:800;text-align:center;padding:10px}
+.tp-grip{cursor:grab;touch-action:none;flex:none;padding:0 8px;user-select:none}
+/* 4면 도킹 */
+:root[data-dock=top] .tp-shell>.tp-dock{order:-1}
+:root[data-dock=top] .tp-dock .tp-menu{top:calc(100% + 4px);bottom:auto;transform-origin:top right}
+:root[data-dock=left] .tp-shell{padding-left:230px}
+:root[data-dock=right] .tp-shell{padding-right:230px}
+:root:is([data-dock=left],[data-dock=right]) .tp-shell>.tp-dock{position:fixed;top:0;bottom:0;width:230px;display:flex;flex-direction:column;justify-content:flex-end;align-items:stretch;gap:6px;overflow:visible;z-index:60}
+:root[data-dock=left] .tp-shell>.tp-dock{left:0}
+:root[data-dock=right] .tp-shell>.tp-dock{right:0}
+:root:is([data-dock=left],[data-dock=right]) .tp-dock>*{flex:none;min-width:0;flex-wrap:wrap}
+:root:is([data-dock=left],[data-dock=right]) .tp-dock .tp-corner{width:auto!important;flex-direction:column}
+:root:is([data-dock=left],[data-dock=right]) .tp-dock .tp-menu{bottom:0;width:300px}
+:root[data-dock=left] .tp-dock .tp-menu{left:calc(100% + 4px);right:auto;transform-origin:bottom left}
+:root[data-dock=right] .tp-dock .tp-menu{right:calc(100% + 4px);left:auto;transform-origin:bottom right}

@@ -111,7 +111,7 @@ const repOf = (p: Profile) => {
 };
 const btn = 'rounded-lg border border-border/60 bg-card px-3 py-1.5 text-xs transition hover:-translate-y-0.5 hover:border-primary hover:shadow-md';
 
-function Board({ close }: { close: () => void }) {
+function Board({ close, target }: { close: () => void; target: HTMLElement }) {
   const { vault: v, profile: p, error: err } = useVault();
   const [view, setView] = useState<'board' | 'pair'>('board');
   const [over, setOver] = useState(-1);
@@ -196,7 +196,7 @@ function Board({ close }: { close: () => void }) {
           </div>)}
         </main>
       )}
-    </div>, document.body);
+    </div>, target);
 }
 
 // 현재 화풍의 대표 샘플을 엔진에 넘길 data URL로 변환
@@ -212,16 +212,16 @@ export async function styleRefDataUrl(key?: string) {
 
 export function StyleVaultCard() {
   const { vault: v, profile: p } = useVault();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState<HTMLElement | null>(null);
   const rep = repOf(p);
   return <div className="space-y-2 border-b p-2 text-xs">
-    <button className="group relative block h-40 w-full overflow-hidden rounded-xl border border-border/60 bg-muted shadow-sm transition hover:border-primary hover:shadow-lg" onClick={() => setOpen(true)}>
+    <button className="group relative block h-40 w-full overflow-hidden rounded-xl border border-border/60 bg-muted shadow-sm transition hover:border-primary hover:shadow-lg" onClick={(e) => setOpen(e.currentTarget.ownerDocument.body)}>
       {rep ? <img src={url(rep.blob)} alt={`${p.name} 기준 샘플`} className="h-full w-full object-cover transition duration-300 group-hover:scale-105" /> : <span className="text-muted-foreground">＋ 기준 샘플 등록</span>}
       <span className="absolute inset-x-0 bottom-0 bg-background/85 px-2 py-1 text-left font-bold">{p.rep ? '★ ' : ''}{p.name} · 샘플 보드 열기</span>
     </button>
     <select aria-label="작가 화풍 전환" className="w-full rounded-md border bg-card p-1" value={p.id} onChange={(e) => void update((s) => ({ ...s, active: e.target.value }))}>
       {v.profiles.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
     </select>
-    {open && <Board close={() => setOpen(false)} />}
+    {open && <Board target={open} close={() => setOpen(null)} />}
   </div>;
 }
