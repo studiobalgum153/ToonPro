@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { useStudio } from './store';
 import { SpecBadge } from './SpecPanel';
 import * as db from './storage';
+import { HomeBanner } from './HomeBanner';
 import { sampleDoc } from './types';
 import { folderAutosave } from './FolderSave';
 import type { Doc } from './types';
@@ -12,7 +13,7 @@ import { Button } from '@/components/ui/button';
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 
 // dirty: 마지막 저장 뒤 바뀜, fresh: 한 번도 저장하지 않은 새 작업
-interface Tab { id: string; title: string; dirty?: boolean; fresh?: boolean }
+interface Tab { id: string; title: string; dirty?: boolean; fresh?: boolean; hidden?: boolean }
 interface Saved { doc: Doc; images: [string, Blob][]; sel?: any; zoom: number }
 interface Index { open: Tab[]; recent: Tab[]; active: string }
 let opener: ((doc: Doc, images: [string, Blob][]) => Promise<void>) | null = null;
@@ -28,6 +29,7 @@ export function TabBar({ onTabs }: { onTabs: (activeId: string, empty: boolean) 
   latest.current = s;
   const [index, setIndex] = useState<Index | null>(null);
   const [busy, setBusy] = useState(false);
+  const [home, setHome] = useState(true); // 새 창은 항상 시작 홈부터
   const file = useRef<HTMLInputElement>(null);
   const [editing, setEditing] = useState<string | null>(null); // 이름을 바꾸는 탭 id
   const [closing, setClosing] = useState<Tab | null>(null); // 저장 여부를 묻는 탭
@@ -107,6 +109,7 @@ export function TabBar({ onTabs }: { onTabs: (activeId: string, empty: boolean) 
   const titled = (list: Index) => ({ ...list, open: list.open.map((t) => t.id === list.active ? { ...t, title: label(latest.current.doc) } : t) });
 
   const activate = (tab: Tab) => run(async () => {
+    setHome(false);
     if (!index || tab.id === index.active) return;
     await stash();
     const data = await db.loadMeta<Saved>(`tab:${tab.id}`);
@@ -114,7 +117,7 @@ export function TabBar({ onTabs }: { onTabs: (activeId: string, empty: boolean) 
     if (!(await db.loadMeta<Saved>(`saved:${tab.id}`))) await db.saveMeta(`saved:${tab.id}`, data);
     const base = titled(index);
     await show(data);
-    setIndex({ open: base.open.some((t) => t.id === tab.id) ? base.open : [...base.open, tab], recent: base.recent.filter((t) => t.id !== tab.id), active: tab.id });
+    setIndex({ open: base.open.some((t) => t.id === tab.id) ? base.open : [...base.open, { ...tab, hidden: false }], recent: base.recent.filter((t) => t.id !== tab.id), active: tab.id });
   });
   const add = async (doc: Doc, images: [string, Blob][], fresh = false) => {
     if (!index) throw new Error('탭 준비 전');
@@ -128,6 +131,7 @@ export function TabBar({ onTabs }: { onTabs: (activeId: string, empty: boolean) 
     await db.saveMeta(`saved:${id}`, { doc: next, images, zoom: 0.55 } satisfies Saved);
     await show({ doc: next, images, zoom: 0.55 });
     setIndex({ ...base, open: [...base.open, { id, title: label(next), fresh }], active: id });
+    setHome(false);
   };
   opener = index ? add : null;
 
@@ -187,7 +191,7 @@ export function TabBar({ onTabs }: { onTabs: (activeId: string, empty: boolean) 
   useEffect(() => { const n = () => void extra.current.blank(), o = () => extra.current.open(); addEventListener('tp-tab-new', n); addEventListener('tp-tab-open', o); return () => { removeEventListener('tp-tab-new', n); removeEventListener('tp-tab-open', o); }; }, []);
   const load = (f?: File) => f && run(async () => {
     // 이미지·PSD 등은 공용 불러오기로, 작업 파일은 아래에서 새 탭으로 엽니다.
-    if (!/\.(toon|toonpro)$/i.test(f.name)) return handleFileLoad(f);
+    if (!/\.(toon|toonpro)$/i.test(f.name)) { setHome(false); return handleFileLoad(f); }
     const data = JSON.parse(await f.text()) as { app: string; doc: Doc; images: Record<string, string> };
     if (data.app !== 'toonpro' || !data.doc?.scenes) throw new Error('format');
     await add(data.doc, await Promise.all(Object.entries(data.images).map(async ([id, url]) => [id, await (await fetch(url)).blob()] as [string, Blob])));
@@ -224,19 +228,25 @@ export function TabBar({ onTabs }: { onTabs: (activeId: string, empty: boolean) 
       {index.open.length > 0 && <button className="clip clip-save" disabled={busy} title="Ctrl+S" onClick={() => void save()}>💾 저장</button>}
       <input ref={file} type="file" accept={ACCEPT + ',.toonpro'} hidden onChange={(e) => { void load(e.target.files?.[0]); e.target.value = ''; }} />
     </div>
-    {!index.open.length && <div className="welcome">
+    {(home || !index.open.length) && <div className="welcome">
       <svg width="88" height="88" viewBox="0 0 64 64" fill="none" stroke="#7c6cf4" strokeWidth="3" strokeLinejoin="round" aria-hidden="true"><path d="M6 6h52v52H6zM6 26l52-8M30 22v36" opacity=".45" /><path d="M46 28l12 12-18 16-8 2 2-8zM46 42l-10 12" fill="var(--card)" /></svg>
       <h2>ToonPro</h2>
       <div className="launch">
         <button disabled={busy} onClick={() => void blank()}><span>✨</span>새 작품 시작하기</button>
         <button disabled={busy} onClick={() => file.current?.click()}><span>📂</span>내 컴퓨터에서 원고 불러오기</button>
+        {index.open.length > 0 && <button disabled={busy} onClick={() => setHome(false)}><span>▶</span>이어서 작업하기</button>}
       </div>
       <section className="recent" aria-label="최근 작업 열기">
         <h3>최근 작업 열기</h3>
-        {index.recent.length
-          ? index.recent.slice(0, 8).map((t) => <button key={t.id} disabled={busy} onClick={() => void activate(t)}>📁 {t.title}</button>)
+        {index.recent.some((t) => !t.hidden)
+          // 목록에서만 숨깁니다. 원고 파일과 보관본은 그대로이고, 같은 이름의 새 작업이 덮어쓰지 않습니다.
+          ? index.recent.filter((t) => !t.hidden).slice(0, 8).map((t) => <div key={t.id} className="recent-row">
+              <button disabled={busy} onClick={() => void activate(t)}>📁 {t.title}</button>
+              <button aria-label={`${t.title} 목록에서 지우기`} title="목록에서만 지우기" onClick={() => setIndex((v) => v && { ...v, recent: v.recent.map((x) => (x.id === t.id ? { ...x, hidden: true } : x)) })}>✕</button>
+            </div>)
           : <p>닫은 작업이 여기에 표시됩니다.</p>}
       </section>
+      <HomeBanner />
       <p className="brand-sign">© 2026 <b>StudioBalgum</b>. All rights reserved.</p>
     </div>}
     <AlertDialog open={!!closing} onOpenChange={(v) => { if (!v) setClosing(null); }}>

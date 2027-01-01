@@ -1,0 +1,18 @@
+/* 시작 홈: 작업 영역을 접고 환영 화면만 보여 줍니다. 상단 헤더와 작업표시줄은 유지합니다. */
+.tp-shell:has(.welcome) :is(.tp-head,.tp-main,.clips){display:none}
+.tp-shell:has(.welcome) .tp-strip{flex:1;min-height:0;overflow:auto}
+.recent-row{display:flex;align-items:center;border-bottom:1px solid var(--border)}
+.welcome .recent .recent-row button{border:0}
+.welcome .recent .recent-row button:first-child{flex:1;min-width:0}
+.tp-banner{position:relative;flex:none;width:min(720px,100%);height:120px;overflow:hidden;border:1px solid var(--border);border-radius:16px;background:var(--card);box-shadow:0 8px 24px #0004}
+.tp-banner>button{position:absolute;inset:0;text-align:left;opacity:0;pointer-events:none;transition:opacity .6s,transform .6s}
+.tp-banner>button.on{opacity:1;pointer-events:auto}
+.tp-banner.slide>button{opacity:1}
+.tp-banner.zoom>button{transform:scale(1.12)}
+.tp-banner.zoom>button.on{transform:none}
+.tp-banner img{width:100%;height:100%;object-fit:cover}
+.tp-banner span{position:absolute;inset:auto 0 0;display:grid;padding:20px 16px 14px;color:#fff;background:linear-gradient(transparent,#000c)}
+.tp-banner .dots{position:absolute;right:12px;bottom:6px;display:flex;gap:6px}
+.tp-banner .dots button{width:8px;height:8px;border-radius:50%;background:#fff7}
+.tp-banner .dots button.on{background:#fff}
+@media (prefers-reduced-motion:reduce){.tp-banner>button{transition:none}}

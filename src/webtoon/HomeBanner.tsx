@@ -1,0 +1,45 @@
+// 관제실이 올린 배너를 30초마다(창으로 돌아올 때도) 새로 받아 보여 줍니다.
+import { useEffect, useState } from 'react';
+import cfg from '../../electron/toonpro.config.json';
+import './home.css';
+
+type Banner = { enabled: boolean; effect?: 'fade' | 'slide' | 'zoom' | 'single'; seconds?: number; items: { image: string; title: string; sub: string; link: string }[] };
+const KEY = 'tp.banner';
+const web = (u: string) => /^https?:\/\//i.test(u);
+const cached = (): Banner | null => { try { return JSON.parse(localStorage.getItem(KEY) ?? 'null'); } catch { return null; } };
+
+export function HomeBanner() {
+  const [data, setData] = useState(cached);
+  const [at, setAt] = useState(0);
+  const [pause, setPause] = useState(false);
+  useEffect(() => {
+    if (!cfg.supabaseUrl || !cfg.supabaseKey) return;
+    const load = () => fetch(`${cfg.supabaseUrl}/rest/v1/rpc/get_banner`, { method: 'POST', body: '{}', signal: AbortSignal.timeout(6000),
+      headers: { apikey: cfg.supabaseKey, Authorization: `Bearer ${cfg.supabaseKey}`, 'Content-Type': 'application/json' } })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+      .then((b: Banner) => { setData(b); try { localStorage.setItem(KEY, JSON.stringify(b)); } catch { /* 저장 불가 */ } }, () => { /* 오프라인: 마지막 배너 유지 */ });
+    void load();
+    const t = setInterval(load, 30000);
+    addEventListener('focus', load);
+    return () => { clearInterval(t); removeEventListener('focus', load); };
+  }, []);
+  const items = data?.enabled ? data.items : [];
+  const effect = data?.effect ?? 'fade';
+  const count = effect === 'single' ? Math.min(1, items.length) : items.length;
+  const now = count ? at % count : 0;
+  useEffect(() => {
+    if (pause || count < 2) return;
+    const t = setTimeout(() => setAt(now + 1), Math.max(1, data?.seconds ?? 5) * 1000);
+    return () => clearTimeout(t);
+  }, [pause, count, now, data?.seconds]);
+  if (!count) return null;
+  return <section className={`tp-banner ${effect}`} aria-label="배너" onMouseEnter={() => setPause(true)} onMouseLeave={() => setPause(false)}>
+    {items.slice(0, count).map((b, i) => <button key={i} type="button" className={i === now ? 'on' : ''} tabIndex={i === now ? 0 : -1} aria-hidden={i !== now}
+      style={effect === 'slide' ? { transform: `translateX(${(i - now) * 100}%)` } : undefined}
+      onClick={() => { if (web(b.link)) window.open(b.link, '_blank', 'noopener,noreferrer'); }}>
+      {web(b.image) && <img src={b.image} alt="" />}
+      {(b.title || b.sub) && <span><b>{b.title}</b><small>{b.sub}</small></span>}
+    </button>)}
+    {count > 1 && <div className="dots">{items.map((_, i) => <button key={i} type="button" aria-label={`배너 ${i + 1}`} className={i === now ? 'on' : ''} onClick={() => setAt(i)} />)}</div>}
+  </section>;
+}

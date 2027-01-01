@@ -5,7 +5,7 @@ import { HelpMenu } from './HelpMenu';
 import { FLOW } from './studio';
 import { ModeCapsule, modeStore } from './contentModes';
 import { Gated } from './engineGate';
-import { usePrefs, Welcome } from './prefs';
+import { usePrefs } from './prefs';
 import { ProjectMenu, codes, stepName } from './studio';
 import { ScriptEditor, ExtraTool, isTrack } from './centerWork';
 import { AiHub } from './aiSystems';
@@ -107,7 +107,6 @@ function Workbench(){const s=useStudio();const [stage,setStage]=useState(0);cons
  <div className="tp-main">
   {!empty&&left.filter(([k])=>k==='p'?!L.hidePreview:!L.hideTree).map(([k,el])=><Fragment key={k}>{el}<Splitter width={w[k]} dir={1} set={n=>setW(v=>({...v,[k]:n}))}/></Fragment>)}
   <section className="tp-panel tp-canvas">
-   {empty&&<Welcome/>}
    {!empty&&stage===0&&<><ScriptEditor/><ExtraTool title="스토리 옵션 · 초안 도구"><StoryStudio key={tabId} onConti={(to)=>goStage(to??1)}/></ExtraTool></>}
    {!empty&&stage===1&&!track&&<div className="scroll"><ContiBoard key={tabId} goStage={goStage}/></div>}
    {track&&<><header>{stepName(mode,stage)} · 트랙 타임라인</header><div className="scroll"><Timeline/><VoiceBar/></div>{stage===1&&<ExtraTool title="콘티 · 캐스팅"><ContiBoard key={tabId} goStage={goStage}/></ExtraTool>}</>}

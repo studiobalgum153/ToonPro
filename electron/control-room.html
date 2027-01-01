@@ -13,9 +13,13 @@ small{color:#9aa3c0}
 <div id="login" class="card"><input id="url" placeholder="Supabase 주소"><input id="key" placeholder="anon 공개 키"><input id="email" placeholder="관리자 이메일"><input id="pw" type="password" placeholder="비밀번호"><button id="go">로그인</button></div>
 <div id="app" hidden>
 <div id="kpi"></div>
-<nav><button data-tab="users" class="on">고객·정품</button><button data-tab="eng">엔진 경로</button><button data-tab="set">공지·정책</button><button id="reload">새로고침</button></nav>
+<nav><button data-tab="users" class="on">고객·정품</button><button data-tab="eng">엔진 경로</button><button data-tab="set">공지·정책</button><button data-tab="banner">📢 배너 광고판 관리</button><button id="reload">새로고침</button></nav>
 <section id="users" class="card"><button id="add">+ 시리얼 발급</button><input id="find" placeholder="이름·지역·시리얼 검색"><div style="overflow:auto"><table id="list"></table></div></section>
 <section id="eng" class="card" hidden><h3>공개 상태 통제</h3><table id="gates"></table><h3>엔진 경로</h3><div id="engines"></div><button id="saveEng">저장·배포</button> <small>용량은 추정치이며 [URL 점검]을 누르면 실제 값으로 바뀝니다. 필수 항목은 끌 수 없습니다.</small></section>
+<section id="banner" class="card" hidden><button id="bnLoad">불러오기</button> <label><input type="checkbox" id="bnOn">배너 표시</label>
+ 전환 효과<select id="bnFx"><option value="fade">부드러운 페이드</option><option value="slide">가로 슬라이드</option><option value="zoom">줌 인/아웃</option><option value="single">고정 단일 노출</option></select>
+ 노출 시간<select id="bnPre"><option>3</option><option selected>5</option><option>8</option><option>10</option><option>15</option><option value="">직접 입력</option></select><input id="bnSec" type="number" min="1" value="5">초
+ <div id="bnList"></div><button id="bnAdd">+ 배너 추가</button> <button id="bnSave" disabled>저장·배포</button></section>
 <section id="set" class="card" hidden><label><input type="checkbox" id="on">공지 켜기</label><input id="notice" size="60" placeholder="전체 공지"><br>체험 일수<input id="days" type="number" min="0">오프라인 유예(일)<input id="off" type="number" min="1"><br><button id="saveSet">배포</button></section>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -122,4 +126,37 @@ async function engShow(){
   }
 }
 document.getElementById('engLoad').onclick=engShow;
+</script>
+<script>
+let bn=[];
+const q=(i)=>document.getElementById(i);
+function bnDraw(){
+  q('bnList').replaceChildren(...bn.map((b,i)=>{
+    const row=el('fieldset');
+    const field=(k,ph)=>el('input',{value:b[k]||'',placeholder:ph,size:40,oninput:(e)=>{b[k]=e.target.value}});
+    const move=(d)=>{const j=i+d;if(j<0||j>=bn.length)return;[bn[i],bn[j]]=[bn[j],bn[i]];bnDraw()};
+    const file=el('input',{type:'file',accept:'image/png,image/jpeg,image/webp,image/gif',onchange:async(e)=>{
+      const f=e.target.files[0];if(!f)return;
+      const name=crypto.randomUUID()+'.'+f.type.split('/')[1];
+      await must(db.storage.from('banners').upload(name,f));
+      b.image=db.storage.from('banners').getPublicUrl(name).data.publicUrl;bnDraw()}});
+    row.append(el('label',{},el('input',{type:'checkbox',checked:b.on,onchange:(e)=>{b.on=e.target.checked}}),'활성'),
+      field('image','이미지 URL (https://)'),file,field('title','제목'),field('sub','부제'),field('link','클릭 링크 (https://)'),
+      btn('▲',()=>move(-1)),btn('▼',()=>move(1)),btn('삭제',()=>{bn.splice(i,1);bnDraw()}));
+    return row;
+  }));
+}
+q('bnLoad').onclick=async()=>{
+  const {banner}=await must(db.from('settings').select('banner').eq('id',1).single());
+  bn=banner.items||[];q('bnOn').checked=!!banner.enabled;q('bnFx').value=banner.effect||'fade';q('bnSec').value=banner.seconds||5;
+  q('bnPre').value=[3,5,8,10,15].includes(banner.seconds)?String(banner.seconds):'';
+  q('bnSave').disabled=false;bnDraw();
+};
+q('bnPre').onchange=(e)=>{if(e.target.value)q('bnSec').value=e.target.value;else q('bnSec').focus()};
+q('bnSec').oninput=()=>{q('bnPre').value=''};
+q('bnAdd').onclick=()=>{bn.push({image:'',title:'',sub:'',link:'',on:true});bnDraw()};
+q('bnSave').onclick=async()=>{
+  const banner={enabled:q('bnOn').checked,effect:q('bnFx').value,seconds:Math.max(1,+q('bnSec').value||5),items:bn};
+  await must(db.from('settings').update({banner}).eq('id',1));alert('배포했습니다.');
+};
 </script>
