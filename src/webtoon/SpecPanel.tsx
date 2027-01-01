@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { useStudio } from './store';
 import { bridged, rpc, writeLocal } from './bridge';
-import { setTargetCuts } from './workSpec';
+// 저장 위치는 작업 파일, localStorage, 내 PC의 project.json뿐 (외부 서버 사용 안 함)
 
 type Kind = 'webtoon' | 'page' | 'sns' | 'video';
 export type Spec = { kind: Kind; mode: string; preset: string; w: number; h: number; count: number; per: number; gap: number; fps: number; dpi: number; gen: [number, number] };
@@ -26,7 +26,20 @@ function genSize(s: Spec): [number, number] {
   const round = (v: number) => Math.round(v / 64) * 64;
   return [round(1024 * Math.sqrt(ratio)), round(1024 / Math.sqrt(ratio))];
 }
+const local = (title: string) => `tp.spec:${title}`;
+const readLocal = (title: string): Spec | null => { try { return JSON.parse(localStorage.getItem(local(title)) ?? 'null'); } catch { return null; } };
 const file = (title: string) => `toonpro/${title.replace(/[\\/:*?"<>|]/g, '_').replace(/^\.+|[. ]+$/g, '').trim() || '제목없음'}/project.json`;
+
+// 작품 탭 옆 규격 요약
+export function SpecBadge() {
+  const spec = (useStudio().doc as { spec?: Spec }).spec;
+  if (!spec) return null;
+  const amount = spec.kind === 'webtoon' ? `${spec.count}컷` : spec.kind === 'sns' ? `${spec.count}장×${spec.per}컷` : spec.kind === 'page' ? (spec.per > 1 ? `페이지 ${spec.per}컷` : '자유 분할') : `${spec.fps}fps`;
+  const size = spec.kind === 'webtoon' ? `${spec.w}px` : `${spec.w}×${spec.h}`;
+  return <small title={spec.preset} style={{ order: 9, marginLeft: 4, padding: '0 6px', border: '1px solid currentColor', borderRadius: 999, fontSize: 10, opacity: 0.75, whiteSpace: 'nowrap' }}>{spec.preset === '직접 입력' ? '직접' : spec.preset.split(' ')[0]} {size} · {amount}</small>;
+}
+const FAV = 'tp.spec.favorites';
+const readFavorites = (): Spec[] => { try { return JSON.parse(localStorage.getItem(FAV) ?? '[]'); } catch { return []; } };
 
 export function SpecPanel({ mode }: { mode: string }) {
   const s = useStudio();
@@ -38,9 +51,12 @@ export function SpecPanel({ mode }: { mode: string }) {
   // 작품을 전환하면 저장된 규격을 불러오고, 없으면 같은 작품의 project.json을 읽는다
   useEffect(() => {
     if (saved) { setForm(saved); dispatchEvent(new CustomEvent('tp-mode', { detail: saved.mode })); return; }
+    if (!s.loaded) return;
+    const cached = readLocal(s.doc.title);
+    if (cached) { put(cached); setForm(cached); dispatchEvent(new CustomEvent('tp-mode', { detail: cached.mode })); return; }
     setForm(make(mode));
     let stale = false;
-    if (s.loaded && bridged()) void rpc('fs:read', file(s.doc.title)).then((r) => {
+    if (bridged()) void rpc('fs:read', file(s.doc.title)).then((r) => {
       if (stale) return;
       const spec: Spec = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(r.$b), (c) => c.charCodeAt(0))));
       put(spec); setForm(spec); dispatchEvent(new CustomEvent('tp-mode', { detail: spec.mode }));
@@ -49,33 +65,47 @@ export function SpecPanel({ mode }: { mode: string }) {
   }, [key, s.loaded]);
   // 저장된 규격이 없는 작품에서 콘텐츠를 바꾸면 그 종류의 메뉴로 전환
   useEffect(() => { setForm((f) => (f.mode === mode ? f : saved?.mode === mode ? saved : make(mode))); }, [mode]);
-  useEffect(() => { setTargetCuts(saved?.kind === 'webtoon' ? saved.count : saved?.kind === 'sns' ? saved.count * saved.per : 0); }, [saved]);
 
+  const [favorites, setFavorites] = useState(readFavorites);
+  const keep = (list: Spec[]) => { try { localStorage.setItem(FAV, JSON.stringify(list)); setFavorites(list); } catch { toast.error('즐겨찾기를 저장하지 못했습니다.'); } };
+  const nameOf = (f: Spec) => `${f.preset} ${f.w}×${f.h} · ${f.count}/${f.per}`;
+  const addFavorite = () => { const f = { ...form, mode, gen: genSize(form) }; keep([...favorites.filter((x) => nameOf(x) !== nameOf(f)), f]); toast.success('내 규격 즐겨찾기에 저장했습니다.'); };
   const set = (p: Partial<Spec>) => setForm((f) => ({ ...f, ...p }));
-  const apply = async () => {
-    const spec = { ...form, mode, gen: genSize(form) };
-    put(spec);
+  const apply = async (favorite?: Spec) => {
+    const base = favorite ?? { ...form, mode };
+    const spec = { ...base, gen: genSize(base) };
+    put(spec); setForm(spec);
+    dispatchEvent(new CustomEvent('tp-mode', { detail: spec.mode }));
+    dispatchEvent(new Event('tp-spec-applied'));
+    try { localStorage.setItem(local(s.doc.title), JSON.stringify(spec)); } catch { /* 저장 공간 부족: 작업 파일에는 남습니다 */ }
     try {
       if (!bridged()) throw new Error();
       await writeLocal(file(s.doc.title), JSON.stringify(spec));
       toast.success('작품 규격을 project.json에 저장했습니다.');
-    } catch { toast.success('작품 규격을 작업 파일에 적용했습니다. (project.json은 Bridge 연결 시 저장)'); }
+    } catch { toast.success('작품 규격을 이 브라우저에 저장했습니다. (project.json은 Bridge 연결 시 저장)'); }
   };
-  const num = (label: string, k: 'w' | 'h' | 'count' | 'per' | 'gap' | 'dpi', min = 1) => <label className="flex items-center justify-between gap-1">{label}
+  const num = (label: string, k: 'w' | 'h' | 'count' | 'per' | 'gap', min = 1) => <label className="flex items-center justify-between gap-1">{label}
     <input type="number" min={min} className="w-24 rounded border bg-transparent px-1" value={form[k]} onChange={(e) => set({ [k]: Math.max(min, +e.target.value || min), ...((k === 'w' || k === 'h') && { preset: '직접 입력' }) })} /></label>;
 
-  return <details className="tp-acc text-xs" open><summary>📐 작품 규격 · 컷 레이아웃 설정</summary>
-    <div className="tp-acc-body space-y-1" style={{ maxHeight: '40vh', overflow: 'auto' }}>
+  // 출판 만화는 mm로도 입력: DPI를 바꾸면 mm 크기를 유지한다
+  const mm = (label: string, k: 'w' | 'h') => <label className="flex items-center justify-between gap-1">{label}
+    <input key={`${form.preset}|${form.dpi}`} type="number" className="w-24 rounded border bg-transparent px-1" defaultValue={Math.round((form[k] / form.dpi) * 254) / 10} onBlur={(e) => { const v = +e.target.value; if (v > 0 && Math.abs(v - (form[k] / form.dpi) * 25.4) > 0.05) set({ [k]: Math.round((v / 25.4) * form.dpi), preset: '직접 입력' }); }} /></label>;
+
+  return <div className="space-y-1 p-2 text-xs [&_button]:rounded-md [&_button]:border [&_button]:px-2 [&_button]:py-1 [&_select]:rounded [&_select]:border [&_select]:bg-card">
       <select aria-label="콘텐츠 종류" value={form.kind} onChange={(e) => setForm(make(mode, e.target.value as Kind))}>{Object.entries(KINDS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select>
       <select aria-label="규격 프리셋" value={form.preset} onChange={(e) => { const p = KINDS[form.kind].presets.find((x) => x[0] === e.target.value); set(p ? { preset: p[0], w: p[1], h: p[2] } : { preset: '직접 입력' }); }}>
         {KINDS[form.kind].presets.map(([n, w]) => <option key={n} value={n}>{n} (가로 {w}px)</option>)}<option>직접 입력</option></select>
       {num('가로(px)', 'w')}{num(form.kind === 'webtoon' ? '스크롤 길이(px)' : '세로(px)', 'h')}
       {form.kind === 'webtoon' && <>{num('1화 목표 컷 수', 'count')}{num('컷 간 여백(px)', 'gap', 0)}</>}
-      {form.kind === 'page' && <>{num('DPI', 'dpi', 72)}<label className="flex justify-between">페이지당 컷 수<select value={form.per} onChange={(e) => set({ per: +e.target.value })}>{[4, 5, 6, 8].map((n) => <option key={n} value={n}>{n}컷</option>)}<option value={1}>자유 분할</option></select></label></>}
+      {form.kind === 'page' && <>{mm('가로(mm)', 'w')}{mm('세로(mm)', 'h')}<label className="flex justify-between">DPI<select value={form.dpi} onChange={(e) => { const dpi = +e.target.value; set({ dpi, w: Math.round((form.w * dpi) / form.dpi), h: Math.round((form.h * dpi) / form.dpi) }); }}>{[300, 350, 600, 1200].map((n) => <option key={n}>{n}</option>)}</select></label><label className="flex justify-between">페이지당 컷 수<select value={form.per} onChange={(e) => set({ per: +e.target.value })}>{[4, 5, 6, 8].map((n) => <option key={n} value={n}>{n}컷</option>)}<option value={1}>자유 분할</option></select></label></>}
       {form.kind === 'sns' && <>{num('1회 슬라이드 수', 'count')}{num('장당 컷 수', 'per')}</>}
       {form.kind === 'video' && <><label className="flex justify-between">프레임 속도<select value={form.fps} onChange={(e) => set({ fps: +e.target.value })}>{[12, 24, 30].map((n) => <option key={n} value={n}>{n}fps</option>)}</select></label>{num('씬당 컷 수', 'per')}</>}
       <p>AI 생성 크기: {genSize(form).join(' × ')}</p>
       <button type="button" onClick={() => void apply()}>작품 규격 적용 및 저장</button>
-    </div>
-  </details>;
+    <button type="button" onClick={addFavorite}>★ 내 규격 즐겨찾기 저장</button>
+    {favorites.map((f) => <div key={nameOf(f)} className="flex gap-1">
+      <button type="button" className="flex-1 truncate text-left" title="이 작품에 바로 적용" onClick={() => void apply(f)}>★ {nameOf(f)}</button>
+      <button type="button" aria-label="즐겨찾기 삭제" onClick={() => keep(favorites.filter((x) => x !== f))}>✕</button>
+    </div>)}
+  </div>;
 }

@@ -3,6 +3,7 @@ import { ACCEPT, handleFileLoad, listenDrop } from './fileLoad';
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useStudio } from './store';
+import { SpecBadge } from './SpecPanel';
 import * as db from './storage';
 import { sampleDoc } from './types';
 import { folderAutosave } from './FolderSave';
@@ -178,6 +179,7 @@ export function TabBar({ onTabs }: { onTabs: (activeId: string, empty: boolean) 
     const d = sampleDoc();
     const scene = d.scenes[0]!;
     const cut = scene.cuts[0]!;
+    dispatchEvent(new Event('tp-new-work'));
     await add({ ...d, title: '새 작업', episode: '1', story: '', scenes: [{ ...scene, name: '장면 1', cuts: [{ ...cut, name: '컷 1', bubbles: [] }] }] }, [], true);
   });
   const extra = useRef({ blank, open: () => file.current?.click() });
@@ -210,6 +212,7 @@ export function TabBar({ onTabs }: { onTabs: (activeId: string, empty: boolean) 
   return <div style={{ position: 'relative' }}>
     <div role="tablist" className="clips">
       {index.open.map((t) => <div key={t.id} className={'clip' + (t.id === index.active ? ' on' : '')}>
+        {t.id === index.active && <SpecBadge />}
         {editing === t.id && t.id === index.active
           ? <input autoFocus aria-label="작품 이름" defaultValue={s.doc.title} maxLength={60} style={{ width: 160, background: 'transparent', color: 'inherit' }} onFocus={(e) => e.target.select()} onBlur={(e) => rename(e.target.value)}
               onKeyDown={(e) => { if (e.nativeEvent.isComposing) return; if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { e.currentTarget.value = s.doc.title; e.currentTarget.blur(); } }} />

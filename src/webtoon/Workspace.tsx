@@ -1,4 +1,5 @@
 import { SpecPanel } from './SpecPanel';
+import { setTargetCuts } from './workSpec';
 import { HelpMenu } from './HelpMenu';
 import { FLOW } from './studio';
 import { Gated } from './engineGate';
@@ -50,7 +51,13 @@ function IconButton({label,onClick,active,disabled,children}:{label:string;onCli
 const toolIcons={brush:Brush,eraser:Eraser,lasso:Lasso,fill:PaintBucket,text:MessageSquareText,picker:Pipette,cut:PenLine,bubble:MousePointer2};
 const stages=['스토리','콘티','데생','펜선','채색','대사·효과'];
 
-function Workbench(){const s=useStudio();const [stage,setStage]=useState(0);
+function Workbench(){const s=useStudio();const [stage,setStage]=useState(0);const [ltab,setLtab]=useState(0);const fresh=useRef(false);
+  // 새 작품은 [작품 규격]부터, 기존 작품은 [레이어 트리]부터. 적용하면 레이어 트리로.
+  useEffect(()=>{const add=()=>{fresh.current=true;setLtab(1);},done=()=>setLtab(0);addEventListener('tp-new-work',add);addEventListener('tp-spec-applied',done);return()=>{removeEventListener('tp-new-work',add);removeEventListener('tp-spec-applied',done);};},[]);
+  useEffect(()=>{setLtab(fresh.current?1:0);fresh.current=false;},[s.doc.scenes[0]?.id]);
+  // 레이어 트리를 숨겨도 콘티 목표 컷 수는 현재 작품을 따른다
+  const spec=(s.doc as {spec?:{kind:string;count:number;per:number}}).spec;
+  useEffect(()=>{setTargetCuts(spec?.kind==='webtoon'?spec.count:spec?.kind==='sns'?spec.count*spec.per:0);},[spec]);
  const pro=true; // 모드 구분 없이 모든 도구를 보여줍니다.
  const [hand,setHand]=useState(false);const [hidden,setHidden]=useState(loadHidden);
  useEffect(()=>{const on=()=>setHidden(loadHidden());addEventListener('tools-changed',on);return()=>removeEventListener('tools-changed',on)},[]);
@@ -83,8 +90,8 @@ function Workbench(){const s=useStudio();const [stage,setStage]=useState(0);
  const toolBtn=(k:Tool)=>{const Icon=toolIcons[k];return <button key={k} className={'tp-chip '+(!hand&&s.tool===k&&s.pen!=='연필'?'on':'')} onClick={()=>{pick(k);if(k==='brush'&&s.pen==='연필')s.setPen('G펜')}}><Icon size={14} className="inline"/> {TOOLS[k]}</button>};
  const main:Tool[]=stage===2?['eraser','lasso']:stage===3?['brush','eraser','lasso']:stage===4?['fill','brush','picker','eraser']:['text','bubble','brush','eraser'];const rest=(Object.keys(TOOLS) as Tool[]).filter(k=>!main.includes(k));
  const pencilBtn=<button key="pencil" className={'tp-chip '+(!hand&&s.tool==='brush'&&s.pen==='연필'?'on':'')} onClick={pencil}><Pencil size={14} className="inline"/> 연필</button>;
- const preview=<section key="p" className="tp-panel side" style={{width:w.p}}><header>미리보기<button onClick={()=>setSwapped(v=>!v)} aria-label="미리보기와 레이어 트리 자리 바꾸기"><ArrowLeftRight size={14}/></button></header><div className="scroll"><Preview/></div><SpecPanel mode={mode}/></section>;
- const tree=<section key="t" className="tp-panel side" style={{width:w.t}}><header>레이어 트리<button onClick={()=>setSwapped(v=>!v)} aria-label="자리 바꾸기"><ArrowLeftRight size={14}/></button></header><div className="scroll"><Tree/></div></section>;
+ const preview=<section key="p" className="tp-panel side" style={{width:w.p}}><header>미리보기<button onClick={()=>setSwapped(v=>!v)} aria-label="미리보기와 레이어 트리 자리 바꾸기"><ArrowLeftRight size={14}/></button></header><div className="scroll"><Preview/></div></section>;
+ const tree=<section key="t" className="tp-panel side" style={{width:w.t}}><header><span className="tp-tabs">{['레이어 트리','작품 규격'].map((t,i)=><button key={t} className={ltab===i?'on':''} aria-pressed={ltab===i} onClick={()=>setLtab(i)}>{t}</button>)}</span><button onClick={()=>setSwapped(v=>!v)} aria-label="자리 바꾸기"><ArrowLeftRight size={14}/></button></header><div className="scroll"><div hidden={ltab!==0}><Tree/></div><div hidden={ltab!==1}><SpecPanel mode={mode}/></div></div></section>;
  const left=swapped?[['t',tree],['p',preview]] as const:[['p',preview],['t',tree]] as const;
  return <div className={'tp-shell '+(s.focus?'focus':'')}>
  <TaskBar/>
