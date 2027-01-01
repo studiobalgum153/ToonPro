@@ -1,0 +1,36 @@
+/* 전체 프로그램 테마 10종 (ThemeButton.tsx가 html[data-tp-theme]를 바꿉니다) */
+:root{--bg-app:#101218;--bg-panel:#1a1d26;--bg-header:#0c0e13;--bg-card:#232734;--bg-hover:#2d3242;--border-color:#353a4a;--text-primary:#eef0f6;--text-secondary:#a9b0c0;--accent-color:#5b8cff;--on-accent:#0a0f1f;}
+:root[data-tp-theme="midnight"]{--bg-app:#101218;--bg-panel:#1a1d26;--bg-header:#0c0e13;--bg-card:#232734;--bg-hover:#2d3242;--border-color:#353a4a;--text-primary:#eef0f6;--text-secondary:#a9b0c0;--accent-color:#5b8cff;--on-accent:#0a0f1f;}
+:root[data-tp-theme="gray"]{--bg-app:#3c3c3c;--bg-panel:#484848;--bg-header:#333333;--bg-card:#545454;--bg-hover:#626262;--border-color:#6c6c6c;--text-primary:#f4f4f4;--text-secondary:#cfcfcf;--accent-color:#d6d6d6;--on-accent:#1c1c1c;}
+:root[data-tp-theme="daylight"]{--bg-app:#f5f7fa;--bg-panel:#ffffff;--bg-header:#ffffff;--bg-card:#ffffff;--bg-hover:#eaf0f8;--border-color:#d5dbe5;--text-primary:#14171f;--text-secondary:#525b6b;--accent-color:#1d6fe0;--on-accent:#ffffff;}
+:root[data-tp-theme="cupertino"]{--bg-app:#dfe2e8;--bg-panel:#f4f5f8;--bg-header:#eceef2;--bg-card:#fbfbfd;--bg-hover:#e1e4ea;--border-color:#c9ccd4;--text-primary:#1d1d1f;--text-secondary:#55555c;--accent-color:#0066d6;--on-accent:#ffffff;}
+:root[data-tp-theme="oneui"]{--bg-app:#eef1f7;--bg-panel:#ffffff;--bg-header:#eef1f7;--bg-card:#ffffff;--bg-hover:#e3e9fb;--border-color:#d8deea;--text-primary:#101522;--text-secondary:#505a70;--accent-color:#3561e6;--on-accent:#ffffff;}
+:root[data-tp-theme="mint"]{--bg-app:#e6f7f1;--bg-panel:#f6fdfa;--bg-header:#d3f0e6;--bg-card:#ffffff;--bg-hover:#d6f2e8;--border-color:#b5ded0;--text-primary:#0f2e26;--text-secondary:#3f655a;--accent-color:#0b7a5f;--on-accent:#ffffff;}
+:root[data-tp-theme="pastel"]{--bg-app:#f6eefb;--bg-panel:#fffaf8;--bg-header:#f0e2f8;--bg-card:#ffffff;--bg-hover:#fde8df;--border-color:#e3d0ec;--text-primary:#33243f;--text-secondary:#6a5678;--accent-color:#7c4cb8;--on-accent:#ffffff;}
+:root[data-tp-theme="pop"]{--bg-app:#fff6d6;--bg-panel:#fffdf4;--bg-header:#ffd84d;--bg-card:#ffffff;--bg-hover:#ffe6f0;--border-color:#f0c94a;--text-primary:#221a2e;--text-secondary:#5c4f68;--accent-color:#c81e63;--on-accent:#ffffff;}
+:root[data-tp-theme="comic"]{--bg-app:#eadfc4;--bg-panel:#f5edd9;--bg-header:#e6d8b6;--bg-card:#fbf6e8;--bg-hover:#e5d7b4;--border-color:#3a342b;--text-primary:#151311;--text-secondary:#534b3f;--accent-color:#151311;--on-accent:#fbf6e8;}
+:root[data-tp-theme="cyber"]{--bg-app:#070b22;--bg-panel:#0e1536;--bg-header:#0a0f2c;--bg-card:#151e47;--bg-hover:#222a5e;--border-color:#38408a;--text-primary:#e8f3ff;--text-secondary:#9fb2e0;--accent-color:#22e0ff;--on-accent:#04142a;}
+:root:root:root:root:root[data-tp-theme],:root[data-tp-theme] .tp-shell,:root[data-tp-theme] [role=dialog],:root[data-tp-theme] [role=alertdialog]{
+ --background:var(--bg-app);--foreground:var(--text-primary);--card:var(--bg-panel);--card-foreground:var(--text-primary);
+ --popover:var(--bg-card);--popover-foreground:var(--text-primary);--muted:var(--bg-card);--muted-foreground:var(--text-secondary);
+ --secondary:var(--bg-card);--secondary-foreground:var(--text-primary);--accent:var(--bg-hover);--accent-foreground:var(--text-primary);
+ --primary:var(--accent-color);--primary-foreground:var(--on-accent);--border:var(--border-color);--input:var(--border-color);--ring:var(--accent-color);
+ --desk:var(--bg-app);--blue-soft:var(--bg-hover);color:var(--text-primary)}
+:root[data-tp-theme]{color-scheme:light}
+:root.dark[data-tp-theme]{color-scheme:dark}
+:root[data-tp-theme] body,:root[data-tp-theme] .tp-shell{background:var(--bg-app);color:var(--text-primary)}
+:root[data-tp-theme] .tp-top,:root[data-tp-theme] .app-header{background:var(--bg-header);color:var(--text-primary);border-bottom:1px solid var(--border-color)}
+:root[data-tp-theme] .tp-dock{background:var(--bg-header)}
+*{scrollbar-color:var(--border-color) var(--bg-panel)}
+.theme-pick{position:relative}
+.theme-pick button{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.theme-pick>button{border:1px solid var(--border-color);border-radius:6px;padding:3px 8px;background:var(--bg-card);color:var(--text-primary)}
+.theme-list{position:absolute;right:0;top:calc(100% + 4px);z-index:2000;width:210px;max-height:70vh;overflow:auto;padding:6px;border:1px solid var(--border-color);border-radius:10px;background:var(--bg-card);color:var(--text-primary)}
+.theme-list small{display:block;padding:6px 6px 2px;color:var(--text-secondary)}
+.theme-list button{width:100%;padding:5px 6px;border-radius:6px}
+.theme-list button:hover,.theme-list [aria-pressed=true]{background:var(--bg-hover)}
+.theme-chip{width:14px;height:14px;flex:none;border-radius:50%;border:1px solid var(--border-color)}
+/* 모던 OS · 만화 테마 고유 모양 */
+:root[data-tp-theme=cupertino] :is(.tp-top,.tp-dock,.tp-glass,.tp-panel){background:color-mix(in srgb,var(--bg-panel) 72%,transparent);backdrop-filter:blur(20px) saturate(1.6)}
+:root[data-tp-theme=oneui] :is(.tp-panel,.tp-card,.tp-glass,.tp-chip,.tp-menu button){border-radius:18px}
+:root[data-tp-theme=comic] :is(.tp-panel,.tp-card,.tp-glass){border:2px solid var(--border-color)}

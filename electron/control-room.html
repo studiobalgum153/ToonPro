@@ -103,3 +103,23 @@ $('saveEng').onclick=async()=>{
 };
 admin.config().then((c)=>{$('url').value=c.url;$('key').value=c.key});
 </script>
+<h2>추가 엔진 배포·승인</h2><button id="engLoad">엔진 목록 불러오기</button><div id="engList"></div>
+<script>
+async function engShow(){
+  if(!db)return alert('먼저 로그인해 주세요.');
+  const {data,error}=await db.from('engines').select('*').order('id');
+  if(error)return alert(error.message);
+  const box=document.getElementById('engList');box.replaceChildren();
+  const set=async(id,v)=>{const r=await db.from('engines').update(v).eq('id',id);if(r.error)alert(r.error.message);engShow()};
+  for(const e of data){
+    const row=document.createElement('p');row.append(e.name+' ');
+    const btn=(t,f)=>{const b=document.createElement('button');b.textContent=t;b.onclick=f;row.append(b,' ')};
+    btn('노출: '+(e.enabled?'켜짐':'꺼짐'),()=>set(e.id,{enabled:!e.enabled}));
+    btn(e.locked?'승인 코드 필요':'전체 공개',()=>set(e.id,{locked:!e.locked}));
+    btn('코드 생성',()=>set(e.id,{code:String(crypto.getRandomValues(new Uint32Array(1))[0]%1000000).padStart(6,'0')}));
+    if(e.code)btn(e.code+' 복사',()=>navigator.clipboard.writeText(e.code));
+    box.append(row);
+  }
+}
+document.getElementById('engLoad').onclick=engShow;
+</script>

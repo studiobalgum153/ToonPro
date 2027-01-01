@@ -341,8 +341,6 @@ input[type=range] { height:3px; accent-color:var(--primary); cursor:pointer; }
 .clips .clip-x { padding:0 4px; }
 
 /* 모든 안내 창은 어두운 배경 + 밝은 글씨 */
-[role=dialog], [role=alertdialog] { --background:#1e2026; --foreground:#f3f3f3; --card:#262931; --card-foreground:#f3f3f3; --popover:#1e2026; --popover-foreground:#f3f3f3; --muted:#2e323b; --muted-foreground:#b9bdc7; --border:#464b57; color:#f3f3f3; color-scheme:dark; }
-[role=dialog] > div, [role=alertdialog] { color:#f3f3f3; }
 
 /* 작업 탭 저장 표시와 환영 화면 */
 .clips .clip-dot { margin-left:6px; font-size:9px; color:var(--primary); }

@@ -150,7 +150,7 @@ function Workbench(){const s=useStudio();const [stage,setStage]=useState(0);cons
    </div></details>
    <details className="tp-acc"><summary>🎬 편집 · 보기</summary><div className="tp-acc-body">
    <StoryPanel/><BatchModal work={s.doc.title}/><button onClick={()=>s.setScriptOpen(true)}>대사 배분</button><button onClick={()=>s.setRefOpen(v=>!v)}>참고 이미지</button><button onClick={()=>setOverview(true)}>컷 조감도</button>
-   <label className="tp-switch"><input type="checkbox" role="switch" checked={s.ws.phone} onChange={e=>s.patchWs({phone:e.target.checked})}/> 휴대폰 미리보기</label><label className="tp-switch"><input type="checkbox" role="switch" checked={s.ws.autosave} onChange={e=>s.patchWs({autosave:e.target.checked})}/> 자동 저장</label>
+   <label className="tp-toggle"><span>휴대폰 미리보기</span><input type="checkbox" role="switch" checked={s.ws.phone} onChange={e=>s.patchWs({phone:e.target.checked})}/></label><label className="tp-toggle"><span>자동 저장</span><input type="checkbox" role="switch" checked={s.ws.autosave} onChange={e=>s.patchWs({autosave:e.target.checked})}/></label>
    </div></details>
    <details className="tp-acc"><summary>⚙️ 작업 환경 · 단축키</summary><div className="tp-acc-body">
    <Settings/><KeyPreset/><InstallButton/><button onClick={s.saveWorkspace}>작업 환경 저장</button>

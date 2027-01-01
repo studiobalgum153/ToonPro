@@ -1,7 +1,7 @@
 /* 하단 [☰ 시작] 아코디언 메뉴: 뒤 패널이 비치지 않는 다크 카드 */
-.tp-menu.tp-glass{background:rgb(24 24 27/.98);color:#f4f4f5;color-scheme:dark;align-content:start;gap:4px}
-.tp-menu select,.tp-menu input:not([type=checkbox]){background:#27272a;color:#f4f4f5}
-.tp-acc{border-bottom:1px solid #3f3f46}
+.tp-menu.tp-glass{background:var(--bg-panel);color:var(--text-primary);align-content:start;gap:4px}
+.tp-menu select,.tp-menu input:not([type=checkbox]){background:var(--bg-card);color:var(--text-primary)}
+.tp-acc{border-bottom:1px solid var(--bg-hover)}
 .tp-acc:last-child{border-bottom:0}
 .tp-acc>summary{cursor:pointer;padding:8px 6px;font-weight:700;list-style:none;display:flex;justify-content:space-between}
 .tp-acc>summary::-webkit-details-marker{display:none}
@@ -9,10 +9,12 @@
 .tp-acc[open]>summary::after{content:'▾'}
 .tp-acc-body{display:grid;gap:2px;padding:0 0 8px}
 .tp-acc-grid{grid-template-columns:1fr 1fr;gap:4px}
-.tp-menu .tp-acc-grid button{text-align:center;background:#3f3f46}
-.tp-menu .tp-switch{display:flex;flex-direction:row-reverse;justify-content:space-between;align-items:center;padding:6px 10px}
-.tp-switch input{appearance:none;width:32px;height:18px;border-radius:9px;background:#52525b;position:relative;cursor:pointer}
-.tp-switch input::after{content:'';position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;transition:left .15s}
-.tp-switch input:checked{background:#22c55e}
-.tp-switch input:checked::after{left:16px}
+.tp-menu .tp-acc-grid button{text-align:center;background:var(--bg-hover)}
 .tp-top-tools{display:flex;align-items:center;gap:8px}
+.tp-menu .tp-toggle{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:12px;width:100%;box-sizing:border-box;padding:6px 10px}
+.tp-toggle span{white-space:nowrap;flex-shrink:0}
+.tp-menu .tp-toggle input{appearance:none;flex:0 0 36px;width:36px;height:20px;margin:0;border:0;padding:0;border-radius:10px;background:var(--border-color);position:relative;cursor:pointer}
+.tp-toggle input::before{content:none}
+.tp-toggle input::after{content:'';position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px #0006;transition:left .15s}
+.tp-menu .tp-toggle input:checked{background:var(--accent-color)}
+.tp-toggle input:checked::after{left:18px}

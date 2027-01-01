@@ -10,7 +10,7 @@ function mirror(to: Document) {
   to.head.replaceChildren(...[...document.querySelectorAll('style,link[rel="stylesheet"]')].map((n) => to.importNode(n, true)));
   for (const a of [...document.documentElement.attributes]) to.documentElement.setAttribute(a.name, a.value);
   to.body.className = document.body.className;
-  to.body.style.cssText = 'margin:0;background:#1e2026;color:#f3f3f3;color-scheme:dark;overflow:auto';
+  to.body.style.cssText = 'margin:0;background:var(--bg-panel);color:var(--text-primary);overflow:auto';
 }
 
 export function FloatWindow({ open, title, onClose, onWindow, width = 480, height = 620, top = false, children }: {
