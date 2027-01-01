@@ -35,4 +35,13 @@ describe('웹 관리자 확인', () => {
     await screen.findByText('비밀번호가 다릅니다. 5번 틀리면 1분간 잠깁니다.');
     expect(screen.queryByRole('dialog', { name: '제작자 관제실' })).not.toBeInTheDocument();
   });
+  it('웹 확인 요청이 실패하면 관제실을 열지 않고 재시도를 허용한다', async () => {
+    check.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(true); open();
+    fireEvent.change(screen.getByLabelText('관리자 비밀번호'), { target: { value: 'test-only' } });
+    fireEvent.click(screen.getByRole('button', { name: /^확인$/ }));
+    await screen.findByText('비밀번호 확인에 실패했습니다. 인터넷 연결을 확인하고 다시 시도하세요.');
+    expect(screen.queryByRole('dialog', { name: '제작자 관제실' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^확인$/ }));
+    await screen.findByRole('dialog', { name: '제작자 관제실' });
+  });
 });

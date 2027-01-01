@@ -149,7 +149,7 @@ export function StylePresets({ onTextPreset, mode = '', work = '', managerOnly =
     addEventListener('tp-style-edit', edit);
     return () => removeEventListener('tp-style-edit', edit);
   }, [managerOnly]);
-  const loraState = useStates().lora;
+  const loraState = useStates()['lora'];
   const open = (s: ArtStyle) => { setForm(s); setTab(0); setMsg(''); setSure(false); };
   const patch = (p: Partial<ArtStyle>) => setForm((f) => f && { ...f, ...p });
   const addFiles = async (files: FileList | null) => {

@@ -15,8 +15,8 @@ const TABS = ['🧠 내 그림체 AI 학습', '🧑‍🎤 캐릭터 · 의상',
 
 /** 작업표시줄 손잡이: 끌어서 놓은 곳에서 가장 가까운 가장자리에 도킹 */
 export function DockGrip() {
-  const dock = (side: string) => { document.documentElement.dataset.dock = side; localStorage.setItem('tp.dock', side); };
-  useEffect(() => { document.documentElement.dataset.dock = localStorage.getItem('tp.dock') ?? 'bottom'; }, []);
+  const dock = (side: string) => { document.documentElement.dataset['dock'] = side; localStorage.setItem('tp.dock', side); };
+  useEffect(() => { document.documentElement.dataset['dock'] = localStorage.getItem('tp.dock') ?? 'bottom'; }, []);
   const drop = (e: PointerEvent) => {
     const x = e.clientX / innerWidth, y = e.clientY / innerHeight;
     const edges: [string, number][] = [['left', x], ['right', 1 - x], ['top', y], ['bottom', 1 - y]];
