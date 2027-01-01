@@ -35,3 +35,5 @@ use the editor.
 - Store manuscript metadata and layer images together in IndexedDB transactions, never automatically upload them; offline-first ownership is the project's requirement.
 - Layer order is bottom-to-top in the model and top-to-bottom in the tree UI; rendering and PSD export must follow the model.
 - Offline support uses vite-plugin-pwa (generateSW) and src/pwa.ts is the only service-worker registrar; it never registers in dev, iframes or Lovable previews, so previews cannot serve stale code.
+
+- Web and Electron reuse electron/control-room.html; the web password unlock is UI-only and all control-room data remains protected by administrator authentication and RLS.
