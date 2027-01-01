@@ -68,7 +68,7 @@ const local = {
   'fs:open': async (rel) => { const p = safe(rel); fs.mkdirSync(p, { recursive: true }); return shell.openPath(p); },
   progress: () => progress,
   version: () => app.getVersion(),
-  deviceId: () => { const os = require('os'); return require('crypto').createHash('sha256').update([os.hostname(), os.cpus()[0]?.model, ...Object.values(os.networkInterfaces()).flat().filter((n) => !n.internal).map((n) => n.mac).sort()].join('|')).digest('hex'); },
+  deviceId: () => require('./license.cjs').deviceCode(), // 정품 인증과 같은 값
 };
 const revive = (_, v) => (v && typeof v.$b === 'string' ? Buffer.from(v.$b, 'base64') : v);
 

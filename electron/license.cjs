@@ -82,4 +82,4 @@ async function gate() {
     win.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(PAGE));
   });
 }
-module.exports = { gate, verify };
+module.exports = { gate, verify, deviceCode };

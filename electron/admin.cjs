@@ -28,3 +28,4 @@ ipcMain.handle('tp:check-url', async (_e, url) => {
   } catch { return '연결 실패'; }
 });
 ipcMain.handle('tp:notice', () => require('./cloud.cjs').notice());
+ipcMain.handle('tp:device-code', () => require('./license.cjs').deviceCode());

@@ -14,3 +14,4 @@ contextBridge.exposeInMainWorld('tp', Object.fromEntries(['status', 'openEngine'
 contextBridge.exposeInMainWorld('tpProgress', fn => { const h = (_, v) => fn(v); ipc.on('tp:progress', h); return () => ipc.off('tp:progress', h); });
 
 contextBridge.exposeInMainWorld('tpAdmin', { open: (password) => ipc.invoke('tp:admin-open', password), notice: () => ipc.invoke('tp:notice') });
+contextBridge.exposeInMainWorld('tpDevice', () => ipc.invoke('tp:device-code'));
