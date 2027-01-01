@@ -8,6 +8,11 @@ input,select,button{padding:7px 9px;margin:2px;border-radius:8px;border:1px soli
 table{width:100%;border-collapse:collapse}td,th{padding:6px;border-bottom:1px solid #ffffff14;text-align:left}
 .eng{display:grid;grid-template-columns:30px 1fr 90px;gap:8px;align-items:center;margin-bottom:10px}.badge{background:#3b4278;border-radius:99px;padding:3px 9px;font-size:12px;text-align:center}
 small{color:#9aa3c0}
+body{box-sizing:border-box;width:94vw;max-width:1080px;margin:0 auto;padding:24px}
+section{overflow-x:auto}
+#bnList{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:12px;margin:12px 0}
+.bncard{display:flex;flex-wrap:wrap;gap:4px;align-items:center;min-width:0;border:1px solid #555;border-radius:10px;padding:10px}
+.bncard input:not([type=checkbox]){box-sizing:border-box;width:100%;min-width:0}
 </style>
 <h1>🛰 ToonPro 본사 중앙 관제 센터</h1>
 <div id="login" class="card"><input id="url" placeholder="Supabase 주소"><input id="key" placeholder="anon 공개 키"><input id="email" placeholder="관리자 이메일"><input id="pw" type="password" placeholder="비밀번호"><button id="go">로그인</button></div>
@@ -132,7 +137,7 @@ let bn=[];
 const q=(i)=>document.getElementById(i);
 function bnDraw(){
   q('bnList').replaceChildren(...bn.map((b,i)=>{
-    const row=el('fieldset');
+    const row=el('fieldset',{className:'bncard'},el('legend',{textContent:(i+1)+'번 배너'+(b.preset?' (기본 디자인: '+b.preset+')':'')}));
     const field=(k,ph)=>el('input',{value:b[k]||'',placeholder:ph,size:40,oninput:(e)=>{b[k]=e.target.value}});
     const move=(d)=>{const j=i+d;if(j<0||j>=bn.length)return;[bn[i],bn[j]]=[bn[j],bn[i]];bnDraw()};
     const file=el('input',{type:'file',accept:'image/png,image/jpeg,image/webp,image/gif',onchange:async(e)=>{
@@ -148,7 +153,7 @@ function bnDraw(){
 }
 q('bnLoad').onclick=async()=>{
   const {banner}=await must(db.from('settings').select('banner').eq('id',1).single());
-  bn=banner.items||[];q('bnOn').checked=!!banner.enabled;q('bnFx').value=banner.effect||'fade';q('bnSec').value=banner.seconds||5;
+  bn=banner.items?.length?banner.items:(await must(db.rpc('default_banners'))).map((x)=>({...x}));q('bnOn').checked=!!banner.enabled;q('bnFx').value=banner.effect||'fade';q('bnSec').value=banner.seconds||5;
   q('bnPre').value=[3,5,8,10,15].includes(banner.seconds)?String(banner.seconds):'';
   q('bnSave').disabled=false;bnDraw();
 };

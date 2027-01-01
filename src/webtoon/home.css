@@ -16,3 +16,14 @@
 .tp-banner .dots button{width:8px;height:8px;border-radius:50%;background:#fff7}
 .tp-banner .dots button.on{background:#fff}
 @media (prefers-reduced-motion:reduce){.tp-banner>button{transition:none}}
+.tp-banner>button{color:#fff;background:linear-gradient(115deg,#1b2030,#30384f)}
+.tp-banner>button.preset-toonpro{background:radial-gradient(circle at 85% 30%,#7c3aed99,transparent 55%),linear-gradient(115deg,#070b24,#122a5c 60%,#2a1660)}
+.tp-banner>button.preset-balgum{background:repeating-conic-gradient(from 0deg at 88% 50%,#ffc85722 0 8deg,transparent 8deg 20deg),linear-gradient(115deg,#241608,#5a3a0c 65%,#b87812)}
+.tp-banner>button.preset-scrap{background:linear-gradient(115deg,#0b0f11,#1d2a2b 45%,#07553d)}
+.tp-banner span{line-height:1.3}
+.tp-banner b{font-size:15px;word-break:keep-all}
+.tp-banner small{font-size:11px;word-break:keep-all}
+.tp-banner [class^=preset-] span{inset:0 110px 0 0;align-content:center;gap:4px;padding:22px 16px 10px;background:none}
+.tp-banner .badge{position:absolute;left:16px;top:7px;font-style:normal;font-size:9px;font-weight:800;letter-spacing:1px;padding:1px 7px;border-radius:9px;color:#241a00;background:linear-gradient(90deg,#f7e08a,#c9962c)}
+.tp-banner svg{position:absolute;right:14px;top:14px;width:88px;height:88px;filter:drop-shadow(0 0 6px currentColor)}
+@media (max-width:520px){.tp-banner svg,.tp-banner small{display:none}.tp-banner [class^=preset-] span{right:0}}
