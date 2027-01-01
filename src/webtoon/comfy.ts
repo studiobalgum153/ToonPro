@@ -87,7 +87,10 @@ export const webTp = {
     const vision = options('CLIPVisionLoader', 'clip_name').find((m) => /ViT-H/i.test(m));
     // 인물이 둘 이상이면 얼굴이 섞이지 않도록 화면을 좌우로 나눠 각자에게 적용합니다.
   const faces = refs.filter((r) => r.face);
-  const { width, height } = w[4].inputs;
+  // 작품 규격 비율을 적용하되 화소 수는 이 PC 사양에 맞춘다
+    const size = (q as { size?: number[] }).size;
+    if (size) { const k = Math.sqrt((w[4].inputs.width * w[4].inputs.height) / (size[0]! * size[1]!)); w[4].inputs.width = Math.round(size[0]! * k / 64) * 64; w[4].inputs.height = Math.round(size[1]! * k / 64) * 64; }
+    const { width, height } = w[4].inputs;
   const region = (i: number) => {
     const part = Math.floor(width / faces.length);
     const none = add('SolidMask', { value: 0, width, height });

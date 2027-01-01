@@ -1,3 +1,4 @@
+import { targetCuts } from './workSpec';
 import { dialogueStyle } from './StyleVault';
 // 콘티 생성 AI: 오프라인(Ollama 등 내 PC)과 온라인 서비스를 같은 방식(OpenAI 호환)으로 부릅니다.
 import { useState } from 'react';
@@ -37,6 +38,7 @@ export function parseRows(text: string): Row[] {
 }
 
 export async function generateConti(story: string, opt: Record<string, string>, count: number): Promise<Row[]> {
+  count = targetCuts(count);
   const s = load(), a = s[s.mode];
   if (!a.model) throw new Error('AI 설정에서 모델 이름을 넣어 주세요.');
   const res = await fetch(`${base(a)}/chat/completions`, {

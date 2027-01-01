@@ -1,3 +1,4 @@
+import { SpecPanel } from './SpecPanel';
 import { HelpMenu } from './HelpMenu';
 import { FLOW } from './studio';
 import { Gated } from './engineGate';
@@ -82,7 +83,7 @@ function Workbench(){const s=useStudio();const [stage,setStage]=useState(0);
  const toolBtn=(k:Tool)=>{const Icon=toolIcons[k];return <button key={k} className={'tp-chip '+(!hand&&s.tool===k&&s.pen!=='연필'?'on':'')} onClick={()=>{pick(k);if(k==='brush'&&s.pen==='연필')s.setPen('G펜')}}><Icon size={14} className="inline"/> {TOOLS[k]}</button>};
  const main:Tool[]=stage===2?['eraser','lasso']:stage===3?['brush','eraser','lasso']:stage===4?['fill','brush','picker','eraser']:['text','bubble','brush','eraser'];const rest=(Object.keys(TOOLS) as Tool[]).filter(k=>!main.includes(k));
  const pencilBtn=<button key="pencil" className={'tp-chip '+(!hand&&s.tool==='brush'&&s.pen==='연필'?'on':'')} onClick={pencil}><Pencil size={14} className="inline"/> 연필</button>;
- const preview=<section key="p" className="tp-panel side" style={{width:w.p}}><header>미리보기<button onClick={()=>setSwapped(v=>!v)} aria-label="미리보기와 레이어 트리 자리 바꾸기"><ArrowLeftRight size={14}/></button></header><div className="scroll"><Preview/></div></section>;
+ const preview=<section key="p" className="tp-panel side" style={{width:w.p}}><header>미리보기<button onClick={()=>setSwapped(v=>!v)} aria-label="미리보기와 레이어 트리 자리 바꾸기"><ArrowLeftRight size={14}/></button></header><div className="scroll"><Preview/></div><SpecPanel mode={mode}/></section>;
  const tree=<section key="t" className="tp-panel side" style={{width:w.t}}><header>레이어 트리<button onClick={()=>setSwapped(v=>!v)} aria-label="자리 바꾸기"><ArrowLeftRight size={14}/></button></header><div className="scroll"><Tree/></div></section>;
  const left=swapped?[['t',tree],['p',preview]] as const:[['p',preview],['t',tree]] as const;
  return <div className={'tp-shell '+(s.focus?'focus':'')}>

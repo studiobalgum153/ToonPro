@@ -34,7 +34,10 @@ module.exports = (library, readIndex) => ipcMain.handle('tp:generate', async (_e
   w[2].inputs.text = [q.prompt, q.transform.prompt, ...notes.filter((n) => n && !/[가-힣]/.test(n)), STYLE[q.stage]].filter(Boolean).join(', ');
   if (q.stage === 'color') w[3].inputs.text = 'text, speech bubble, watermark, monochrome, greyscale, worst quality, low quality';
   if (q.negative) w[3].inputs.text += `, ${q.negative}`;
-  const { width, height } = require('./profile.cjs')();
+  const pc = require('./profile.cjs')();
+  // 작품 규격 비율을 적용하되 화소 수는 이 PC 사양에 맞춘다
+  const k = q.size ? Math.sqrt((pc.width * pc.height) / (q.size[0] * q.size[1])) : 1;
+  const [width, height] = q.size ? q.size.map((v) => Math.round((v * k) / 64) * 64) : [pc.width, pc.height];
   Object.assign(w[4].inputs, { width, height, batch_size: 1 });
   w[5].inputs.seed = Math.floor(Math.random() * 1e9);
 

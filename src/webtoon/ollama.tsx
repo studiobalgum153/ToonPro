@@ -1,3 +1,4 @@
+import { targetCuts } from './workSpec';
 import { engineOff } from './engineOff';
 import { dialogueStyle } from './StyleVault';
 import { report, taskSignal } from './taskMonitor';
@@ -36,6 +37,7 @@ export const writeStory = (o: Record<string, string>, rules: Rules = EMPTY) =>
 
 export interface Shot { shot: string; prompt: string; narration: string; dialogue: string[]; characters: string[] }
 export async function splitShots(story: string, count: number, names: string[] = [], rules: Rules = EMPTY): Promise<Shot[]> {
+  count = targetCuts(count);
   const text = await ask(assembleTextPrompt(rules, `다음 웹툰 스토리를 최대 ${count}컷의 콘티로 나눠라. 스토리에 없는 사건이나 대사는 만들지 마라.
 JSON만 출력: {"cuts":[{"shot":"풀샷|미디엄샷|바스트샷|클로즈업|로우앵글|하이앵글","prompt":"english image tags: characters, action, place, camera","narration":"한국어 지문","dialogue":["한국어 대사"],"characters":["컷에 등장하는 인물 이름"]}]}
 
