@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import { checkAdminPassword } from '../lib/admin.functions';
 import { WebControlRoom } from './WebControlRoom';
+import { PasswordInput } from './PasswordInput';
+import { createPortal } from 'react-dom';
 
 type Bridge = { open: (password: string) => Promise<boolean>; notice: () => Promise<string> };
 const bridge = () => (window as unknown as { tpAdmin?: Bridge }).tpAdmin;
@@ -23,7 +25,7 @@ export function AdminGate({ children }: { children: ReactNode }) {
 
   const show = () => { setPassword(''); setError(''); setAsk(true); };
 useEffect(() => {
-  const key = (e: KeyboardEvent) => { if (e.ctrlKey && e.shiftKey && e.code === 'KeyK') { e.preventDefault(); show(); } };
+  const key = (e: KeyboardEvent) => { if (e.ctrlKey && e.shiftKey && (e.code === 'KeyK' || e.code === 'KeyA')) { e.preventDefault(); show(); } };
   addEventListener('keydown', key, true); addEventListener('tp-admin-open', show);
   return () => { removeEventListener('keydown', key, true); removeEventListener('tp-admin-open', show); };
 }, []);
@@ -60,14 +62,17 @@ const tap = () => {
     <span style={{ display: 'contents' }} onClick={tap}>{children}</span>
     {notice && <div role="status" style={{ position: 'fixed', top: 0, left: '50%', transform: 'translateX(-50%)', zIndex: 95, padding: '6px 14px', borderRadius: '0 0 10px 10px', background: '#f7c873', color: '#222', fontSize: 13 }}>
       📢 {notice} <button aria-label="공지 닫기" onClick={() => setNotice('')}>×</button></div>}
-    {ask && <div style={{ position: 'fixed', inset: 0, zIndex: 2147483600, background: '#000a', display: 'grid', placeItems: 'center' }}>
-      <form role="dialog" aria-modal="true" aria-label="관리자 인증" className="bg-card text-card-foreground" onSubmit={(e) => { e.preventDefault(); void submit(); }} style={{ padding: 20, borderRadius: 12, width: 320 }}>
-        <label htmlFor="admin-password">관리자 비밀번호</label>
-        <input id="admin-password" type="password" autoFocus maxLength={256} disabled={busy} value={password} onChange={(e) => setPassword(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && e.nativeEvent.isComposing) e.preventDefault(); if (e.key === 'Escape' && !busy) setAsk(false); }} style={{ width: '100%', margin: '8px 0', padding: 8, border: '1px solid var(--border)' }} />
-        <p role="alert" style={{ color: '#e66', fontSize: 12 }}>{error}</p>
-        <button className="chip" type="submit" disabled={busy}>{busy ? '확인 중…' : '확인'}</button> <button className="chip" type="button" disabled={busy} onClick={() => setAsk(false)}>취소</button>
+    {ask && createPortal(<div className="fixed inset-0 w-screen h-screen flex items-center justify-center bg-black/70 backdrop-blur-sm z-[9999]">
+      <form role="dialog" aria-modal="true" aria-label="관리자 인증" className="w-[360px] max-w-[92vw] rounded-2xl border bg-card p-6 text-card-foreground shadow-2xl" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
+        <label htmlFor="admin-password" className="mb-2 block text-sm font-bold">관리자 비밀번호</label>
+        <PasswordInput id="admin-password" autoFocus maxLength={256} disabled={busy} value={password} onChange={(e) => setPassword(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && e.nativeEvent.isComposing) e.preventDefault(); if (e.key === 'Escape' && !busy) setAsk(false); }} />
+        <p role="alert" className="min-h-5 py-1 text-xs text-red-400">{error}</p>
+        <div className="mt-2 flex justify-end gap-3">
+          <button type="button" className="min-w-20 rounded-lg border px-4 py-2 text-sm" disabled={busy} onClick={() => setAsk(false)}>취소</button>
+          <button type="submit" className="min-w-20 rounded-lg border border-blue-500 bg-blue-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50" disabled={busy}>{busy ? '확인 중…' : '확인'}</button>
+        </div>
       </form>
-    </div>}
+    </div>, document.body)}
     {controlRoom && <WebControlRoom onClose={() => setControlRoom(false)} />}
   </>;
 }
