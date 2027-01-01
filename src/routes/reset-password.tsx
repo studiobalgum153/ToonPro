@@ -1,3 +1,4 @@
+import { PasswordInput } from '../webtoon/PasswordInput';
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
 import { useEffect, useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
@@ -49,7 +50,7 @@ function ResetPage() {
       {state === 'ready' && <form onSubmit={submit} className="space-y-4">
         <div className="space-y-1.5">
           <Label htmlFor="new-password">새 비밀번호</Label>
-          <Input id="new-password" type="password" autoComplete="new-password" required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} />
+          <PasswordInput id="new-password" autoComplete="new-password" required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} />
         </div>
         <Button type="submit" className="w-full" disabled={busy}>{busy ? '처리 중…' : '비밀번호 변경'}</Button>
       </form>}

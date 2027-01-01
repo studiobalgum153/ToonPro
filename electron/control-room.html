@@ -13,9 +13,20 @@ section{overflow-x:auto}
 #bnList{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:12px;margin:12px 0}
 .bncard{display:flex;flex-wrap:wrap;gap:4px;align-items:center;min-width:0;border:1px solid #555;border-radius:10px;padding:10px}
 .bncard input:not([type=checkbox]){box-sizing:border-box;width:100%;min-width:0}
+[hidden]{display:none!important}
+body{width:100%;max-width:1140px;min-height:100vh;display:flex;flex-direction:column}
+h1{text-align:center}body>#login{width:100%;max-width:520px;margin:auto;box-sizing:border-box;padding:28px;text-align:center}
+#drop{display:flex;flex-direction:column;align-items:center;gap:10px;border:2px dashed #ffffff3a;border-radius:14px;padding:28px 16px}
+#drop.over{border-color:#f7c873;background:#f7c87314}#pick{background:#f7c873;color:#111;font-weight:700;padding:10px 18px}#msg{color:#ff8b8b;min-height:1em}
+nav{display:flex;flex-wrap:wrap;justify-content:center;gap:4px}
+#list{font-size:12px}#list th,#list td{padding:5px 3px;vertical-align:middle}#list th{white-space:nowrap}#list input,#list select{padding:4px 5px;margin:0;font-size:12px}#list input[type=date]{width:118px}
+#list .manage{min-width:230px}.acts{display:grid;grid-template-columns:repeat(4,max-content);gap:3px}.acts button{white-space:nowrap;margin:0;padding:3px 7px;font-size:11px;border-radius:99px}
 </style>
 <h1>🛰 ToonPro 본사 중앙 관제 센터</h1>
-<div id="login" class="card"><input id="url" placeholder="Supabase 주소"><input id="key" placeholder="anon 공개 키"><input id="email" placeholder="관리자 이메일"><input id="pw" type="password" placeholder="비밀번호"><button id="go">로그인</button></div>
+<div id="login" class="card"><input id="url" placeholder="Supabase 주소"><input id="key" placeholder="anon 공개 키">
+ <div id="drop"><div style="font-size:34px">🔑</div><b>제작자 마스터 키 파일</b><small>파일을 끌어다 놓거나 아래 버튼으로 선택하세요 (.json / .key / .txt)</small>
+ <button type="button" id="pick">마스터 키 파일 불러오기</button><input type="file" id="keyfile" accept=".json,.key,.txt" hidden></div>
+ <p id="msg" role="alert"></p></div>
 <div id="app" hidden>
 <div id="kpi"></div>
 <nav><button data-tab="users" class="on">고객·정품</button><button data-tab="eng">엔진 경로</button><button data-tab="set">공지·정책</button><button data-tab="banner">📢 배너 광고판 관리</button><button id="reload">새로고침</button></nav>
@@ -55,14 +66,14 @@ async function users(){
   const rows=await must(db.from('licenses').select('*,devices(device,last_seen)').order('starts',{ascending:false}));
   const seen=rows.flatMap((r)=>r.devices).filter((d)=>Date.now()-Date.parse(d.last_seen)<600000);
   stats=[rows.length,seen.length,rows.filter((r)=>r.kind==='lifetime'||(r.kind==='period'&&r.ends>=today())).length];kpi();
-  $('list').replaceChildren(el('tr',{},...['시리얼','이름','지역','상태','만료','PC수','마지막 접속','개별 공지','관리'].map((t)=>el('th',{textContent:t}))),...rows.map((r)=>{
+  $('list').replaceChildren(el('tr',{},...['시리얼','이름','지역','상태','만료','PC수','마지막 접속','개별 공지','관리'].map((t)=>el('th',{textContent:t,className:t==='관리'?'manage':''}))),...rows.map((r)=>{
     const f={owner:input(r.owner,{size:8}),region:input(r.region,{size:6}),kind:el('select',{},...[['trial','체험'],['period','기간제'],['lifetime','영구'],['blocked','정지']].map(([value,textContent])=>el('option',{value,textContent}))),ends:input(r.ends,{type:'date'}),max_devices:input(r.max_devices,{type:'number',min:1,style:'width:50px'}),notice:input(r.notice,{size:12})};
     f.kind.value=r.kind;
     const save=async(more={})=>{const v=Object.fromEntries(Object.entries(f).map(([k,i])=>[k,i.value]));await must(db.from('licenses').update({...v,ends:v.ends||null,...more}).eq('id',r.id));users()};
     const extend=(n)=>{const d=new Date(Math.max(Date.now(),Date.parse(f.ends.value)||0));d.setDate(d.getDate()+n);save({ends:d.toISOString().slice(0,10),kind:'period'})};
     const last=r.devices.map((d)=>Date.parse(d.last_seen)).sort().pop();
     const cells=[input(r.key,{readOnly:true,size:10}),f.owner,f.region,f.kind,f.ends,f.max_devices,last?new Date(last).toLocaleString('ko'):'-',f.notice];
-    return el('tr',{},...cells.map((c)=>el('td',{},c)),el('td',{},btn('저장',()=>save()),btn('+7일',()=>extend(7)),btn('+30일',()=>extend(30)),btn('+1년',()=>extend(365)),btn('영구정품',()=>save({kind:'lifetime'})),btn('사용정지',()=>save({kind:'blocked'})),btn('기기 ID 초기화',async()=>{if(confirm('등록 PC를 모두 해제할까요?')){await must(db.from('devices').update({license_id:null}).eq('license_id',r.id));users()}})));
+    return el('tr',{},...cells.map((c)=>el('td',{},c)),el('td',{className:'manage'},el('div',{className:'acts'},btn('저장',()=>save()),btn('+7일',()=>extend(7)),btn('+30일',()=>extend(30)),btn('+1년',()=>extend(365)),btn('영구정품',()=>save({kind:'lifetime'})),btn('사용정지',()=>save({kind:'blocked'})),btn('기기 ID 초기화',async()=>{if(confirm('등록 PC를 모두 해제할까요?')){await must(db.from('devices').update({license_id:null}).eq('license_id',r.id));users()}}))));
   }));
 }
 async function gates(){
@@ -90,11 +101,38 @@ function engines(){
     return row;
   }));kpi();
 }
-$('go').onclick=async()=>{
-  db=supabase.createClient($('url').value.trim(),$('key').value.trim());
-  await must(db.auth.signInWithPassword({email:$('email').value,password:$('pw').value}));
+// 마스터 키 파일: {"email":"…","password":"…"} 또는 email=… / password=… 두 줄.
+// 파일 내용은 저장하지 않으며, 권한 확인은 서버(Supabase 계정과 RLS)가 합니다.
+function readKey(text){
+  text=text.replace(/^\uFEFF/,'').trim();
+  if(text.startsWith('{')){const k=JSON.parse(text);return{email:String(k.email||'').trim(),password:String(k.password||'')}}
+  const map=Object.fromEntries(text.split(/\r?\n/).map((line)=>/^\s*(email|password)\s*=(.*)$/i.exec(line)).filter(Boolean).map((m)=>[m[1].toLowerCase(),m[2]]));
+  return{email:(map.email||'').trim(),password:map.password||''};
+}
+let busy=false;
+async function login(file){
+  if(!file||busy)return;
+  busy=true;$('pick').disabled=true;$('msg').textContent='';
+  try{
+    if(!/\.(json|key|txt)$/i.test(file.name)||file.size>4096)throw new Error('.json, .key, .txt 형식의 4KB 이하 파일만 사용할 수 있습니다.');
+    let cred;try{cred=readKey(await file.text())}catch{throw new Error('키 파일 내용을 읽을 수 없습니다.')}
+    if(!cred.email||!cred.password)throw new Error('키 파일에 email과 password 항목이 필요합니다.');
+    db=supabase.createClient($('url').value.trim(),$('key').value.trim());
+    const{error}=await db.auth.signInWithPassword(cred);
+    if(error)throw new Error('인증 실패: '+error.message);
+    await enter();
+  }catch(e){$('msg').textContent=e.message}
+  finally{busy=false;$('pick').disabled=false;$('keyfile').value=''}
+}
+$('pick').onclick=()=>$('keyfile').click();
+$('keyfile').onchange=(e)=>login(e.target.files[0]);
+for(const type of ['dragover','drop'])addEventListener(type,(e)=>e.preventDefault());
+$('drop').ondragover=()=>$('drop').classList.add('over');
+$('drop').ondragleave=()=>$('drop').classList.remove('over');
+$('drop').ondrop=(e)=>{$('drop').classList.remove('over');login(e.dataTransfer.files[0])};
+async function enter(){
   const s=await must(db.from('settings').select('*').single());
-  $('login').hidden=true;$('app').hidden=false;$('notice').value=s.notice;$('days').value=s.trial_days;$('on').checked=s.notice_on;$('off').value=s.offline_days;
+  $('login').hidden=true;$('app').hidden=false;$('extra').hidden=false;$('notice').value=s.notice;$('days').value=s.trial_days;$('on').checked=s.notice_on;$('off').value=s.offline_days;
   manifest=s.manifest;engines();users();gates();
 };
 document.querySelectorAll('[data-tab]').forEach((b)=>b.onclick=()=>document.querySelectorAll('[data-tab]').forEach((x)=>{x.classList.toggle('on',x===b);$(x.dataset.tab).hidden=x!==b}));
@@ -113,7 +151,7 @@ $('saveEng').onclick=async()=>{
 };
 admin.config().then((c)=>{$('url').value=c.url;$('key').value=c.key});
 </script>
-<h2>추가 엔진 배포·승인</h2><button id="engLoad">엔진 목록 불러오기</button><div id="engList"></div>
+<div id="extra" hidden><h2>추가 엔진 배포·승인</h2><button id="engLoad">엔진 목록 불러오기</button><div id="engList"></div></div>
 <script>
 async function engShow(){
   if(!db)return alert('먼저 로그인해 주세요.');

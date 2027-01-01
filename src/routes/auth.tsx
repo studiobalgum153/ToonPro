@@ -1,3 +1,4 @@
+import { PasswordInput } from '../webtoon/PasswordInput';
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
 import { useState, type FormEvent } from 'react';
 import { LovableMark } from '@lovable.dev/cloud-auth-js/react';
@@ -96,7 +97,7 @@ function AuthPage() {
           </div>
           {mode !== 'forgot' && <div className="space-y-1.5">
             <Label htmlFor="password">비밀번호</Label>
-            <Input id="password" type="password" autoComplete={mode === 'signin' ? 'current-password' : 'new-password'} required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} />
+            <PasswordInput id="password" autoComplete={mode === 'signin' ? 'current-password' : 'new-password'} required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} />
           </div>}
           <Button type="submit" className="w-full" disabled={busy}>{busy ? '처리 중…' : copy.submit}</Button>
         </form>

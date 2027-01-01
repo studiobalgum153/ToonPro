@@ -1,3 +1,4 @@
+import { PasswordInput } from './PasswordInput';
 import { targetCuts } from './workSpec';
 import { dialogueStyle } from './StyleVault';
 // 콘티 생성 AI: 오프라인(Ollama 등 내 PC)과 온라인 서비스를 같은 방식(OpenAI 호환)으로 부릅니다.
@@ -68,7 +69,7 @@ export function AiSettings() {
       <input className={box} aria-label="AI 주소" value={a.url} onChange={(e) => set({ url: e.target.value })} />
       <input className={box} aria-label="모델 이름" placeholder="모델 이름" list="ai-models" value={a.model} onChange={(e) => set({ model: e.target.value })} />
       <datalist id="ai-models">{models.map((m) => <option key={m} value={m} />)}</datalist>
-      {s.mode === 'online' && <input className={box} type="password" aria-label="API 키" placeholder="API 키 (이 PC에만 저장)" value={a.key} onChange={(e) => set({ key: e.target.value })} />}
+      {s.mode === 'online' && <PasswordInput className={box} aria-label="API 키" placeholder="API 키 (이 PC에만 저장)" value={a.key} onChange={(e) => set({ key: e.target.value })} />}
       <button type="button" className="w-full rounded-md border py-1" onClick={find}>연결 확인 · 모델 찾기</button>
     </div>
   </details>;
