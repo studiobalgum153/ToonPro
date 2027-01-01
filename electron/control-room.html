@@ -22,7 +22,8 @@ section{overflow-x:auto}
 <section id="users" class="card"><button id="add">+ 시리얼 발급</button><input id="find" placeholder="이름·지역·시리얼 검색"><div style="overflow:auto"><table id="list"></table></div></section>
 <section id="eng" class="card" hidden><h3>공개 상태 통제</h3><table id="gates"></table><h3>엔진 경로</h3><div id="engines"></div><button id="saveEng">저장·배포</button> <small>용량은 추정치이며 [URL 점검]을 누르면 실제 값으로 바뀝니다. 필수 항목은 끌 수 없습니다.</small></section>
 <section id="banner" class="card" hidden><button id="bnLoad">불러오기</button> <label><input type="checkbox" id="bnOn">배너 표시</label>
- 전환 효과<select id="bnFx"><option value="fade">부드러운 페이드</option><option value="slide">가로 슬라이드</option><option value="zoom">줌 인/아웃</option><option value="single">고정 단일 노출</option></select>
+ 내부 애니메이션<select id="bnMo"><option value="none">없음 (정적 고정)</option><option value="aurora">은은한 오로라 빛 흐름</option><option value="particles">반짝이는 파티클/별빛</option><option value="float">아이콘 플로팅 &amp; 빛 스캔</option><option value="neon">네온 테두리 펄스</option></select>
+ 전환 효과<select id="bnFx"><option value="fade">부드러운 페이드</option><option value="slide">가로 슬라이드</option><option value="vflip">세로 전광판 플립</option><option value="cube">3D 큐브 회전</option><option value="zoom">줌 인·아웃 디졸브</option><option value="wipe">커튼 와이프</option><option value="single">고정 단일 노출</option></select>
  노출 시간<select id="bnPre"><option>3</option><option selected>5</option><option>8</option><option>10</option><option>15</option><option value="">직접 입력</option></select><input id="bnSec" type="number" min="1" value="5">초
  <div id="bnList"></div><button id="bnAdd">+ 배너 추가</button> <button id="bnSave" disabled>저장·배포</button></section>
 <section id="set" class="card" hidden><label><input type="checkbox" id="on">공지 켜기</label><input id="notice" size="60" placeholder="전체 공지"><br>체험 일수<input id="days" type="number" min="0">오프라인 유예(일)<input id="off" type="number" min="1"><br><button id="saveSet">배포</button></section>
@@ -153,7 +154,7 @@ function bnDraw(){
 }
 q('bnLoad').onclick=async()=>{
   const {banner}=await must(db.from('settings').select('banner').eq('id',1).single());
-  bn=banner.items?.length?banner.items:(await must(db.rpc('default_banners'))).map((x)=>({...x}));q('bnOn').checked=!!banner.enabled;q('bnFx').value=banner.effect||'fade';q('bnSec').value=banner.seconds||5;
+  bn=banner.items?.length?banner.items:(await must(db.rpc('default_banners'))).map((x)=>({...x}));q('bnOn').checked=!!banner.enabled;q('bnFx').value=banner.effect||'fade';q('bnMo').value=banner.motion||'none';q('bnSec').value=banner.seconds||5;
   q('bnPre').value=[3,5,8,10,15].includes(banner.seconds)?String(banner.seconds):'';
   q('bnSave').disabled=false;bnDraw();
 };
@@ -161,7 +162,7 @@ q('bnPre').onchange=(e)=>{if(e.target.value)q('bnSec').value=e.target.value;else
 q('bnSec').oninput=()=>{q('bnPre').value=''};
 q('bnAdd').onclick=()=>{bn.push({image:'',title:'',sub:'',link:'',on:true});bnDraw()};
 q('bnSave').onclick=async()=>{
-  const banner={enabled:q('bnOn').checked,effect:q('bnFx').value,seconds:Math.max(1,+q('bnSec').value||5),items:bn};
+  const banner={enabled:q('bnOn').checked,effect:q('bnFx').value,motion:q('bnMo').value,seconds:Math.max(1,+q('bnSec').value||5),items:bn};
   await must(db.from('settings').update({banner}).eq('id',1));alert('배포했습니다.');
 };
 </script>

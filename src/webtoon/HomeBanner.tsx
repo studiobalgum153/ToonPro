@@ -4,7 +4,7 @@ import cfg from '../../electron/toonpro.config.json';
 import './home.css';
 import { DEFAULT_BANNERS, PresetArt } from './bannerPresets';
 
-type Banner = { enabled: boolean; effect?: 'fade' | 'slide' | 'zoom' | 'single'; seconds?: number; items: { preset?: string; image: string; title: string; sub: string; link: string }[] };
+type Banner = { enabled: boolean; effect?: 'fade' | 'slide' | 'vflip' | 'cube' | 'zoom' | 'wipe' | 'single'; motion?: 'none' | 'aurora' | 'particles' | 'float' | 'neon'; seconds?: number; items: { preset?: string; image: string; title: string; sub: string; link: string }[] };
 const KEY = 'tp.banner';
 const web = (u: string) => /^https?:\/\//i.test(u);
 const FALLBACK: Banner = { enabled: true, effect: 'fade', seconds: 5, items: DEFAULT_BANNERS };
@@ -36,13 +36,14 @@ export function HomeBanner() {
     return () => clearTimeout(t);
   }, [pause, count, now, data?.seconds]);
   if (!count) return null;
-  return <section className={`tp-banner ${effect}`} aria-label="배너" onMouseEnter={() => setPause(true)} onMouseLeave={() => setPause(false)}>
-    {items.slice(0, count).map((b, i) => <button key={i} type="button" className={`${!b.image && b.preset ? `preset-${b.preset}` : ''}${i === now ? ' on' : ''}`} tabIndex={i === now ? 0 : -1} aria-hidden={i !== now}
+  return <section className={`tp-banner ${effect} m-${data?.motion ?? 'none'}`} aria-label="배너" onMouseEnter={() => setPause(true)} onMouseLeave={() => setPause(false)}>
+    {items.slice(0, count).map((b, i) => <button key={i} type="button" className={`${!b.image && b.preset ? `preset-${b.preset}` : ''}${i === now ? ' on' : count > 1 && i === (now - 1 + count) % count ? ' prev' : ''}`} tabIndex={i === now ? 0 : -1} aria-hidden={i !== now}
       style={effect === 'slide' ? { transform: `translateX(${(i - now) * 100}%)` } : undefined}
       onClick={() => { if (web(b.link)) window.open(b.link, '_blank', 'noopener,noreferrer'); }}>
       {web(b.image) ? <img src={b.image} alt="" /> : b.preset && <PresetArt preset={b.preset} />}
       {(b.title || b.sub) && <span><b>{b.title}</b><small>{b.sub}</small></span>}
     </button>)}
+    {data?.motion === 'particles' && Array.from({ length: 12 }, (_, i) => <i key={i} aria-hidden className="tp-spark" style={{ left: `${(i * 37 + 7) % 97}%`, animationDelay: `${-(i * 0.9)}s`, animationDuration: `${4 + (i % 4)}s` }} />)}
     {count > 1 && <div className="dots">{items.map((_, i) => <button key={i} type="button" aria-label={`배너 ${i + 1}`} className={i === now ? 'on' : ''} onClick={() => setAt(i)} />)}</div>}
   </section>;
 }
