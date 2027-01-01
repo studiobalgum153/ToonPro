@@ -152,7 +152,6 @@ export function EngineBar({ work, stage }: { work: string; stage: number }) {
     {status === 'connected' && <Gated id="image"><GenerateButtons stage={stage} /></Gated>}
     <FloatWindow top={panel === 'setup'} open={!!panel} title={panel === 'source' ? `작품 소스 · ${work}` : '엔진 설치 도우미'} onClose={() => setPanel('')} width={560} height={680}>
       {panel && <div className="space-y-3 p-4 text-sm [&_input]:bg-transparent [&_textarea]:bg-transparent">
-        <div className="flex justify-between"><b>{panel === 'setup' ? '엔진 설치 도우미' : `작품 소스 · ${work}`}</b><button onClick={() => setPanel('')}>✕ 닫기</button></div>
         {panel === 'setup' && <BridgeBanner />}
         {panel === 'setup' && <GateLock />}
         {panel === 'setup' && !desktop ? <WebSetup onCheck={check} /> : panel === 'setup' ? <>

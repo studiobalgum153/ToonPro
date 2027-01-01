@@ -11,18 +11,20 @@ const save = (s) => fs.writeFileSync(file(), JSON.stringify(s));
 async function rpc(name, body) {
   const res = await fetch(`${cfg.supabaseUrl}/rest/v1/rpc/${name}`, { method: 'POST', signal: AbortSignal.timeout(6000), body: JSON.stringify(body),
     headers: { apikey: cfg.supabaseKey, Authorization: `Bearer ${cfg.supabaseKey}`, 'Content-Type': 'application/json' } });
+  if (res.status === 404) throw new Error('관제실 DB에 최신 SQL(v8·v9)이 아직 적용되지 않았습니다.');
   if (!res.ok) throw new Error(`관제실 응답 ${res.status}`);
   return res.json();
 }
 async function list() {
   const s = read();
+  try { s.mine = await rpc('my_engines', { p_device: require('./license.cjs').deviceCode() }); } catch { /* 마지막 값 사용 */ }
   try { s.list = await rpc('list_engines', {}); save(s); } catch { /* 오프라인: 마지막 목록 사용 */ }
-  return s.list.filter((e) => !['text', 'image', 'audio'].includes(e.id)).map((e) => ({ ...e, unlocked: !e.locked || !!s.codes[e.id], installed: !!s.installed[e.id], on: !!s.on[e.id] }));
+  return s.list.filter((e) => !['text', 'image', 'audio'].includes(e.id)).map((e) => ({ ...e, unlocked: !e.locked || !!s.codes[e.id] || !!s.mine?.includes(e.id), granted: !!s.mine?.includes(e.id), installed: !!s.installed[e.id], on: !!s.on[e.id] }));
 }
 async function allowed(id) {
   const e = (await list()).find((x) => x.id === id);
   if (!e) throw new Error('제작자가 공개하지 않은 엔진입니다.');
-  if (e.locked && (await rpc('redeem_code', { p_engine: id, p_code: read().codes[id] ?? '', p_device: require('./license.cjs').deviceCode() })) !== 'ok') throw new Error('승인 코드를 입력해 주세요.');
+  if (e.locked && !e.granted && (await rpc('verify_engine_code', { p_engine: id, p_code: read().codes[id] ?? '', p_device: require('./license.cjs').deviceCode() })) !== 'ok') throw new Error('승인 코드를 입력해 주세요.');
   return e;
 }
 
@@ -69,7 +71,7 @@ async function install(id, report) {
 let busy = false;
 ipcMain.handle('tp:engineList', list);
 ipcMain.handle('tp:engineRedeem', async (_e, id, code) => {
-  const r = await rpc('redeem_code', { p_engine: id, p_code: String(code).trim(), p_device: require('./license.cjs').deviceCode() });
+  const r = await rpc('verify_engine_code', { p_engine: id, p_code: String(code).trim(), p_device: require('./license.cjs').deviceCode() });
   if (r !== 'ok') throw new Error(r === 'used' ? '이미 사용된 코드입니다.' : '승인 코드가 맞지 않습니다.');
   const s = read(); s.codes[id] = String(code).trim(); save(s);
 });
@@ -87,12 +89,15 @@ ipcMain.handle('tp:engineInstall', async (e, ids) => {
       if (read().installed[id]) continue;
       const report = (p, label) => send(Math.floor((i * 100 + p) / ids.length), `${item.name}: ${label}`);
       report(0, '설치 중');
-      await install(id, report);
+      try { await install(id, report); }
+      catch (err) { require('./heartbeat.cjs').note(id, err.message); throw err; }
       const s = read(); s.installed[id] = true; s.on[id] = true; save(s);
+      require('./heartbeat.cjs').note(id, '');
     }
     send(100, '선택한 엔진 설치 완료. 그림 엔진을 다시 시작해 주세요.');
   } finally { busy = false; }
 });
+require('./heartbeat.cjs');
 module.exports = {
   /** 목록을 한 번도 받지 못한 PC(관제실 v5 적용 전)는 기존처럼 허용합니다. */
   async assertOn(id) {

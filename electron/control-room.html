@@ -64,22 +64,27 @@ function kpi(){
   $('kpi').replaceChildren(...[['전체 시리얼',stats[0]],['최근 10분 실행 PC',stats[1]],['정품 활성',stats[2]],['설치 총 용량(추정)',gb(total)]].map(([t,v])=>el('div',{className:'card'},t,el('b',{textContent:v}))));
 }
 const EN=[['ai','온라인AI'],['text','글'],['image','그림'],['lora','작가화풍 LoRA'],['tts','소리 TTS'],['motion','애니메이션']];
+const BASE=['ai','text','image','tts']; // 따로 지정하지 않은 사용자의 기본 권한
 function leds(r){
+  const mine=r.allowed_engines||BASE;
   return el('div',{style:'display:flex;gap:6px;margin:4px 2px'},...EN.map(([id,name])=>{
-    const on=!r.allowed_engines||r.allowed_engines.includes(id);
     const st=r.devices.map((d)=>d.engine_status&&d.engine_status[id]).find(Boolean);
-    let [color,text]=['#3a3d4a','미포함'];
+    const on=mine.includes(id);
+    let [color,text]=['#5b5f6e','권한 없음'];
     if(on){
-      if(!st)[color,text]=['#f5c542','보고 대기'];
-      else if(st.s==='error'||(st.s==='loading'&&Date.now()-Date.parse(st.at)>600000))[color,text]=['#ff4d5e','연결 오류'];
-      else if(st.s==='loading')[color,text]=['#f5c542','준비 중'];
-      else [color,text]=['#35e07a','정상 (마지막 실행)'];
+      [color,text]=['#f5c542','설치 대기'];
+      if(st&&st.s==='error')[color,text]=['#ff4d5e','오류 - '+(st.m||'원인 미상')];
+      else if(st&&st.s==='active')[color,text]=Date.now()-Date.parse(st.at)<90000?['#35e07a','정상 작동 중']:['#f5c542','앱 꺼짐 (마지막 상태 정상)'];
     }
-    return el('span',{className:text==='준비 중'?'blink':'',title:`[${r.owner||'이름 없음'} - ${name}: ${text}]`,style:`width:7px;height:7px;border-radius:50%;background:${color};${on?'box-shadow:0 0 4px '+color:''}`});
+    return el('span',{title:`[${name}: ${text}]`,style:`width:7px;height:7px;border-radius:50%;cursor:pointer;background:${color};${on?'box-shadow:0 0 4px '+color:''}`,onclick:async(e)=>{
+      e.stopPropagation();
+      if(!confirm(`${r.owner||'이름 없음'}: ${name} 권한을 ${on?'해제':'허용'}하고 저장할까요?`))return;
+      await must(db.from('licenses').update({allowed_engines:on?mine.filter((x)=>x!==id):[...mine,id]}).eq('id',r.id));users();
+    }});
   }));
 }
 function detail(r){
-  const boxes=EN.map(([id,name])=>[id,el('input',{type:'checkbox',checked:!r.allowed_engines||r.allowed_engines.includes(id)}),name]);
+  const boxes=EN.map(([id,name])=>[id,el('input',{type:'checkbox',checked:(r.allowed_engines||BASE).includes(id)}),name]);
   const set=(n)=>boxes.forEach(([,b],i)=>{b.checked=i<n});
   const dlg=el('dialog',{style:'background:#161a2e;color:#e8ecf6;border-radius:14px;min-width:340px'},
     el('h3',{textContent:(r.owner||'이름 없음')+' 상세 설정'}),el('small',{textContent:'시리얼 '+r.key}),el('br'),

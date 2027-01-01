@@ -40,12 +40,12 @@ export function GateLock() {
     try { await call('engineRedeem', id, codes[id] ?? ''); dispatchEvent(new Event('tp-gate')); setMsg('확인했습니다. 잠시 후 반영됩니다.'); }
     catch (e) { setMsg((e as Error).message); }
   };
-  const locked = Object.keys(states).filter((id) => states[id] === 'locked');
+  const locked = Object.keys(states).filter((id) => states[id] === 'locked' && ['text', 'image', 'audio'].includes(id));
   if (!locked.length) return null;
   return <div className="space-y-1 rounded-lg border p-2 text-xs">
-    {locked.map((id) => <div key={id} className="flex gap-1"><span className="flex-1">🔒 {NAMES[id] ?? id}</span>
+    {locked.map((id) => <div key={id} className="flex gap-1"><span className="flex-1 shrink-0 whitespace-nowrap">🔒 {NAMES[id] ?? id}</span>
       <input className="w-24 rounded border bg-transparent px-1" maxLength={6} placeholder="6자리 코드" value={codes[id] ?? ''} onChange={(e) => setCodes({ ...codes, [id]: e.target.value })} />
-      <button type="button" className="rounded border px-2" onClick={() => void send(id)}>확인</button></div>)}
+      <button type="button" className="shrink-0 whitespace-nowrap rounded border px-2" onClick={() => void send(id)}>확인</button></div>)}
     <p role="status">{msg}</p>
   </div>;
 }
