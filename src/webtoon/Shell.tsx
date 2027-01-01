@@ -1,4 +1,5 @@
 // Step 1: ToonPro 스튜디오 셸 (설계도 A, 1, 5, 7-2, 8, 4-1, 4-2 구역)
+import { useStates } from './engineGate';
 import { useEffect, useRef, useState, type PointerEvent as RPE, type ReactNode } from 'react';
 import { useStudio, PENS } from './store';
 import { comfyUrl } from './ComfyHelper';
@@ -141,10 +142,11 @@ export function StageBar({ mode, setMode, stage, goStage, picking, editing, clos
   const [at, setAt] = useState({ left: 0, top: 0 });
   const [edit, setEdit] = useState<Item | null>(null);
   const put = (it: Item) => setAll({ ...all, [key]: items.some((x) => x.id === it.id) ? items.map((x) => (x.id === it.id ? it : x)) : [...items, it] });
+  const gate = useStates();
   return <>
     <div className="tp-card tp-stages"><nav aria-label="진행 단계">{FLOW[mode]!.map((x, i) => <button key={x.name} className={x.code === stage ? 'on' : ''} onClick={() => goStage(x.code)}>{x.name}{i < FLOW[mode]!.length - 1 && <em>→</em>}</button>)}</nav></div>
     <div className="tp-card tp-items" aria-label={picking ? '콘텐츠 분야' : '단계별 설정'}>{picking
-      ? Object.keys(FLOW).map((m) => <button key={m} className={'tp-chip ' + (m === mode ? 'on' : '')} onClick={() => { setMode(m); closePick(); }}>{modeLabel(m)}</button>)
+      ? Object.keys(FLOW).filter((m) => m !== '애니메이션' || gate.motion !== 'hidden').map((m) => <button key={m} className={'tp-chip ' + (m === mode ? 'on' : '')} onClick={() => { setMode(m); closePick(); }}>{modeLabel(m)}</button>)
       : <><Presets key={key} mode={mode} stage={stage} />{stage===2&&!editing&&<LineFix/>}{stage===3&&!editing&&<InkBar/>}{items.filter((i) => i.on || editing).map((it) => <span key={it.id}>
       <button className={'tp-chip ' + (it.on ? '' : 'off')} onClick={(e) => { if (editing) return setEdit(it); const r = e.currentTarget.getBoundingClientRect(); setAt({ left: r.left, top: r.bottom + 4 }); setOpen(open === it.id ? '' : it.id); }}>{it.name}: {it.pick}</button>
       {open === it.id && !editing && <div className="tp-glass tp-drop" style={at}>{it.options.map((o) => <button key={o} onClick={() => { put({ ...it, pick: o }); if (PENS[o]) s.setPen(o); setOpen(''); }}>{o}</button>)}</div>}

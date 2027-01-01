@@ -17,7 +17,7 @@ export const usePrefs = () => useSyncExternalStore((f) => { subs.add(f); return 
 const EN: Record<string, string> = Object.fromEntries(`이야기=Story|스토리=Story|콘티=Storyboard|데생=Rough|펜선=Ink|컬러=Color|채색=Color|대사=Dialogue|대사·효과=Dialogue & FX|톤=Tone
 웹툰=Webtoon|만화=Comics|일러스트=Illustration|광고=Ads|유튜브=YouTube|동영상=Video|애니메이션=Animation|사운드=Sound
 콘텐츠 모드 / 선택=Content mode / Select|콘텐츠 모드 /=Content mode /|선택=Select|편집 중=Editing|프로젝트=Project|미리보기=Preview|레이어 트리=Layer tree
-7-1 현재창 세팅=7-1 Current settings|7-2 다음단계 세팅=7-2 Next step|적용 / 다음단계 실행=Apply / Run next step|최종 완성본으로 직행=Jump to final|마지막 단계입니다=Last step
+현재창 세팅=Current settings|다음단계 세팅=Next step|적용 / 다음단계 실행=Apply / Run next step|최종 완성본으로 직행=Jump to final|마지막 단계입니다=Last step
 AI 허브=AI Hub|시작=Start|☰ 시작=☰ Start|펜=Pen|연필=Pencil|지우개=Eraser|올가미=Lasso|채우기=Fill|스포이드=Eyedropper|브러시=Brush|손=Hand|컷 분할=Split panel|말풍선=Bubble|AI 창으로 보내기=Send to AI|↖ 선택·이동=↖ Select/Move|🪄 마법봉=🪄 Magic wand
 크기=Size|색상=Color|컷 간격=Panel gap|어니언 스킨=Onion skin|화종=Art style|표현 도구=Tool|시간대 조명=Lighting|장르=Genre|연출=Direction|데생 도구=Sketch tool
 파일=File|저장=Save|편집=Edit|환경=Environment|작업 종료=Close work|대사 배분=Distribute dialogue|참고 이미지=Reference image|컷 조감도=Panel overview|자동 저장=Autosave|휴대폰 미리보기=Phone preview|작업 환경 저장=Save workspace|마감일=Deadline|PSD·PSB 가져오기=Import PSD/PSB

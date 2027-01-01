@@ -38,6 +38,8 @@ const local = {
   'fs:read': async (rel) => ({ $b: (await fs.promises.readFile(safe(rel))).toString('base64') }),
   'fs:open': async (rel) => { const p = safe(rel); fs.mkdirSync(p, { recursive: true }); return shell.openPath(p); },
   progress: () => progress,
+  version: () => app.getVersion(),
+  deviceId: () => { const os = require('os'); return require('crypto').createHash('sha256').update([os.hostname(), os.cpus()[0]?.model, ...Object.values(os.networkInterfaces()).flat().filter((n) => !n.internal).map((n) => n.mac).sort()].join('|')).digest('hex'); },
 };
 const revive = (_, v) => (v && typeof v.$b === 'string' ? Buffer.from(v.$b, 'base64') : v);
 

@@ -1,3 +1,5 @@
+import { HelpMenu } from './HelpMenu';
+import { FLOW } from './studio';
 import { Gated } from './engineGate';
 import { usePrefs, Welcome } from './prefs';
 import { ProjectMenu, codes, stepName } from './studio';
@@ -47,7 +49,7 @@ function IconButton({label,onClick,active,disabled,children}:{label:string;onCli
 const toolIcons={brush:Brush,eraser:Eraser,lasso:Lasso,fill:PaintBucket,text:MessageSquareText,picker:Pipette,cut:PenLine,bubble:MousePointer2};
 const stages=['스토리','콘티','데생','펜선','채색','대사·효과'];
 
-function Workbench(){const s=useStudio();const [stage,setStage]=useState(3);
+function Workbench(){const s=useStudio();const [stage,setStage]=useState(0);
  const pro=true; // 모드 구분 없이 모든 도구를 보여줍니다.
  const [hand,setHand]=useState(false);const [hidden,setHidden]=useState(loadHidden);
  useEffect(()=>{const on=()=>setHidden(loadHidden());addEventListener('tools-changed',on);return()=>removeEventListener('tools-changed',on)},[]);
@@ -72,7 +74,9 @@ function Workbench(){const s=useStudio();const [stage,setStage]=useState(3);
  useEffect(()=>{const swap=()=>setSwapped(v=>!v),reset=()=>{setSwapped(false);setW({p:200,t:220,r:270})};addEventListener('tp-swap',swap);addEventListener('tp-layout-reset',reset);return()=>{removeEventListener('tp-swap',swap);removeEventListener('tp-layout-reset',reset)}},[]);const [menu,setMenu]=useState(false);
  useEffect(()=>{const k=(e:KeyboardEvent)=>{if(e.key!=='Tab'||e.shiftKey||(e.target as HTMLElement).closest('input,select,textarea,button,[role=dialog]'))return;e.preventDefault();s.setFocus(v=>!v)};addEventListener('keydown',k);return()=>removeEventListener('keydown',k)},[s.setFocus]);
  useEffect(()=>{const c=codes(mode);if(!c.includes(stage))goStage(c[0]!)},[mode]);
- useEffect(()=>{const on=(e:Event)=>setMode((e as CustomEvent<string>).detail);addEventListener('tp-mode',on);return()=>removeEventListener('tp-mode',on)},[setMode]);
+ // 첫 실행·새 작업·콘텐츠 변경 시 첫 단계에서 시작
+  useEffect(()=>{setStage(FLOW[mode]![0]!.code);setRtab(0);},[mode,s.doc.scenes[0]?.id]);
+  useEffect(()=>{const on=(e:Event)=>setMode((e as CustomEvent<string>).detail);addEventListener('tp-mode',on);return()=>removeEventListener('tp-mode',on)},[setMode]);
  const track=!empty&&isTrack(mode,stage);
  const draw=!empty&&stage>=2&&!track;
  const toolBtn=(k:Tool)=>{const Icon=toolIcons[k];return <button key={k} className={'tp-chip '+(!hand&&s.tool===k&&s.pen!=='연필'?'on':'')} onClick={()=>{pick(k);if(k==='brush'&&s.pen==='연필')s.setPen('G펜')}}><Icon size={14} className="inline"/> {TOOLS[k]}</button>};
@@ -100,7 +104,7 @@ function Workbench(){const s=useStudio();const [stage,setStage]=useState(3);
    {draw&&<><header>{s.scene?.name} / {s.cut?.name}<span><button onClick={()=>s.setFlip(v=>!v)} aria-label="좌우 반전"><FlipHorizontal2 size={14}/></button> <button onClick={()=>s.setRotation(v=>v-15)} aria-label="왼쪽 회전"><RotateCcw size={14}/></button> <button onClick={()=>s.setRotation(v=>v+15)} aria-label="오른쪽 회전"><RotateCw size={14}/></button> <button onClick={()=>s.setZoom(v=>Math.max(.15,v/1.15))} aria-label="축소"><ZoomOut size={14}/></button> {Math.round(s.zoom*100)}% <button onClick={()=>s.setZoom(v=>Math.min(4,v*1.15))} aria-label="확대"><ZoomIn size={14}/></button></span></header><Canvas/><BubbleInspector/></>}
   </section>
   {<><div className={L.rightLeft?'tp-rsplit-left':'tp-rsplit'}><Splitter width={w.r} dir={L.rightLeft?1:-1} set={n=>setW(v=>({...v,r:n}))}/></div><section className={'tp-panel side '+(L.rightLeft?'tp-right-left':'')} style={{width:w.r}}>
-   {!empty&&<div className="tp-tabs">{['7-1 현재창 세팅','7-2 다음단계 세팅'].map((t,i)=><button key={t} className={rtab===i?'on':''} onClick={()=>setRtab(i)}>{t}</button>)}</div>}
+   {!empty&&<div className="tp-tabs">{['현재창 세팅','다음단계 세팅'].map((t,i)=><button key={t} className={rtab===i?'on':''} onClick={()=>setRtab(i)}>{t}</button>)}</div>}
    <div className="scroll">{empty?<HomeMenu onImport={()=>file.current?.click()}/>:<div className="tp-next">{rtab===1?<ArtStage key={'n'+stage} next mode={mode} stage={stage}/>:stage<2?<TextStage stage={stage}/>:track?<ArtStage key={stage} mode={mode} stage={stage}/>:<><ArtStage key={stage} mode={mode} stage={stage}/><label>브러시<select value={s.pen} onChange={e=>s.setPen(e.target.value)}>{Object.keys(PENS).map(n=><option key={n}>{n}</option>)}</select></label>
     <label>크기 {s.size}px<input type="range" min="1" max="100" value={s.size} onChange={e=>s.setSize(+e.target.value)}/></label>
     <label>색상<input type="color" value={s.color} onChange={e=>s.setColor(e.target.value)}/></label>
@@ -142,7 +146,7 @@ function Workbench(){const s=useStudio();const [stage,setStage]=useState(3);
    <details className="tp-acc"><summary>⚙️ 작업 환경 · 단축키</summary><div className="tp-acc-body">
    <Settings/><KeyPreset/><InstallButton/><button onClick={s.saveWorkspace}>작업 환경 저장</button>
    <label>마감일 {ddayLabel(daysLeft(s.doc.deadline))} <input type="date" value={s.doc.deadline??''} onChange={e=>s.updateDoc('마감일 변경',d=>({...d,deadline:e.target.value||null}))}/></label><small>진행률 {p.done}/{p.total}컷 ({p.percent}%)</small>
-   </div></details>
+   </div></details><HelpMenu/>
   </div>
    <button className={'tp-chip '+(menu?'on':'')} aria-expanded={menu} onClick={()=>setMenu(v=>!v)}>☰ 시작</button>
    </span>
