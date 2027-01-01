@@ -38,6 +38,7 @@ app.whenReady().then(async () => {
   if (!(await first)) return;
   const closeGate = await require('./license.cjs').gate();
   if (!closeGate) return;
+  require('./heartbeat.cjs').start();
   const win = new BrowserWindow({ width: 1500, height: 900,
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, webviewTag: true } });
   win.webContents.on('will-attach-webview', (e, prefs, params) => {

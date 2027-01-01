@@ -16,6 +16,7 @@ async function upload(buf) {
 }
 
 module.exports = (library, readIndex) => ipcMain.handle('tp:generate', async (_e, q) => {
+  if (require('./heartbeat.cjs').permit('image') === false) throw new Error('그림 엔진은 신청하지 않은 서비스입니다.');
   const w = JSON.parse(fs.readFileSync(path.join(require('./web.cjs').RES, 'workflows', '2_rough.json'), 'utf8'));
   const info = await (await api('/object_info')).json();
   const options = (node, key) => info[node]?.input.required[key]?.[0] ?? [];

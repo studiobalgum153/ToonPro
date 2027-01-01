@@ -20,9 +20,13 @@ async function list() {
   return s.list.filter((e) => !['text', 'image', 'audio'].includes(e.id)).map((e) => ({ ...e, unlocked: !e.locked || !!s.codes[e.id], installed: !!s.installed[e.id], on: !!s.on[e.id] }));
 }
 async function allowed(id) {
+  const hb = require('./heartbeat.cjs');
+  await hb.refresh();
+  const permit = hb.permit(id);
+  if (permit === false) throw new Error('신청하지 않은 서비스입니다. 제작자에게 문의해 주세요.');
   const e = (await list()).find((x) => x.id === id);
   if (!e) throw new Error('제작자가 공개하지 않은 엔진입니다.');
-  if (e.locked && !(await rpc('redeem_code', { p_engine: id, p_code: read().codes[id] ?? '' }))) throw new Error('승인 코드를 입력해 주세요.');
+  if (permit !== true && e.locked && !(await rpc('redeem_code', { p_engine: id, p_code: read().codes[id] ?? '' }))) throw new Error('승인 코드를 입력해 주세요.');
   return e;
 }
 
