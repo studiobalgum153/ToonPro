@@ -3,6 +3,7 @@ import { toast } from 'sonner';
 import { FloatWindow } from './FloatWindow';
 import { useStudio } from './store';
 import { rpc } from './bridge';
+import { machineId } from './configStore';
 
 const WEB_VERSION = '3.2';
 const MANUAL: [string, string[]][] = [
@@ -11,14 +12,6 @@ const MANUAL: [string, string[]][] = [
   ['주요 단축키', ['Ctrl+Shift+K: 제작자 관제실 (설치 프로그램)', '그 밖의 단축키는 [작업 환경 · 단축키] 메뉴에서 확인하고 바꿀 수 있습니다.']],
 ];
 
-// 정품 인증·관제실에 등록되는 값과 같은 기기 ID. PC 프로그램 또는 Bridge에서만 읽을 수 있고, 여기서 새로 만들지 않습니다.
-async function deviceId(): Promise<string> {
-  const desktop = (window as unknown as { tpDevice?: () => Promise<string> }).tpDevice;
-  const id: unknown = await (desktop ? desktop() : rpc('deviceId'));
-  if (typeof id !== 'string' || !/^[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}$/.test(id)) throw new Error('old version');
-  return id;
-}
-
 export function HelpMenu() {
   const s = useStudio();
   const [view, setView] = useState<'' | 'manual' | 'about'>('');
@@ -26,12 +19,13 @@ export function HelpMenu() {
   const [id, setId] = useState('');
   const [ver, setVer] = useState('');
   const copy = async () => {
-    let v: string;
-    try { v = await deviceId(); }
-    catch { setId(''); toast.error('기기 ID를 읽지 못했습니다. 최신 PC 프로그램 또는 ToonPro Bridge를 실행해 주세요.'); return; }
-    setId(v);
-    try { await navigator.clipboard.writeText(v); toast.success('기기 고유번호가 복사되었습니다. 제작자에게 전달해 주세요.'); }
-    catch { toast.error('복사하지 못했습니다. 표시된 번호를 직접 적어 주세요.'); }
+    const { id: v, temporary } = await machineId();
+    setId(temporary ? `${v} (웹 임시)` : v);
+    try {
+      await navigator.clipboard.writeText(v);
+      if (temporary) toast.warning('웹 임시 번호를 복사했습니다. 정품 등록에는 PC 프로그램이나 Bridge를 켠 뒤 다시 복사해 주세요.');
+      else toast.success('기기 고유번호가 복사되었습니다. 제작자에게 전달해 주세요.');
+    } catch { toast.error('복사하지 못했습니다. 표시된 번호를 직접 적어 주세요.'); }
   };
   const check = async () => {
     const b: string = await rpc('version').catch(() => '연결 안 됨 또는 구버전');

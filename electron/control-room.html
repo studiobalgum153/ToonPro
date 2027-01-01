@@ -31,7 +31,7 @@ nav{display:flex;flex-wrap:wrap;justify-content:center;gap:4px}
 <div id="app" hidden>
 <div id="kpi"></div>
 <nav><button data-tab="users" class="on">고객·정품</button><button data-tab="eng">엔진 경로</button><button data-tab="set">공지·정책</button><button data-tab="banner">📢 배너 광고판 관리</button><button id="reload">새로고침</button></nav>
-<section id="users" class="card"><button id="add">+ 시리얼 발급</button><input id="find" placeholder="이름·지역·시리얼 검색"><div style="overflow:auto"><table id="list"></table></div></section>
+<section id="users" class="card"><button id="add">+ 시리얼 발급</button><input id="newDevice" size="38" maxlength="40" placeholder="손님 기기 ID (선택, 붙여넣기)"><input id="find" placeholder="이름·지역·시리얼 검색"><div style="overflow:auto"><table id="list"></table></div></section>
 <section id="eng" class="card" hidden><h3>공개 상태 통제</h3><table id="gates"></table><h3>엔진 경로</h3><div id="engines"></div><button id="saveEng">저장·배포</button> <small>용량은 추정치이며 [URL 점검]을 누르면 실제 값으로 바뀝니다. 필수 항목은 끌 수 없습니다.</small></section>
 <section id="banner" class="card" hidden><button id="bnLoad">불러오기</button> <label><input type="checkbox" id="bnOn">배너 표시</label>
  내부 애니메이션<select id="bnMo"><option value="none">없음 (정적 고정)</option><option value="aurora">은은한 오로라 빛 흐름</option><option value="particles">반짝이는 파티클/별빛</option><option value="float">아이콘 플로팅 &amp; 빛 스캔</option><option value="neon">네온 테두리 펄스</option></select>
@@ -63,17 +63,38 @@ function kpi(){
   const total=ENGINES.reduce((n,[id])=>n+(id.startsWith('comfyui')?0:size(id)),Math.max(size('comfyui'),size('comfyui_old')));
   $('kpi').replaceChildren(...[['전체 시리얼',stats[0]],['최근 10분 실행 PC',stats[1]],['정품 활성',stats[2]],['설치 총 용량(추정)',gb(total)]].map(([t,v])=>el('div',{className:'card'},t,el('b',{textContent:v}))));
 }
+// 36자리(8-4-4-4-12, 대문자) 기기 ID로 맞춥니다. 하이픈 없는 32자리도 받습니다.
+const normalizeId=(v)=>{const h=v.replace(/[\s-]/g,'').toUpperCase();return /^[0-9A-F]{32}$/.test(h)?h.replace(/^(.{8})(.{4})(.{4})(.{4})/,'$1-$2-$3-$4-'):''};
+const copyBox=(value)=>input(value,{readOnly:true,size:38,title:'누르면 전체 복사',onclick:(e)=>{e.target.select();document.execCommand('copy');e.target.title='복사했습니다'}});
+async function addSerial(){
+  const raw=$('newDevice').value.trim(),device=normalizeId(raw);
+  if(raw&&!device)return alert('기기 ID는 36자리(또는 하이픈 없는 32자리)여야 합니다.');
+  let old=null;
+  if(device){
+    old=await must(db.from('devices').select('license_id,licenses(kind,owner)').eq('device',device).maybeSingle());
+    const l=old&&old.licenses;
+    if(l&&l.kind!=='trial'&&!confirm('이미 '+(l.owner||'다른 시리얼')+'에 등록된 PC입니다. 새 시리얼로 옮길까요?'))return;
+  }
+  const row=await must(db.from('licenses').insert({kind:'period',ends:new Date(Date.now()+30*864e5).toISOString().slice(0,10)}).select('id').single());
+  if(device){
+    if(old)await must(db.from('devices').update({license_id:row.id}).eq('device',device));
+    else await must(db.from('devices').insert({device,license_id:row.id,last_seen:new Date(0).toISOString()}));
+    $('newDevice').value='';
+  }
+  users();
+}
 async function users(){
   const rows=await must(db.from('licenses').select('*,devices(device,last_seen)').order('starts',{ascending:false}));
   const seen=rows.flatMap((r)=>r.devices).filter((d)=>Date.now()-Date.parse(d.last_seen)<600000);
   stats=[rows.length,seen.length,rows.filter((r)=>r.kind==='lifetime'||(r.kind==='period'&&r.ends>=today())).length];kpi();
-  $('list').replaceChildren(el('tr',{},...['시리얼','이름','지역','상태','만료','PC수','마지막 접속','개별 공지','관리'].map((t)=>el('th',{textContent:t,className:t==='관리'?'manage':''}))),...rows.map((r)=>{
+  $('list').replaceChildren(el('tr',{},...['시리얼','기기 ID','이름','지역','상태','만료','PC수','마지막 접속','개별 공지','관리'].map((t)=>el('th',{textContent:t,className:t==='관리'?'manage':''}))),...rows.map((r)=>{
     const f={owner:input(r.owner,{size:8}),region:input(r.region,{size:6}),kind:el('select',{},...[['trial','체험'],['period','기간제'],['lifetime','영구'],['blocked','정지']].map(([value,textContent])=>el('option',{value,textContent}))),ends:input(r.ends,{type:'date'}),max_devices:input(r.max_devices,{type:'number',min:1,style:'width:50px'}),notice:input(r.notice,{size:12})};
     f.kind.value=r.kind;
     const save=async(more={})=>{const v=Object.fromEntries(Object.entries(f).map(([k,i])=>[k,i.value]));await must(db.from('licenses').update({...v,ends:v.ends||null,...more}).eq('id',r.id));users()};
     const extend=(n)=>{const d=new Date(Math.max(Date.now(),Date.parse(f.ends.value)||0));d.setDate(d.getDate()+n);save({ends:d.toISOString().slice(0,10),kind:'period'})};
-    const last=r.devices.map((d)=>Date.parse(d.last_seen)).sort().pop();
-    const cells=[input(r.key,{readOnly:true,size:10}),f.owner,f.region,f.kind,f.ends,f.max_devices,last?new Date(last).toLocaleString('ko'):'-',f.notice];
+    const last=r.devices.map((d)=>Date.parse(d.last_seen)).filter((t)=>t>0).sort().pop();
+    const ids=el('div',{},...r.devices.map((d)=>copyBox(d.device)));
+    const cells=[input(r.key,{readOnly:true,size:10,onclick:(e)=>{e.target.select();document.execCommand('copy')}}),ids,f.owner,f.region,f.kind,f.ends,f.max_devices,last?new Date(last).toLocaleString('ko'):'-',f.notice];
     return el('tr',{},...cells.map((c)=>el('td',{},c)),el('td',{className:'manage'},el('div',{className:'acts'},btn('저장',()=>save()),btn('+7일',()=>extend(7)),btn('+30일',()=>extend(30)),btn('+1년',()=>extend(365)),btn('영구정품',()=>save({kind:'lifetime'})),btn('사용정지',()=>save({kind:'blocked'})),btn('기기 ID 초기화',async()=>{if(confirm('등록 PC를 모두 해제할까요?')){await must(db.from('devices').update({license_id:null}).eq('license_id',r.id));users()}}))));
   }));
 }
@@ -151,7 +172,7 @@ async function enter(){
   manifest=s.manifest;engines();users();gates();
 };
 document.querySelectorAll('[data-tab]').forEach((b)=>b.onclick=()=>document.querySelectorAll('[data-tab]').forEach((x)=>{x.classList.toggle('on',x===b);$(x.dataset.tab).hidden=x!==b}));
-$('add').onclick=async()=>{await must(db.from('licenses').insert({kind:'period',ends:new Date(Date.now()+30*864e5).toISOString().slice(0,10)}));users()};
+$('add').onclick=addSerial;
 $('reload').onclick=()=>users();
 $('find').oninput=()=>{const q=$('find').value.toLowerCase();[...$('list').rows].slice(1).forEach((tr)=>{tr.hidden=![...tr.querySelectorAll('input')].some((i)=>i.value.toLowerCase().includes(q))})};
 $('saveSet').onclick=async()=>{await must(db.from('settings').update({notice:$('notice').value,notice_on:$('on').checked,trial_days:+$('days').value,offline_days:+$('off').value}).eq('id',1));alert('배포했습니다.')};

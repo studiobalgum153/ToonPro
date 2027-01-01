@@ -15,13 +15,15 @@ function deviceCode() {
   const h = crypto.createHash('sha256').update('toonpro:' + id.toLowerCase()).digest('hex').toUpperCase();
   return [h.slice(0, 8), h.slice(8, 12), h.slice(12, 16), h.slice(16, 20), h.slice(20, 32)].join('-');
 }
+// 하이픈·대소문자가 달라도 같은 기기 ID로 봅니다.
+const normalizeId = (v) => String(v).replace(/[\s-]/g, '').toUpperCase();
 function verify(key, device, now, publicJwk = PUBLIC) {
   const [prefix, payload, sig, ...extra] = String(key).replace(/\s/g, '').split('.');
   if (prefix !== 'TP1' || !payload || !sig || extra.length) return null;
   const ok = crypto.verify('sha256', Buffer.from(payload), { key: crypto.createPublicKey({ key: publicJwk, format: 'jwk' }), dsaEncoding: 'ieee-p1363' }, Buffer.from(sig, 'base64url'));
   if (!ok) return null;
   const data = JSON.parse(Buffer.from(payload, 'base64url'));
-  if (data.device !== device || (data.until !== null && !(Date.parse(data.until) > now))) return null;
+  if (normalizeId(data.device) !== normalizeId(device) || (data.until !== null && !(Date.parse(data.until) > now))) return null;
   return data;
 }
 // 지우고 다시 설치해도 남도록 프로그램 폴더 밖 두 곳에 기록합니다.
