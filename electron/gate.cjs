@@ -19,7 +19,7 @@ async function states() {
   for (const id in out) if (out[id] === 'locked' && codes[id] && await rpc('redeem_code', { p_engine: id, p_code: codes[id] }).catch(() => false)) out[id] = 'open';
   return out;
 }
-const GUARD = { 'tp:generate': () => 'image', 'tp:enable': (a) => (a[1] ? a[0] : null), 'tp:loraBegin': () => 'lora', 'tp:loraStart': () => 'lora' };
+const GUARD = { 'tp:generate': () => 'image', 'tp:enable': (a) => (a[1] ? a[0] : null), 'tp:loraBegin': () => 'lora', 'tp:loraStart': () => 'lora', 'tp:batch': () => 'image', 'tp:sound': () => 'audio' };
 const handle = ipcMain.handle.bind(ipcMain);
 ipcMain.handle = (name, fn) => handle(name, !GUARD[name] ? fn : async (e, ...a) => {
   const id = GUARD[name](a), s = id && (await states())[id];

@@ -31,10 +31,15 @@ export async function connectBridge() {
 }
 
 export function BridgeBanner() {
+  const [next, setNext] = useState<string | null>(null);
+  const [note, setNote] = useState('');
+  const update = () => { setNote('내려받는 중입니다. 끝나면 도우미가 다시 실행됩니다.'); rpc('updateNow').catch((e: Error) => setNote(e.message)); };
   const [on, setOn] = useState(bridged());
   useEffect(() => { const t = setInterval(() => void connectBridge().then(() => setOn(bridged())), 2000); return () => clearInterval(t); }, []);
-  if (window.tp && !on) return null;
-  if (on) return <p>🟢 로컬 연결 도우미(ToonPro Bridge) 연결됨</p>;
+  useEffect(() => { void rpc('updateInfo').then(setNext, () => setNext(null)); }, [on]);
+  const button = next && <div className="space-y-1"><button type="button" className="w-full rounded-md border px-2 py-1" onClick={update}>새 브릿지 {next} 업데이트 가능 ➔ 원클릭 자동 교체 및 재시작</button><p role="status">{note}</p></div>;
+  if (window.tp && !on) return button || null;
+  if (on) return <div className="space-y-1"><p>🟢 로컬 연결 도우미(ToonPro Bridge) 연결됨</p>{button}</div>;
   return <div className="space-y-2 rounded-lg border p-3">
     <p>내 PC의 엔진을 쓰려면 연결 도우미가 필요합니다. 브라우저가 로컬 네트워크 접근을 물으면 허용해 주세요.</p>
     <a className="block rounded-md border px-2 py-1" href={DOWNLOAD}>1. 연결 도우미(ToonPro_Bridge.exe) 다운로드</a>

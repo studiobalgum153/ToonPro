@@ -55,10 +55,10 @@ if (typeof window !== 'undefined') {
   const raw = window.fetch.bind(window);
   window.fetch = (input, init) => {
     const url = input instanceof Request ? input.url : String(input);
-    const port = /\/\/(?:127\.0\.0\.1|localhost):(11434|8188)\b/.exec(url)?.[1];
+    const port = /\/\/(?:127\.0\.0\.1|localhost):(11434|8188|9880)\b/.exec(url)?.[1];
     const post = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase() === 'POST';
     if (port && post) {
-      const s = (JSON.parse(localStorage.getItem('tp.gate') ?? '{}') as States)[port === '11434' ? 'text' : 'image'];
+      const s = (JSON.parse(localStorage.getItem('tp.gate') ?? '{}') as States)[port === '11434' ? 'text' : port === '9880' ? 'audio' : 'image'];
       if (s && s !== 'open') return Promise.reject(new Error('관제실에서 사용이 제한된 엔진입니다.'));
     }
     return raw(input, init);

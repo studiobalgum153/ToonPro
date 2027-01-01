@@ -24,11 +24,30 @@ def cuts(im):
             start = None
     return parts or [im]
 
+# 모든 컷 중 선 밀도가 있는 대표 컷을 원고 전체에서 고르게 최대 150장 선별
+def pick(paths, limit=150):
+    found = []
+    for i, f in enumerate(paths):
+        with Image.open(f) as raw:
+            im = raw.convert('RGBA')
+        im = Image.alpha_composite(Image.new('RGBA', im.size, 'white'), im).convert('RGB')
+        for j, c in enumerate(cuts(im)):
+            small = np.asarray(c.convert('L').resize((128, 128)), dtype=np.float32)
+            found.append((float(np.abs(np.diff(small, axis=1)).mean()), i, j))
+    good = [x for x in found if x[0] > 2] or found
+    if len(good) > limit:
+        good = [max(good[k * len(good) // limit:(k + 1) * len(good) // limit]) for k in range(limit)]
+    return {(i, j) for _, i, j in good}
+
+paths = sorted(glob.glob(os.path.join(src, '*')))
+chosen = pick(paths)
 n = 0
-for f in sorted(glob.glob(os.path.join(src, '*'))):
+for fi, f in enumerate(paths):
     im = Image.open(f).convert('RGBA')
     im = Image.alpha_composite(Image.new('RGBA', im.size, 'white'), im).convert('RGB')
-    for c in cuts(im):
+    for ci, c in enumerate(cuts(im)):
+        if (fi, ci) not in chosen:
+            continue
         k = min(1, res / (c.width * c.height) ** 0.5)  # 비율 유지, 면적을 학습 해상도에 맞춤
         c = c.resize((max(64, int(c.width * k)), max(64, int(c.height * k))), Image.LANCZOS)
         if mono:

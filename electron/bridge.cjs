@@ -33,7 +33,36 @@ function safe(rel) {
   if (p !== base() && !p.startsWith(base() + path.sep)) throw new Error('허용되지 않은 경로');
   return p;
 }
+// GitHub 최신 릴리스(v숫자)와 브릿지 버전(1.0.숫자)을 비교해 자가 업데이트
+const LATEST = 'https://api.github.com/repos/studiobalgum153/ToonPro/releases/latest';
+async function updateInfo() {
+  const r = await fetch(LATEST, { signal: AbortSignal.timeout(8000) });
+  if (!r.ok) return null;
+  const rel = await r.json();
+  const asset = rel.assets.find((a) => a.name === 'ToonPro_Bridge.exe');
+  const n = Number(rel.tag_name.replace(/^v/, ''));
+  return asset && n > Number(app.getVersion().split('.')[2]) ? { version: `1.0.${n}`, asset } : null;
+}
+let updating = false;
+async function updateNow() {
+  const info = !updating && (await updateInfo());
+  if (!info) return false;
+  updating = true;
+  try {
+    const { asset } = info;
+    const data = Buffer.from(await (await fetch(asset.browser_download_url)).arrayBuffer());
+    const hash = 'sha256:' + require('crypto').createHash('sha256').update(data).digest('hex');
+    if (data.length !== asset.size || (asset.digest && asset.digest !== hash)) throw new Error('내려받은 파일이 손상되었습니다.');
+    const file = path.join(app.getPath('temp'), 'ToonPro_Bridge_update.exe');
+    await fs.promises.writeFile(file, data);
+    require('child_process').spawn(file, ['/S', '--force-run'], { detached: true, stdio: 'ignore' }).unref();
+    setTimeout(() => app.quit(), 500);
+    return true;
+  } catch (e) { updating = false; throw e; }
+}
 const local = {
+  updateInfo: async () => (await updateInfo())?.version ?? null,
+  updateNow,
   'fs:write': async (rel, data) => { const p = safe(rel); await fs.promises.mkdir(path.dirname(p), { recursive: true }); await fs.promises.writeFile(p + '.tmp', Buffer.from(data.$b, 'base64')); await fs.promises.rename(p + '.tmp', p); },
   'fs:read': async (rel) => ({ $b: (await fs.promises.readFile(safe(rel))).toString('base64') }),
   'fs:open': async (rel) => { const p = safe(rel); fs.mkdirSync(p, { recursive: true }); return shell.openPath(p); },
@@ -84,6 +113,7 @@ app.whenReady().then(async () => {
     { label: '종료', click: () => app.quit() },
   ]));
   serve();
+  updateInfo().then((u) => u && tray.displayBalloon({ title: 'ToonPro Bridge', content: `새 버전 ${u.version}이 있습니다. 웹의 엔진 설치 도우미에서 업데이트하세요.` }), () => {});
   if (typeof close === 'function') close();
 });
 }

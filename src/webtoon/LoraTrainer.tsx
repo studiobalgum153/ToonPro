@@ -88,8 +88,8 @@ export function LoraTrainer({ trained }: { trained: { id: string; name: string; 
     <select value={kind} onChange={(e) => setKind(e.target.value)}>{KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
     <p>③ 집중 학습 포인트 (선택)</p>
     <textarea rows={2} style={{ width: '100%' }} value={focus} placeholder="거친 먹선과 짙은 그림자 강조" onChange={(e) => setFocus(e.target.value)} />
-    <p>④ 원고 폴더 (권장 15~30장, 현재 {files.length}장)</p>
-    <input type="file" multiple disabled={running} ref={(el) => el?.setAttribute('webkitdirectory', '')} onChange={(e) => { setFiles(Array.from(e.target.files ?? []).filter((f) => /^image\/(png|jpeg|webp)$/.test(f.type)).slice(0, 100)); setRep(0); }} />
+    <p>④ 원고 폴더 (폴더째 선택, 컷 분할 후 최대 150컷 자동 선별, 현재 {files.length}장)</p>
+    <input type="file" multiple disabled={running} ref={(el) => el?.setAttribute('webkitdirectory', '')} onChange={(e) => { setFiles(Array.from(e.target.files ?? []).filter((f) => /^image\/(png|jpeg|webp)$/.test(f.type)).slice(0, 600)); setRep(0); const folder = e.target.files?.[0]?.webkitRelativePath.split('/')[0]; if (folder && !name.trim()) setName(folder); }} />
     {!!urls.length && <p>⑤ 대표 썸네일: 그림을 눌러 지정</p>}
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, maxHeight: 180, overflow: 'auto' }}>{urls.map((u, i) => <img key={u} src={u} alt={`원고 ${i + 1}`} onClick={() => setRep(i)} style={{ width: 48, height: 48, objectFit: 'cover', borderRadius: 4, cursor: 'pointer', border: `3px solid ${i === rep ? '#3b82f6' : 'transparent'}` }} />)}</div>
     <p>⑥ 학습 강도</p>
