@@ -13,8 +13,8 @@ function mirror(to: Document) {
   to.body.style.cssText = 'margin:0;background:#1e2026;color:#f3f3f3;color-scheme:dark;overflow:auto';
 }
 
-export function FloatWindow({ open, title, onClose, onWindow, width = 480, height = 620, children }: {
-  open: boolean; title: string; onClose: () => void; onWindow?: (w: Window | null) => void; width?: number; height?: number; children: ReactNode;
+export function FloatWindow({ open, title, onClose, onWindow, width = 480, height = 620, top = false, children }: {
+  open: boolean; title: string; onClose: () => void; onWindow?: (w: Window | null) => void; width?: number; height?: number; top?: boolean; children: ReactNode;
 }) {
   const opener = useContext(Opener);
   // 내용은 항상 마운트해 두고(자동 생성 이벤트 수신), 열 때만 새 창으로 옮깁니다.
@@ -34,7 +34,8 @@ export function FloatWindow({ open, title, onClose, onWindow, width = 480, heigh
     let watch: MutationObserver | undefined;
     const start = window.setTimeout(() => {
       const from = opener && !opener.closed ? opener : window;
-      w = from.open('', `tp-float-${++seq}`, `popup,width=${width},height=${height},left=${from.screenX + 120},top=${from.screenY + 90}`);
+      // top: 새 창 대신 화면 최상단 층에 띄워 뒤로 숨지 않게 한다
+w = top ? null : from.open('', `tp-float-${++seq}`, `popup,width=${width},height=${height},left=${from.screenX + 120},top=${from.screenY + 90}`);
       if (!w) { setFallback(true); report.current?.(window); return; }
       const d = w.document;
       mirror(d);
@@ -53,14 +54,14 @@ export function FloatWindow({ open, title, onClose, onWindow, width = 480, heigh
       document.adoptNode(host); host.remove(); w?.close();
       setWin(null); setFallback(false); report.current?.(null);
     };
-  }, [open, host, width, height, opener]);
+  }, [open, host, width, height, opener, top]);
 
   useEffect(() => { if (win) win.document.title = `ToonPro · ${title}`; }, [win, title]);
-  useEffect(() => { if (fallback) slot.current?.appendChild(host); }, [fallback, host]);
+  useEffect(() => { if (fallback) slot.current?.appendChild(host); if (top) slot.current?.closest<HTMLElement>('[role=dialog]')?.focus(); }, [fallback, host]);
 
   return <>
     <Opener.Provider value={win}>{createPortal(children, host)}</Opener.Provider>
-    {fallback && createPortal(<div role="dialog" aria-label={title} className="tp-glass tp-float" style={{ left: pos.x, top: pos.y, width }}>
+    {fallback && createPortal(<div role="dialog" aria-label={title} className="tp-glass tp-float" tabIndex={-1} style={{ left: pos.x, top: pos.y, width, ...(top && { zIndex: 2147483000, maxHeight: '90vh', overflow: 'auto' }) }}>
       <header
         onPointerDown={(e) => { drag.current = { x: e.clientX - pos.x, y: e.clientY - pos.y }; e.currentTarget.setPointerCapture(e.pointerId); }}
         onPointerMove={(e) => { const d = drag.current; if (d) setPos({ x: e.clientX - d.x, y: Math.max(0, e.clientY - d.y) }); }}

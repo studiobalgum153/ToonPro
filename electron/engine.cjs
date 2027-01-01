@@ -1,3 +1,4 @@
+require('./gate.cjs');
 // 로컬 그림 엔진(ComfyUI) 실행·연결과 작품 소스 저장을 담당합니다.
 const { app, BrowserWindow, ipcMain, dialog, shell, nativeImage } = require('electron');
 const { spawn, spawnSync } = require('child_process');

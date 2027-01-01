@@ -15,7 +15,7 @@ small{color:#9aa3c0}
 <div id="kpi"></div>
 <nav><button data-tab="users" class="on">고객·정품</button><button data-tab="eng">엔진 경로</button><button data-tab="set">공지·정책</button><button id="reload">새로고침</button></nav>
 <section id="users" class="card"><button id="add">+ 시리얼 발급</button><input id="find" placeholder="이름·지역·시리얼 검색"><div style="overflow:auto"><table id="list"></table></div></section>
-<section id="eng" class="card" hidden><div id="engines"></div><button id="saveEng">저장·배포</button> <small>용량은 추정치이며 [URL 점검]을 누르면 실제 값으로 바뀝니다. 필수 항목은 끌 수 없습니다.</small></section>
+<section id="eng" class="card" hidden><h3>공개 상태 통제</h3><table id="gates"></table><h3>엔진 경로</h3><div id="engines"></div><button id="saveEng">저장·배포</button> <small>용량은 추정치이며 [URL 점검]을 누르면 실제 값으로 바뀝니다. 필수 항목은 끌 수 없습니다.</small></section>
 <section id="set" class="card" hidden><label><input type="checkbox" id="on">공지 켜기</label><input id="notice" size="60" placeholder="전체 공지"><br>체험 일수<input id="days" type="number" min="0">오프라인 유예(일)<input id="off" type="number" min="1"><br><button id="saveSet">배포</button></section>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -55,6 +55,18 @@ async function users(){
     return el('tr',{},...cells.map((c)=>el('td',{},c)),el('td',{},btn('저장',()=>save()),btn('+7일',()=>extend(7)),btn('+30일',()=>extend(30)),btn('+1년',()=>extend(365)),btn('영구정품',()=>save({kind:'lifetime'})),btn('사용정지',()=>save({kind:'blocked'})),btn('기기 ID 초기화',async()=>{if(confirm('등록 PC를 모두 해제할까요?')){await must(db.from('devices').update({license_id:null}).eq('license_id',r.id));users()}})));
   }));
 }
+async function gates(){
+  const rows=await must(db.from('engines').select('*').order('id'));
+  $('gates').replaceChildren(...rows.map((r)=>{
+    const sel=el('select',{},...[['open','기본 공개'],['locked','승인 코드 전용'],['hidden','숨김/비활성']].map(([v,t])=>el('option',{value:v},t)));
+    sel.value=!r.enabled?'hidden':r.locked?'locked':'open';
+    const put=async(v)=>{await must(db.from('engines').update(v).eq('id',r.id));gates()};
+    sel.onchange=()=>put({enabled:sel.value!=='hidden',locked:sel.value==='locked'});
+    const code=el('button',{},'6자리 코드 발급');
+    code.onclick=()=>put({code:String(crypto.getRandomValues(new Uint32Array(1))[0]%1000000).padStart(6,'0'),fails:0});
+    return el('tr',{},el('td',{},r.name),el('td',{},sel),el('td',{},r.code||'-'),el('td',{},code));
+  }));
+}
 function engines(){
   $('engines').replaceChildren(...ENGINES.map(([id,role,mb,type])=>{
     const m=manifest[id]||{};
@@ -73,7 +85,7 @@ $('go').onclick=async()=>{
   await must(db.auth.signInWithPassword({email:$('email').value,password:$('pw').value}));
   const s=await must(db.from('settings').select('*').single());
   $('login').hidden=true;$('app').hidden=false;$('notice').value=s.notice;$('days').value=s.trial_days;$('on').checked=s.notice_on;$('off').value=s.offline_days;
-  manifest=s.manifest;engines();users();
+  manifest=s.manifest;engines();users();gates();
 };
 document.querySelectorAll('[data-tab]').forEach((b)=>b.onclick=()=>document.querySelectorAll('[data-tab]').forEach((x)=>{x.classList.toggle('on',x===b);$(x.dataset.tab).hidden=x!==b}));
 $('add').onclick=async()=>{await must(db.from('licenses').insert({kind:'period',ends:new Date(Date.now()+30*864e5).toISOString().slice(0,10)}));users()};

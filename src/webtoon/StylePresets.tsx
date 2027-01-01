@@ -1,4 +1,5 @@
 // 4-2 작가 화풍 프리셋: 등록 창, Ollama 화풍 분석, 썸네일 버튼, 로컬 저장
+import { Gated } from './engineGate';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { rpc, writeLocal } from './bridge';
 import { FloatWindow } from './FloatWindow';
@@ -163,7 +164,7 @@ export function StylePresets({ del, onTextPreset }: { del: boolean; onTextPreset
     <FloatWindow open={!!form} title="새 스타일/프리셋 등록" onClose={() => setForm(null)}>
       {form && <div className="tp-modal" onKeyDown={(e) => e.stopPropagation()} onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); }} onDrop={(e) => { e.preventDefault(); e.stopPropagation(); void addFiles(e.dataTransfer.files); }}>
         {!form.id && ['빠른 스타일 참조 (1~5장, 즉시 사용)', '작가 화풍 정밀 학습 (LoRA)'].map((t, i) => <button key={t} className={'tp-chip ' + (tab === i ? 'on' : '')} aria-pressed={tab === i} onClick={() => setTab(i)}>{t}</button>)}
-        {tab === 1 ? <LoraTrainer trained={list.flatMap((s) => (s.lora ? [{ id: s.id, name: s.name, lora: s.lora }] : []))} /> : <>
+        {tab === 1 ? <Gated id="lora"><LoraTrainer trained={list.flatMap((s) => (s.lora ? [{ id: s.id, name: s.name, lora: s.lora }] : []))} /></Gated> : <>
         <p>① 스타일 이름</p>
         <input style={{ width: '100%' }} value={form.name} placeholder="내 고유 웹툰 화풍, 거친 액션 펜선" onChange={(e) => patch({ name: e.target.value })} />
         <p>② 작가 원고 샘플 그림 (PNG · JPG · WebP)</p>

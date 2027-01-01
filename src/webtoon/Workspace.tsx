@@ -1,3 +1,4 @@
+import { Gated } from './engineGate';
 import { usePrefs, Welcome } from './prefs';
 import { ProjectMenu, codes, stepName } from './studio';
 import { ScriptEditor, ExtraTool, isTrack } from './centerWork';
@@ -109,7 +110,7 @@ function Workbench(){const s=useStudio();const [stage,setStage]=useState(3);
   {s.dock&&!s.focus&&<AiDock/>}
  </div>
  {!empty&&!track&&['애니메이션','동영상','광고','유튜브'].includes(mode)&&<Timeline/>}
- {mode==='애니메이션'&&<MotionTransfer/>}
+ {mode==='애니메이션'&&<Gated id="motion"><MotionTransfer/></Gated>}
  {!empty&&!track&&(mode==='사운드'||stage===5)&&<VoiceBar/>}
  <footer className={'tp-dock '+(L.startLeft?'start-left':'')}>
   <button className={'tp-chip tp-ai '+(s.dock?'on':'')} onClick={()=>dispatchEvent(new CustomEvent('tp-ai'))}><Sparkles size={14} className="inline"/> AI 허브</button>
@@ -149,7 +150,7 @@ function Workbench(){const s=useStudio();const [stage,setStage]=useState(3);
  </footer>
  <CommandDialog open={s.paletteOpen} onOpenChange={s.setPaletteOpen}><DialogTitle className="sr-only">명령 검색</DialogTitle><DialogDescription className="sr-only">작업실 명령을 검색하여 실행합니다.</DialogDescription><CommandInput placeholder="어떤 작업을 할까요?"/><CommandList><CommandEmpty>찾는 명령이 없습니다.</CommandEmpty><CommandGroup heading="작업실 명령">{actions.map(a=><CommandItem key={a.name} onSelect={()=>{a.run();s.setPaletteOpen(false)}}>{a.name}</CommandItem>)}</CommandGroup></CommandList></CommandDialog>
  {overview&&<div className="overview"><div className="panel-title"><b>컷 조감도</b><span>{s.scene?.name}</span><button aria-label="컷 조감도 닫기" onClick={()=>setOverview(false)}><X size={15}/></button></div><div>{s.scene?.cuts.map(c=><button className={s.cut?.id===c.id?'active':''} onClick={()=>{s.selectCut(c.id);setOverview(false)}} key={c.id}><span>{c.name}</span><b>{c.done?'완료':'작업 중'}</b><small>{c.bubbles.length}개 대사 · {c.nodes.filter(n=>n.kind==='layer').length}개 레이어</small><CutSummary cut={c}/></button>)}</div></div>}
- <Reference/><ScriptDialog/><AiHub><OllamaLight/><EngineBar work={s.doc.title} stage={stage}/></AiHub><input ref={file} type="file" className="hidden" accept=".psd,.psb,.png,.jpg,.jpeg,.webp" aria-label="PSD 가져오기" onChange={e=>{const f=e.target.files?.[0];if(f)void importFile(f);e.target.value=''}}/>
+ <Reference/><ScriptDialog/><AiHub><Gated id="text"><OllamaLight/></Gated><EngineBar work={s.doc.title} stage={stage}/></AiHub><input ref={file} type="file" className="hidden" accept=".psd,.psb,.png,.jpg,.jpeg,.webp" aria-label="PSD 가져오기" onChange={e=>{const f=e.target.files?.[0];if(f)void importFile(f);e.target.value=''}}/>
  </div>
 }
 export default function Workspace(){return <StudioProvider><Workbench/><FolderSave/><Splash/></StudioProvider>}

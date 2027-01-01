@@ -1,4 +1,5 @@
 // PC 프로그램 전용: 엔진 상태등, 초기 세팅, 작품 소스 창.
+import { Gated, GateLock } from './engineGate';
 import { useEffect, useState } from 'react';
 import { engineOff } from './engineOff';
 import { FloatWindow } from './FloatWindow';
@@ -145,13 +146,15 @@ export function EngineBar({ work, stage }: { work: string; stage: number }) {
   const btn = 'rounded-md border px-2 py-1 text-xs';
   return <>
     <button className={btn} title={desktop ? "엔진 폴더 열기" : "연결 상태 확인"} onClick={() => (desktop ? window.tp!.openEngine() : check())}>{!desktop && status === 'missing' ? '🔴 엔진 연결 안 됨' : LIGHT[status]}</button>
+    <button className={btn} title="제작자 관제실 (Ctrl+Shift+K)" onClick={() => dispatchEvent(new Event('tp-admin-open'))}>🔐 관리자</button>
     <button className={btn} title="엔진 설치 도우미" onClick={() => setPanel('setup')}>🛠 엔진 설치 도우미</button>
     <button className={btn} onClick={() => setPanel('source')}>작품 소스</button>
-    {status === 'connected' && <GenerateButtons stage={stage} />}
-    <FloatWindow open={!!panel} title={panel === 'source' ? `작품 소스 · ${work}` : '엔진 설치 도우미'} onClose={() => setPanel('')} width={560} height={680}>
+    {status === 'connected' && <Gated id="image"><GenerateButtons stage={stage} /></Gated>}
+    <FloatWindow top={panel === 'setup'} open={!!panel} title={panel === 'source' ? `작품 소스 · ${work}` : '엔진 설치 도우미'} onClose={() => setPanel('')} width={560} height={680}>
       {panel && <div className="space-y-3 p-4 text-sm [&_input]:bg-transparent [&_textarea]:bg-transparent">
         <div className="flex justify-between"><b>{panel === 'setup' ? '엔진 설치 도우미' : `작품 소스 · ${work}`}</b><button onClick={() => setPanel('')}>✕ 닫기</button></div>
         {panel === 'setup' && <BridgeBanner />}
+        {panel === 'setup' && <GateLock />}
         {panel === 'setup' && !desktop ? <WebSetup onCheck={check} /> : panel === 'setup' ? <>
           <p>지금 상태: {LIGHT[status]}</p>
           {spec && <p>{spec.ok ? '✅' : '⚠️'} 내 PC: {spec.name || 'NVIDIA 그래픽카드 없음'} · 그래픽 메모리 {spec.vram}GB · RAM {spec.ram}GB</p>}

@@ -1,3 +1,4 @@
+require('electron').contextBridge.exposeInMainWorld('tpGate', (m, ...a) => (['gateStates', 'engineRedeem'].includes(m) ? require('electron').ipcRenderer.invoke('tp:' + m, ...a) : Promise.reject(new Error('허용되지 않은 명령'))));
 const { contextBridge, ipcRenderer: ipc } = require('electron');
 contextBridge.exposeInMainWorld('webtoon', {
   onClose: fn => { const h = async () => { try { await fn(); ipc.send('close-ready', true); } catch { ipc.send('close-ready', false); } }; ipc.on('before-close', h); ipc.send('close-guard'); return () => ipc.off('before-close', h); },

@@ -17,7 +17,7 @@ async function rpc(name, body) {
 async function list() {
   const s = read();
   try { s.list = await rpc('list_engines', {}); save(s); } catch { /* 오프라인: 마지막 목록 사용 */ }
-  return s.list.map((e) => ({ ...e, unlocked: !e.locked || !!s.codes[e.id], installed: !!s.installed[e.id], on: !!s.on[e.id] }));
+  return s.list.filter((e) => !['text', 'image', 'audio'].includes(e.id)).map((e) => ({ ...e, unlocked: !e.locked || !!s.codes[e.id], installed: !!s.installed[e.id], on: !!s.on[e.id] }));
 }
 async function allowed(id) {
   const e = (await list()).find((x) => x.id === id);
