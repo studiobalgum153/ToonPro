@@ -3,14 +3,12 @@ const { BrowserWindow, ipcMain } = require('electron');
 const crypto = require('crypto');
 const path = require('path');
 const cfg = require('./toonpro.config.json');
-const PW_HASH = 'd5c15c7b2384dafa9aa25f291a507f9bf123ce6c7ed512796df18041b10815fa';
-const KEY_HASH = 'ceea9d31b0dd7daf9a4a084cda17f6b68b647d8967f549c19107337febf442af';
+const HASH = Buffer.from('553ca21a7913a11c848ac04c6e1b26cb4f49f23edf37dfa5b949351f6c003577', 'hex');
 let win = null, fails = 0, lockedUntil = 0;
 
 ipcMain.handle('tp:admin-open', (_e, password) => {
   if (Date.now() < lockedUntil) return false;
-  const actual = crypto.scryptSync(String(password), 'toonpro-admin', 32);
-  if (![PW_HASH, KEY_HASH].some((h) => crypto.timingSafeEqual(actual, Buffer.from(h, 'hex')))) {
+  if (!crypto.timingSafeEqual(crypto.scryptSync(String(password), 'toonpro-admin', 32), HASH)) {
     if (++fails >= 5) { fails = 0; lockedUntil = Date.now() + 60000; }
     return false;
   }

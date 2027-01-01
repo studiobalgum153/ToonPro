@@ -11,10 +11,6 @@ export async function matchesAdminPassword(password: string, expected: string) {
   return difference === 0;
 }
 
-const PW_HASH = 'd5c15c7b2384dafa9aa25f291a507f9bf123ce6c7ed512796df18041b10815fa';
-const KEY_HASH = 'ceea9d31b0dd7daf9a4a084cda17f6b68b647d8967f549c19107337febf442af';
-
-// 비밀번호 또는 키파일 내용 중 하나가 맞으면 통과합니다.
-export async function verifyAdminPassword(password: string) {
-  return (await matchesAdminPassword(password, PW_HASH)) || matchesAdminPassword(password, KEY_HASH);
+export function verifyAdminPassword(password: string) {
+  return matchesAdminPassword(password, '553ca21a7913a11c848ac04c6e1b26cb4f49f23edf37dfa5b949351f6c003577');
 }

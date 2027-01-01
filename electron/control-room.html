@@ -24,6 +24,7 @@ nav{display:flex;flex-wrap:wrap;justify-content:center;gap:4px}
 </style>
 <h1>🛰 ToonPro 본사 중앙 관제 센터</h1>
 <div id="login" class="card"><input id="url" placeholder="Supabase 주소"><input id="key" placeholder="anon 공개 키">
+ <input id="email" type="email" placeholder="관리자 이메일" autocomplete="username"><input id="pw" type="password" placeholder="비밀번호" autocomplete="current-password"><button type="button" id="go">로그인</button>
  <div id="drop"><div style="font-size:34px">🔑</div><b>제작자 마스터 키 파일</b><small>파일을 끌어다 놓거나 아래 버튼으로 선택하세요 (.json / .key / .txt)</small>
  <button type="button" id="pick">마스터 키 파일 불러오기</button><input type="file" id="keyfile" accept=".json,.key,.txt" hidden></div>
  <p id="msg" role="alert"></p></div>
@@ -110,6 +111,23 @@ function readKey(text){
   return{email:(map.email||'').trim(),password:map.password||''};
 }
 let busy=false;
+async function signIn(cred){
+  db=supabase.createClient($('url').value.trim(),$('key').value.trim());
+  const{error}=await db.auth.signInWithPassword(cred);
+  if(error)throw new Error('인증 실패: '+error.message);
+  await enter();
+}
+async function typed(){
+  if(busy)return;
+  const cred={email:$('email').value.trim(),password:$('pw').value};
+  if(!cred.email||!cred.password){$('msg').textContent='이메일과 비밀번호를 입력하세요.';return}
+  busy=true;$('go').disabled=$('pick').disabled=true;$('msg').textContent='';
+  try{await signIn(cred);$('pw').value=''}
+  catch(e){$('msg').textContent=e.message}
+  finally{busy=false;$('go').disabled=$('pick').disabled=false}
+}
+$('go').onclick=typed;
+for(const id of ['email','pw'])$(id).onkeydown=(e)=>{if(e.key==='Enter'&&!e.isComposing)typed()};
 async function login(file){
   if(!file||busy)return;
   busy=true;$('pick').disabled=true;$('msg').textContent='';
@@ -117,10 +135,7 @@ async function login(file){
     if(!/\.(json|key|txt)$/i.test(file.name)||file.size>4096)throw new Error('.json, .key, .txt 형식의 4KB 이하 파일만 사용할 수 있습니다.');
     let cred;try{cred=readKey(await file.text())}catch{throw new Error('키 파일 내용을 읽을 수 없습니다.')}
     if(!cred.email||!cred.password)throw new Error('키 파일에 email과 password 항목이 필요합니다.');
-    db=supabase.createClient($('url').value.trim(),$('key').value.trim());
-    const{error}=await db.auth.signInWithPassword(cred);
-    if(error)throw new Error('인증 실패: '+error.message);
-    await enter();
+    await signIn(cred);
   }catch(e){$('msg').textContent=e.message}
   finally{busy=false;$('pick').disabled=false;$('keyfile').value=''}
 }
