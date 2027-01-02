@@ -27,6 +27,7 @@ export function FolderSave() {
   const [ready, setReady] = useState(false); // 쓰기 권한 확인됨
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const pending = useRef(false);
+  const [failed, setFailed] = useState(''); // 폴더 저장 실패 원인 (자동 저장은 팝업 대신 버튼에 표시)
 
   useEffect(() => { void db.loadMeta<Dir>('folder').then(async (h) => {
     if (!h) return;
@@ -58,9 +59,16 @@ export function FolderSave() {
         if (blob) await write(out, `${String(i + 1).padStart(3, '0')}.png`, blob);
       }
       pending.current = false;
+      setFailed('');
     };
     const next = queue.current.then(job);
-    queue.current = next.catch((e) => { console.error(e); toast.error('폴더에 저장하지 못했습니다.'); });
+    queue.current = next.catch((e) => {
+      console.error(e);
+      const why = `${(e as Error)?.name ?? ''} ${(e as Error)?.message ?? e}`.trim();
+      setFailed(why);
+      // 직접 누른 저장만 팝업으로 알립니다.
+      if (file === 'project') toast.error('폴더에 저장하지 못했습니다.', { id: 'folder-save', description: why });
+    });
     return next;
   }, [root]);
 
@@ -100,7 +108,7 @@ export function FolderSave() {
 
   const style = { padding: '6px 10px', border: '1px solid currentColor', borderRadius: 6, fontSize: 12, cursor: 'pointer', whiteSpace: 'nowrap' } as const;
   return <div style={{ position: 'fixed', left: 120, top: 3, zIndex: 40, display: 'flex', gap: 6 }} className="folder-save bg-background text-foreground">
-    <button style={style} onClick={() => void connect()}>{ready ? '📁 폴더에 저장' : root ? '📁 폴더 다시 연결' : '📁 저장 폴더 지정'}</button>
+    <button style={failed ? { ...style, color: '#f59e0b' } : style} title={failed ? `폴더 저장 실패: ${failed}` : undefined} onClick={() => void connect()}>{failed ? '⚠️ 폴더 저장 안 됨' : ready ? '📁 폴더에 저장' : root ? '📁 폴더 다시 연결' : '📁 저장 폴더 지정'}</button>
     {root?.bridge !== undefined && <button style={style} onClick={() => { const d = latest.current.doc; void rpc('fs:open', `toonpro/${clean(d.title)}`).catch(() => toast.error('연결 도우미를 실행해 주세요.')); }}>폴더 열기</button>}
   </div>;
 }
