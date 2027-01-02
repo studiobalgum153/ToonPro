@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useStudio } from './store';
 import { useSaved } from './Shell';
+import { VoiceCasting, VoiceTrack } from './Cast';
 import { importedToNodes } from './files';
 import { compositeCut, ctx2d } from './render';
 import { H, W } from './types';
@@ -81,7 +82,7 @@ export function VoiceBar() {
     const u = new SpeechSynthesisUtterance(text); u.lang = 'ko-KR'; u.pitch = pitch[who] ?? 1;
     speechSynthesis.speak(u);
   };
-  return <div className="tp-time">{s.cut?.bubbles.length ? s.cut.bubbles.map((b) => <span key={b.id} className="tp-chip">
+  return <div className="tp-time"><VoiceCasting /><VoiceTrack />{s.cut?.bubbles.length ? s.cut.bubbles.map((b) => <span key={b.id} className="tp-chip">
     <button onClick={() => say(b.who, b.text)}>🔊 {b.who || '화자'}: {b.text.slice(0, 20)}</button>
     <input type="range" aria-label="목소리 높이" min="0.5" max="1.8" step="0.1" value={pitch[b.who] ?? 1} onChange={(e) => setPitch({ ...pitch, [b.who]: +e.target.value })} /></span>) : <small>이 컷에는 대사가 없습니다.</small>}</div>;
 }

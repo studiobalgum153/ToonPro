@@ -68,7 +68,11 @@ $s.SelectVoice($v.VoiceInfo.Name)
 if ($env:TP_WAV) {
   [Console]::InputEncoding = [System.Text.Encoding]::UTF8
   $s.SetOutputToWaveFile($env:TP_WAV)
-  $s.Speak([Console]::In.ReadToEnd())
+  $j = [Console]::In.ReadToEnd() | ConvertFrom-Json
+  $t = [System.Security.SecurityElement]::Escape($j.text)
+  $p = [int](($j.pitch - 1) * 50); $r = [double]$j.speed
+  $s.Volume = [int]$j.volume
+  $s.SpeakSsml("<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='$($v.VoiceInfo.Culture.Name)'><prosody pitch='$(if($p -ge 0){'+'})$p%' rate='$r'>$t</prosody></speak>")
 } else {
   [Console]::Out.Write($v.VoiceInfo.Culture.Name)
 }
@@ -76,6 +80,13 @@ $s.Dispose()
 `;
 // 글은 명령줄이 아니라 표준 입력으로 넘겨, 글 내용이 명령으로 실행되지 않게 합니다.
 // 글 없이 부르면 쓸 수 있는 음성의 언어(예: ko-KR)를 돌려줍니다.
+// 글만 보내던 예전 요청도 그대로 받습니다.
+const speech = (raw) => {
+  let j = { text: raw };
+  try { const o = JSON.parse(raw); if (typeof o?.text === 'string') j = o; } catch { /* 일반 글 */ }
+  const num = (v, d, lo, hi) => Math.min(hi, Math.max(lo, Number.isFinite(v) ? v : d));
+  return JSON.stringify({ text: j.text, pitch: num(j.pitch, 1, 0.5, 2), speed: num(j.speed, 1, 0.5, 2), volume: num(j.volume, 100, 0, 100) });
+};
 const powershell = (text, wav) => new Promise((ok, no) => {
   const child = execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(SPEAK, 'utf16le').toString('base64')],
     { windowsHide: true, timeout: 60000, env: { ...process.env, TP_WAV: wav || '' } }, (e, out) => (e ? no(e) : ok(String(out || '').trim())));
@@ -108,7 +119,7 @@ function handle(port) {
       try {
         const text = Buffer.concat(chunks).toString('utf8').trim();
         if (!text) { res.writeHead(400); return res.end(); }
-        await powershell(text, wav);
+        await powershell(speech(text), wav);
         const data = fs.readFileSync(wav);
         res.writeHead(200, { 'Content-Type': 'audio/wav', 'Content-Length': data.length });
         res.end(data);

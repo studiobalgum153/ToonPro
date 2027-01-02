@@ -31,7 +31,8 @@ async function allowed(id) {
 const HF = 'https://huggingface.co', GH = 'https://github.com';
 const PACK = {
   motion: {
-    nodes: ['Fannovel16/comfyui_controlnet_aux', 'Kosinkadink/ComfyUI-AnimateDiff-Evolved', 'Kosinkadink/ComfyUI-VideoHelperSuite'],
+    v: 2, ffmpeg: true, // 구성이 바뀌면 v를 올려 기존 설치에도 추가분을 받습니다.
+    nodes: ['Fannovel16/comfyui_controlnet_aux', 'Kosinkadink/ComfyUI-AnimateDiff-Evolved', 'Kosinkadink/ComfyUI-VideoHelperSuite', 'kijai/ComfyUI-LivePortraitKJ'],
     models: [
       [`${HF}/guoyww/animatediff/resolve/main/mm_sdxl_v10_beta.ckpt`, 'animatediff_models/mm_sdxl_v10_beta.ckpt'],
       [`${HF}/xinsir/controlnet-openpose-sdxl-1.0/resolve/main/diffusion_pytorch_model.safetensors`, 'controlnet/controlnet-openpose-sdxl.safetensors'],
@@ -47,6 +48,7 @@ async function install(id, report) {
   if (!pack) throw new Error('아직 설치 패키지가 지정되지 않은 엔진입니다.');
   const py = path.join(ENGINE, 'python_embeded', 'python.exe');
   if (!fs.existsSync(py)) throw new Error('기본 그림 엔진을 먼저 설치해 주세요.');
+  if (pack.ffmpeg) await require('./installer.cjs').ffmpeg((p) => report(p, 'FFmpeg'));
   const total = pack.models.length + pack.nodes.length;
   let n = 0;
   const at = (label) => (p = 0) => report(Math.floor(((n + p / 100) / total) * 100), label);
@@ -86,12 +88,12 @@ ipcMain.handle('tp:engineInstall', async (e, ids) => {
   try {
     for (const [i, id] of ids.entries()) {
       const item = await allowed(id);
-      if (read().installed[id]) continue;
+      if (read().installed[id] === (PACK[id]?.v ?? true)) continue;
       const report = (p, label) => send(Math.floor((i * 100 + p) / ids.length), `${item.name}: ${label}`);
       report(0, '설치 중');
       try { await install(id, report); }
       catch (err) { require('./heartbeat.cjs').note(id, err.message); throw err; }
-      const s = read(); s.installed[id] = true; s.on[id] = true; save(s);
+      const s = read(); s.installed[id] = PACK[id]?.v ?? true; s.on[id] = true; save(s);
       require('./heartbeat.cjs').note(id, '');
     }
     send(100, '선택한 엔진 설치 완료. 그림 엔진을 다시 시작해 주세요.');

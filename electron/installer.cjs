@@ -186,3 +186,17 @@ module.exports = (ROOT, ENGINE, startEngine, startOllama) => {
 };
 
 module.exports.download = download;
+// FFmpeg: audio.cjs와 같은 폴더에 설치하며, 있으면 건너뜁니다.
+module.exports.ffmpeg = async (report) => {
+  const dir = 'C:\\ToonPro\\engines\\ffmpeg';
+  if (fs.existsSync(path.join(dir, 'bin', 'ffmpeg.exe'))) return;
+  const zip = dir + '.zip', temp = dir + '.tmp';
+  await download('https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip', zip, report);
+  fs.rmSync(temp, { recursive: true, force: true });
+  fs.mkdirSync(temp, { recursive: true });
+  await run(path.join(process.env.SystemRoot, 'System32', 'tar.exe'), ['-xf', zip, '-C', temp]);
+  fs.rmSync(dir, { recursive: true, force: true });
+  fs.renameSync(path.join(temp, fs.readdirSync(temp)[0]), dir);
+  fs.rmSync(temp, { recursive: true, force: true });
+  fs.unlinkSync(zip);
+};

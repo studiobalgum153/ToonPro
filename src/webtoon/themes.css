@@ -23,9 +23,11 @@
 :root[data-tp-theme] .tp-dock{background:var(--bg-header)}
 *{scrollbar-color:var(--border-color) var(--bg-panel)}
 .theme-pick{position:relative}
+:root[data-tp-theme="photoshop"]{--bg-app:#252526;--bg-panel:#323233;--bg-header:#252526;--bg-card:#3a3a3c;--bg-hover:#454548;--border-color:#5a5a5e;--text-primary:#f0f0f0;--text-secondary:#c2c2c5;--accent-color:#1473e6;--on-accent:#ffffff;}
+:root[data-tp-theme="clipstudio"]{--bg-app:#3b3e42;--bg-panel:#4a4e54;--bg-header:#33363a;--bg-card:#52575e;--bg-hover:#5d636b;--border-color:#737983;--text-primary:#ffffff;--text-secondary:#dde1e6;--accent-color:#35c9e0;--on-accent:#06262b;}
 .theme-pick button{display:flex;align-items:center;gap:6px;white-space:nowrap}
 .theme-pick>button{border:1px solid var(--border-color);border-radius:6px;padding:3px 8px;background:var(--bg-card);color:var(--text-primary)}
-.theme-list{position:absolute;right:0;top:calc(100% + 4px);z-index:2000;width:210px;max-height:70vh;overflow:auto;padding:6px;border:1px solid var(--border-color);border-radius:10px;background:var(--bg-card);color:var(--text-primary)}
+.theme-list.theme-pick{position:fixed;z-index:2147483000;opacity:1;color:var(--text-primary);width:210px;max-height:70vh;overflow:auto;padding:6px;border:1px solid var(--border-color);border-radius:10px;background:var(--bg-card);color:var(--text-primary)}
 .theme-list small{display:block;padding:6px 6px 2px;color:var(--text-secondary)}
 .theme-list button{width:100%;padding:5px 6px;border-radius:6px}
 .theme-list button:hover,.theme-list [aria-pressed=true]{background:var(--bg-hover)}

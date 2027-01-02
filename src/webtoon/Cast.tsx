@@ -1,5 +1,8 @@
 // 작품의 [캐릭터 1·2·3] 슬롯과 컷별 등장인물. 슬롯을 바꾸면 그 슬롯을 쓰는 모든 컷에 반영됩니다.
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { toast } from 'sonner';
+import { FloatWindow } from './FloatWindow';
+import { useSaved } from './Shell';
 import { webTp } from './comfy';
 import type { Item } from './Engine';
 import { useStudio } from './store';
@@ -67,4 +70,92 @@ export function CutCast({ cut }: { cut: Cut }) {
       {free.map((i) => <option key={i} value={i}>{label(i)}</option>)}
     </select>}
   </div>;
+}
+
+export type Voice = { preset: string; pitch: number; speed: number; sample?: string };
+export const PRESET: Record<string, number> = { 소년: 1.3, '청년 남성': 0.85, '중후한 중년': 0.65, 소녀: 1.45, '차분한 성인 여성': 1.1, 노년: 0.75 };
+// [음높이 배율, 속도 배율, 음량]
+export const EMOTION: Record<string, [number, number, number]> = { 기본: [1, 1, 90], 화남: [1.08, 1.15, 100], 슬픔: [0.9, 0.8, 75], 다급함: [1.1, 1.4, 100], 속삭임: [0.95, 0.9, 35] };
+const DEF: Voice = { preset: '청년 남성', pitch: 0.85, speed: 1 };
+export type Line = { id: string; who: string; text: string; cutId: string };
+export type Clip = Line & { url: string; blob: Blob; sec: number };
+
+let clips: Clip[] = [];
+const subs = new Set<() => void>();
+export const useClips = () => useSyncExternalStore((f) => { subs.add(f); return () => { subs.delete(f); }; }, () => clips, () => clips);
+
+/** 말풍선의 화자를 먼저 쓰고, 말풍선이 없으면 대본의 ‘이름: 대사’ 줄을 씁니다. */
+export function scriptLines(cuts: Cut[], story = ''): Line[] {
+  const out = cuts.flatMap((c) => c.bubbles.filter((b) => b.text.trim()).map((b) => ({ id: b.id, who: b.who.trim(), text: b.text, cutId: c.id })));
+  if (out.length) return out;
+  return story.split('\n').flatMap((l, i) => { const m = l.match(/^\s*([^:：]{1,20})[:：]\s*(.+)$/); return m ? [{ id: `s${i}`, who: m[1]!.trim(), text: m[2]!, cutId: cuts[0]?.id ?? '' }] : []; });
+}
+
+async function synth(text: string, v: Voice, emotion: string) {
+  const [p, r, volume] = EMOTION[emotion]!;
+  for (const port of [9880, 7851]) {
+    const res = await fetch(`http://127.0.0.1:${port}/tts`, { method: 'POST', body: JSON.stringify({ text, pitch: v.pitch * p, speed: v.speed * r, volume }) }).catch(() => null);
+    if (res?.ok) return res.blob();
+  }
+  throw new Error('사운드 엔진에 연결하지 못했습니다. ToonPro(또는 연결 도우미)를 켜 주세요.');
+}
+function preview(text: string, v: Voice) {
+  if (!('speechSynthesis' in window)) return void toast.error('음성 읽기를 지원하지 않는 환경입니다.');
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text); u.lang = 'ko-KR'; u.pitch = v.pitch; u.rate = v.speed;
+  speechSynthesis.speak(u);
+}
+
+export function VoiceCasting() {
+  const s = useStudio();
+  const chars = useCharacters(s.doc.title);
+  const [open, setOpen] = useState(false);
+  const [voices, setVoices] = useSaved<Record<string, Voice>>(`tp.voice.${s.doc.title}`, {});
+  const [emotion, setEmotion] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const lines = scriptLines(s.scene?.cuts ?? [], s.doc.story);
+  const names = [...new Set([...chars.map((c) => c.name), ...lines.map((l) => l.who || '화자')])];
+  const set = (n: string, patch: Partial<Voice>) => setVoices({ ...voices, [n]: { ...DEF, ...voices[n], ...patch } });
+  const attach = (n: string, f?: File) => {
+    if (!f) return;
+    if (!/\.(wav|mp3)$/i.test(f.name) || f.size > 1_000_000) return void toast.error('1MB 이하의 .wav/.mp3 파일만 연결할 수 있습니다.');
+    const r = new FileReader(); r.onload = () => set(n, { sample: r.result as string }); r.readAsDataURL(f);
+  };
+  const convert = async () => {
+    setBusy(true);
+    try {
+      const made: Clip[] = [];
+      for (const l of lines) {
+        const blob = await synth(l.text, voices[l.who || '화자'] ?? DEF, emotion[l.id] ?? '기본');
+        const ac = new AudioContext(); const sec = (await ac.decodeAudioData(await blob.arrayBuffer())).duration; void ac.close();
+        made.push({ ...l, blob, sec, url: URL.createObjectURL(blob) });
+      }
+      clips.forEach((c) => URL.revokeObjectURL(c.url)); clips = made; subs.forEach((f) => f());
+      toast.success(`${made.length}개 대사를 성우 대사 트랙에 배치했습니다.`);
+    } catch (e) { toast.error((e as Error).message); }
+    setBusy(false);
+  };
+  return <>
+    <button className="tp-chip" onClick={() => setOpen(true)}>🎙️ 캐릭터 성우 캐스팅</button>
+    <FloatWindow open={open} title="캐릭터 성우 캐스팅" onClose={() => setOpen(false)}>
+      <div className="tp-modal">
+        {names.map((n) => { const v = voices[n] ?? DEF; return <fieldset key={n} className={box + ' space-y-1'} onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); attach(n, e.dataTransfer.files[0]); }}>
+          <legend><b>{n}</b></legend>
+          <div className="flex flex-wrap gap-1">{Object.keys(PRESET).map((p) => <button key={p} className={'tp-chip ' + (v.preset === p ? 'on' : '')} onClick={() => set(n, { preset: p, pitch: PRESET[p]! })}>{p}</button>)}</div>
+          <label>높낮이 {v.pitch.toFixed(2)}<input type="range" min="0.5" max="1.8" step="0.05" value={v.pitch} onChange={(e) => set(n, { pitch: +e.target.value })} /></label>
+          <label>속도 {v.speed.toFixed(2)}<input type="range" min="0.5" max="1.8" step="0.05" value={v.speed} onChange={(e) => set(n, { speed: +e.target.value })} /></label>
+          <button className="tp-chip" onClick={() => preview(`안녕, 나는 ${n}이야.`, v)}>미리듣기 ▶</button>
+          <label>음성 샘플(.wav/.mp3 끌어놓기)<input type="file" accept=".wav,.mp3" onChange={(e) => attach(n, e.target.files?.[0])} /></label>
+          {v.sample && <audio src={v.sample} controls />}
+        </fieldset>; })}
+        {lines.map((l) => <div key={l.id} className={box}>{l.who || '화자'}: {l.text}<div className="flex flex-wrap gap-1">{Object.keys(EMOTION).map((m) => <button key={m} className={'tp-chip ' + ((emotion[l.id] ?? '기본') === m ? 'on' : '')} onClick={() => setEmotion({ ...emotion, [l.id]: m })}>{m}</button>)}</div></div>)}
+        <button className="tp-chip on" disabled={busy || !lines.length} onClick={() => void convert()}>{busy ? '변환 중…' : '전체 컷 대사 일괄 음성 변환'}</button>
+      </div>
+    </FloatWindow>
+  </>;
+}
+
+export function VoiceTrack() {
+  const list = useClips();
+  return <div className="flex gap-1 overflow-x-auto"><b>성우 대사</b>{list.length ? list.map((c) => <button key={c.id} className="tp-chip" style={{ flex: 'none', width: Math.max(70, c.sec * 40) }} title={c.text} onClick={() => void new Audio(c.url).play()}>{c.who || '화자'} {c.sec.toFixed(1)}초</button>) : <small>아직 없음</small>}</div>;
 }

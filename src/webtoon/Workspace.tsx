@@ -123,7 +123,7 @@ function Workbench(){const s=useStudio();const [stage,setStage]=useState(0);cons
   {s.dock&&!s.focus&&<AiDock/>}
  </div>
  {!empty&&!track&&['애니메이션','동영상','광고','유튜브'].includes(mode)&&<Timeline/>}
- {mode==='애니메이션'&&<Gated id="motion"><MotionTransfer/></Gated>}
+ {mode==='애니메이션'&&<MotionTransfer/>}
  {!empty&&!track&&(mode==='사운드'||stage===5)&&<VoiceBar/>}
  <footer className={'tp-dock '+(L.startLeft?'start-left':'')}><DockGrip/>
   <button className={'tp-chip tp-ai '+(s.dock?'on':'')} onClick={()=>dispatchEvent(new CustomEvent('tp-ai'))}><Sparkles size={14} className="inline"/> AI 허브</button>
