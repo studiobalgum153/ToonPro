@@ -133,3 +133,11 @@ html,body{margin:0;max-width:100%;overflow-x:hidden}
 .tp-head .tp-oneclick{padding:4px 10px;margin-left:auto;white-space:nowrap}.tp-oneclick:disabled{opacity:.5}
 .tp-items-title{font-size:10px;color:var(--text-secondary)}
 .tp-head{flex:none}.tp-head>.tp-items{align-content:center;max-height:92px;overflow-x:hidden;overflow-y:auto}
+
+/* 상단 줄: 여백 축소, 테마색 통일, 프리셋 ↔ MODE 폭 조절 */
+.tp-head{grid-template-columns:minmax(0,var(--proj,200px)) 6px minmax(0,var(--stages,1.15fr)) 6px minmax(0,1fr) 6px minmax(0,var(--modew,var(--right,270px)));padding:0 2px}
+.tp-head>.tp-card{padding:4px 6px}
+.tp-head>.tp-mode{margin-left:0;border-color:var(--border);box-shadow:none}
+.tp-head>.tp-mode.edit{border-color:var(--accent-color)}
+.tp-mode-main i{background:var(--bg-hover)}
+.tp-sub>summary{cursor:pointer;padding:6px 10px;color:var(--text-secondary)}

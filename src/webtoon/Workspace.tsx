@@ -43,6 +43,7 @@ import { StoryPanel, CutSummary } from './StoryPanel';
 import { Tree } from './Tree';
 import { Preview } from './Preview';
 import { FloatWindow } from './FloatWindow';
+import { setPrefs } from './prefs';
 import { AiDock, Reference, ScriptDialog, BubbleInspector } from './Panels';
 import { StudioProvider, useStudio, TOOLS, PENS, BEGINNER_TOOLS, type Tool } from './store';
 import { AdminGate } from './AdminGate';
@@ -82,7 +83,7 @@ function Workbench(){const s=useStudio();const [stage,setStage]=useState(0);cons
  const importFile=async(f:File)=>{if(!s.cut)return;if(/\.(png|jpe?g|webp)$/i.test(f.name)){const r=new FileReader();r.onload=()=>dispatchEvent(new CustomEvent('insert-image',{detail:r.result}));r.readAsDataURL(f);return}setBusy(true);try{const items=await readPsdFile(f);const added=importedToNodes(f.name,items);for(const [id,c] of added.canvases){s.layers.set(id,c);s.touch(s.cut.id,id)}s.updateCut('PSD 가져오기',s.cut.id,c=>({...c,nodes:[...c.nodes,...added.nodes]}));toast.success('새 대상에 레이어를 가져왔습니다.')}catch(e){toast.error(e instanceof Error?e.message:'가져오기에 실패했습니다.')}finally{setBusy(false)}};
  
  const [mode,setMode]=useSaved('tp.mode','웹툰');modeStore().use();const [picking,setPicking]=useState(false);const [editing,setEditing]=useState(false);const clickT=useRef(0);
- const [w,setW]=useSaved<{p:number;t:number;r:number;j?:number;s?:number}>('tp.widths',{p:200,t:220,r:270});
+ const [w,setW]=useSaved<{p:number;t:number;r:number;j?:number;s?:number;m?:number}>('tp.widths',{p:200,t:220,r:270});
  const closePick=useCallback(()=>setPicking(false),[]);const [swapped,setSwapped]=useSaved('tp.swap',false);const [rtab,setRtab]=useState(0);const L=usePrefs();const [pvOut,setPvOut]=useState(false);
  useEffect(()=>{const swap=()=>setSwapped(v=>!v),reset=()=>{setSwapped(false);setW({p:200,t:220,r:270})};addEventListener('tp-swap',swap);addEventListener('tp-layout-reset',reset);return()=>{removeEventListener('tp-swap',swap);removeEventListener('tp-layout-reset',reset)}},[]);const [menu,setMenu]=useState(false);
  useEffect(()=>{const k=(e:KeyboardEvent)=>{if(e.key!=='Tab'||e.shiftKey||(e.target as HTMLElement).closest('input,select,textarea,button,[role=dialog]'))return;e.preventDefault();s.setFocus(v=>!v)};addEventListener('keydown',k);return()=>removeEventListener('keydown',k)},[s.setFocus]);
@@ -105,10 +106,11 @@ function Workbench(){const s=useStudio();const [stage,setStage]=useState(0);cons
  <TaskBar/>
  <AuthorRuleBuilderModal/>
  <header className="tp-top"><AdminGate><h1>Toon<em>Pro</em> <small>v3.2</small></h1></AdminGate><Clock/><div className="tp-top-tools"><ThemeButton/><EngineLed/></div></header>
- <div className="tp-head" style={{'--right':w.r+'px','--proj':(w.j??200)+'px',...(w.s?{'--stages':w.s+'px'}:{})} as CSSProperties}>
+ <div className="tp-head" style={{'--right':w.r+'px','--proj':(w.j??200)+'px',...(w.s?{'--stages':w.s+'px'}:{}),...(w.m?{'--modew':w.m+'px'}:{})} as CSSProperties}>
   <ProjectMenu mode={mode}/>
   <HeadSplit label="프로젝트 버튼 폭 조절" set={n=>setW(v=>({...v,j:n}))}/>
   <StageBar mode={mode} stage={stage} goStage={goStage} editing={editing} setStagesWidth={n=>setW(v=>({...v,s:n}))}/>
+  <HeadSplit next label="프리셋 영역과 MODE 영역 폭 조절" set={n=>setW(v=>({...v,m:n}))}/>
   <ModeCapsule mode={mode} editing={editing} picking={picking} setMode={setMode} onClose={closePick} onPick={()=>setPicking(v=>!v)} onEdit={()=>setEditing(v=>!v)}/>
  </div>
  <div className="tp-strip"><TabBar onTabs={onTabs}/></div>
@@ -148,24 +150,31 @@ function Workbench(){const s=useStudio();const [stage,setStage]=useState(0);cons
   </nav>
   <div className="tp-corner" style={{width:w.r}}>
    <span className="tp-start">
-    <div className={'tp-glass tp-menu '+(menu?'open':'')}><StudioHub mode={mode} stage={stage}/>
+    <div className={'tp-glass tp-menu '+(menu?'open':'')}>
    <details className="tp-acc" open><summary>📁 파일 · 열기</summary><div className="tp-acc-body">
-   <button onClick={()=>dispatchEvent(new Event('tp-tab-save'))}>저장</button><ImportSheet/><button onClick={()=>file.current?.click()}>PSD·PSB 가져오기</button><button onClick={()=>file.current?.click()}>이미지 가져오기</button>
-   {!empty&&<button onClick={()=>dispatchEvent(new Event('tp-tab-close'))}>작업 종료</button>}
-   </div></details>
-   <details className="tp-acc"><summary>📤 내보내기</summary><div className="tp-acc-body tp-acc-grid">
+   <button onClick={()=>dispatchEvent(new Event('tp-tab-new'))}>새 작업</button><ImportSheet/><button onClick={()=>dispatchEvent(new Event('tp-tab-save'))}>저장</button>
+   <details className="tp-sub"><summary>내보내기</summary><div className="tp-acc-body tp-acc-grid">
    {['png','scene','psd','psb'].map(k=><button key={k} disabled={busy} onClick={()=>void exportFile(k)}>{k==='scene'?'장면 PNG':k.toUpperCase()}</button>)}
    {(['jpeg','webp'] as const).map(k=><button key={k} onClick={()=>{if(s.cut){const name=s.cut.name;flatten(s.cut,s.layers).toBlob(b=>{if(b)download(b,`${name}.${k==='jpeg'?'jpg':k}`)},'image/'+k,.95)}}}>{k==='jpeg'?'JPG':'WebP'}</button>)}
    {window.webtoon&&<><button onClick={()=>void exportFile('engine')}>Python 포맷 내보내기</button><button onClick={()=>{void (async()=>{if(!s.cut)return;try{const input=await window.webtoon!.importFile();if(!input.length)return;const items=await Promise.all(input.map(async l=>({name:l.name,group:'가져온 레이어',canvas:await dataUrlToCanvas(l.data)})));const added=importedToNodes('Python 가져오기',items);for(const [id,c] of added.canvases){s.layers.set(id,c);s.touch(s.cut.id,id)}s.updateCut('Python 포맷 가져오기',s.cut.id,c=>({...c,nodes:[...c.nodes,...added.nodes]}))}catch{toast.error('포맷 가져오기에 실패했습니다. Python 설치를 확인하세요.')}})()}}>Python 포맷 가져오기</button></>}
    </div></details>
+   <details className="tp-sub"><summary>더보기</summary><div className="tp-acc-body">
+   <button onClick={()=>file.current?.click()}>PSD·PSB·이미지 가져오기</button>{!empty&&<button onClick={()=>dispatchEvent(new Event('tp-tab-close'))}>작업 종료</button>}
+   </div></details></div></details>
    <details className="tp-acc"><summary>🎬 편집 · 보기</summary><div className="tp-acc-body">
+   <div className="tp-acc-grid" style={{display:'grid'}}><button onClick={()=>void s.undo()}>↶ 실행 취소</button><button onClick={()=>void s.redo()}>↷ 다시 실행</button></div>
+   <label className="tp-toggle"><span>미리보기</span><input type="checkbox" role="switch" checked={!L.hidePreview} onChange={e=>setPrefs({hidePreview:!e.target.checked})}/></label>
+   <button onClick={()=>{setMenu(false);dispatchEvent(new Event('tp-theme-open'))}}>테마 변경</button>
+   <details className="tp-sub"><summary>더보기</summary><div className="tp-acc-body">
    <StoryPanel/><BatchModal work={s.doc.title}/><button onClick={()=>s.setScriptOpen(true)}>대사 배분</button><button onClick={()=>s.setRefOpen(v=>!v)}>참고 이미지</button><button onClick={()=>setOverview(true)}>컷 조감도</button>
    <label className="tp-toggle"><span>휴대폰 미리보기</span><input type="checkbox" role="switch" checked={s.ws.phone} onChange={e=>s.patchWs({phone:e.target.checked})}/></label><label className="tp-toggle"><span>자동 저장</span><input type="checkbox" role="switch" checked={s.ws.autosave} onChange={e=>s.patchWs({autosave:e.target.checked})}/></label>
-   </div></details>
-   <details className="tp-acc"><summary>⚙️ 작업 환경 · 단축키</summary><div className="tp-acc-body">
    <Settings/><KeyPreset/><InstallButton/><button onClick={s.saveWorkspace}>작업 환경 저장</button>
    <label>마감일 {ddayLabel(daysLeft(s.doc.deadline))} <input type="date" value={s.doc.deadline??''} onChange={e=>s.updateDoc('마감일 변경',d=>({...d,deadline:e.target.value||null}))}/></label><small>진행률 {p.done}/{p.total}컷 ({p.percent}%)</small>
-   </div></details><HelpMenu/>
+   </div></details></div></details>
+   <details className="tp-acc"><summary>🎨 작가 스튜디오</summary><div className="tp-acc-body">
+   <StudioHub mode={mode} stage={stage}/><button onClick={()=>dispatchEvent(new Event('tp-author-builder'))}>내 규칙 · 프리셋 관리</button>
+   </div></details>
+   <details className="tp-acc"><summary>ℹ️ 프로그램 정보</summary><div className="tp-acc-body"><HelpMenu/></div></details>
   </div>
    <button className={'tp-chip '+(menu?'on':'')} aria-expanded={menu} onClick={()=>setMenu(v=>!v)}>☰ 시작</button>
    </span>

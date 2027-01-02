@@ -163,15 +163,17 @@ const BASE: Item[][] = [
 ];
 
 /** 상단 조절 바: 왼쪽 칸의 폭을 드래그(또는 ←→ 키)로 바꿉니다. */
-export function HeadSplit({ set, label }: { set: (w: number) => void; label: string }) {
+export function HeadSplit({ set, label, next = false }: { set: (w: number) => void; label: string; next?: boolean }) {
   const start = useRef<{ x: number; w: number } | null>(null);
-  const width = (el: Element) => (el.previousElementSibling as HTMLElement).offsetWidth;
+  // next: 핸들 오른쪽 영역의 폭을 조절합니다.
+  const width = (el: Element) => ((next ? el.nextElementSibling : el.previousElementSibling) as HTMLElement).offsetWidth;
+  const sign = next ? -1 : 1;
   const clamp = (w: number) => Math.round(Math.min(innerWidth * 0.5, Math.max(120, w)));
   return <div className="tp-split" role="separator" aria-orientation="vertical" aria-label={label} tabIndex={0}
     onPointerDown={(e) => { start.current = { x: e.clientX, w: width(e.currentTarget) }; e.currentTarget.setPointerCapture(e.pointerId); }}
-    onPointerMove={(e) => { const a = start.current; if (a) set(clamp(a.w + e.clientX - a.x)); }}
+    onPointerMove={(e) => { const a = start.current; if (a) set(clamp(a.w + sign * (e.clientX - a.x))); }}
     onPointerUp={() => { start.current = null; }} onPointerCancel={() => { start.current = null; }}
-    onKeyDown={(e) => { const d = e.key === 'ArrowLeft' ? -10 : e.key === 'ArrowRight' ? 10 : 0; if (d) { e.preventDefault(); set(clamp(width(e.currentTarget) + d)); } }} />;
+    onKeyDown={(e) => { const d = e.key === 'ArrowLeft' ? -10 : e.key === 'ArrowRight' ? 10 : 0; if (d) { e.preventDefault(); set(clamp(width(e.currentTarget) + sign * d)); } }} />;
 }
 
 export function StageBar({ mode, stage, goStage, editing, setStagesWidth }: { mode: string; stage: number; goStage: (i: number) => void; editing: boolean; setStagesWidth: (w: number) => void }) {

@@ -31,8 +31,10 @@ export function ThemeButton() {
   }, [now]);
   useEffect(() => {
     const close = (e: Event) => { const n = e.target as Node; if (!box.current?.contains(n) && !menu.current?.contains(n)) setOpen(false); };
+    const show = () => setOpen(true); // 시작 메뉴의 [테마 변경]
     addEventListener('pointerdown', close);
-    return () => removeEventListener('pointerdown', close);
+    addEventListener('tp-theme-open', show);
+    return () => { removeEventListener('pointerdown', close); removeEventListener('tp-theme-open', show); };
   }, []);
   return <div ref={box} className="theme-pick" onKeyDown={(e) => { if (e.key === 'Escape') setOpen(false); }}>
     <button type="button" className="theme-select" aria-label="화면 테마" aria-expanded={open} onClick={() => setOpen(!open)}><Chip bg={now[3]} dot={now[4]} />{now[1]} ▾</button>
