@@ -43,20 +43,16 @@ export function ToonProSplashLogo() {
           }
         `}</style>
 
-        {/* 1. 내부 T 칸막이 (전체 획 굵기 6으로 통일) */}
+        {/* 1. 내부 T 칸막이 */}
         <line x1="6" y1="36" x2="176" y2="36" stroke="#D4B475" strokeWidth="6" strokeLinecap="round" />
         <line x1="48" y1="36" x2="48" y2="114" stroke="#D4B475" strokeWidth="6" strokeLinecap="round" />
         <line x1="176" y1="6" x2="176" y2="114" stroke="#D4B475" strokeWidth="6" strokeLinecap="round" />
 
-        {/* 2. 우측 PRO 기하학 블록 (모든 선과 o 블록 굵기 6px 완벽 균일화) */}
+        {/* 2. 우측 PRO 기하학 블록 */}
         <line x1="191" y1="21" x2="219" y2="21" stroke="#D4B475" strokeWidth="6" strokeLinecap="round" />
         <line x1="191" y1="37" x2="234" y2="37" stroke="#D4B475" strokeWidth="6" strokeLinecap="round" />
         <line x1="191" y1="37" x2="191" y2="114" stroke="#D4B475" strokeWidth="6" strokeLinecap="round" />
-
-        {/* r 획 (굵기 6) */}
         <path d="M 205 114 V 52 H 234" stroke="#D4B475" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
-
-        {/* o 중앙 블록 (선 굵기와 동일한 폭 6px로 균일화 및 정중앙 정렬) */}
         <rect x="216.5" y="65" width="6" height="36" rx="2" fill="#D4B475" />
 
         {/* 3. 빛(하이라이트) 없는 순수 단색 검은 눈동자 (OO) */}
@@ -67,7 +63,7 @@ export function ToonProSplashLogo() {
           <ellipse cx="121" cy="75" rx="10" ry="13.5" fill="#1E1E22" />
         </g>
 
-        {/* 4. 펜촉 끝점을 따라 그려지는 외곽 사각 테두리 (굵기 6 통일) */}
+        {/* 4. 펜촉 끝점을 따라 그려지는 외곽 사각 테두리 */}
         <path
           className="tp-border"
           d="M 164 114 H 12 A 6 6 0 0 1 6 108 V 12 A 6 6 0 0 1 12 6 H 228 A 6 6 0 0 1 234 12 V 108 A 6 6 0 0 1 228 114 H 164"
@@ -77,7 +73,7 @@ export function ToonProSplashLogo() {
           strokeLinejoin="round"
         />
 
-        {/* 5. 우측 세로 기둥(x=176)과 바닥(y=114)에 밀착된 펜촉 (N) */}
+        {/* 5. 우측 세로 기둥과 바닥에 밀착된 펜촉 (N) */}
         <g className="tp-nib">
           <path
             d="M 156 52 L 176 59 L 164 98 L 149 110 L 145 92 Z"
@@ -90,7 +86,7 @@ export function ToonProSplashLogo() {
           <circle cx="161" cy="74" r="3.2" fill="#D4B475" />
         </g>
       </svg>
-      <span style={{ fontSize: '24px', fontWeight: 700, letterSpacing: '-0.5px', color: '#FFFFFF', lineHeight: 1.1 }}>
+      <span style={{ fontSize: '24px', fontWeight: 700, letterSpacing: '-0.5px', color: '#D4B475', lineHeight: 1.1 }}>
         ToonPro
       </span>
     </div>
