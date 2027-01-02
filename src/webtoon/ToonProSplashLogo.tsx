@@ -43,17 +43,17 @@ export function ToonProSplashLogo() {
           }
         `}</style>
 
-        {/* 1. 내부 T 칸막이 */}
+        {/* 1. 내부 T 칸막이 (T 모자 가로선 y=36 기준) */}
         <line x1="6" y1="36" x2="176" y2="36" stroke="#D4B475" strokeWidth="6" strokeLinecap="round" />
         <line x1="48" y1="36" x2="48" y2="114" stroke="#D4B475" strokeWidth="6" strokeLinecap="round" />
         <line x1="176" y1="6" x2="176" y2="114" stroke="#D4B475" strokeWidth="6" strokeLinecap="round" />
 
-        {/* 2. 우측 PRO 기하학 블록 */}
-        <line x1="191" y1="21" x2="219" y2="21" stroke="#D4B475" strokeWidth="6" strokeLinecap="round" />
-        <line x1="191" y1="37" x2="234" y2="37" stroke="#D4B475" strokeWidth="6" strokeLinecap="round" />
-        <line x1="191" y1="37" x2="191" y2="114" stroke="#D4B475" strokeWidth="6" strokeLinecap="round" />
-        <path d="M 205 114 V 52 H 234" stroke="#D4B475" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
-        <rect x="216.5" y="65" width="6" height="36" rx="2" fill="#D4B475" />
+        {/* 2. 우측 PRO 기하학 블록 (P 가로선도 T 모자 라인과 완벽히 같은 높이 y=36으로 일치) */}
+        <line x1="190" y1="21" x2="219" y2="21" stroke="#D4B475" strokeWidth="6" strokeLinecap="round" />
+        <line x1="190" y1="36" x2="234" y2="36" stroke="#D4B475" strokeWidth="6" strokeLinecap="round" />
+        <line x1="190" y1="36" x2="190" y2="114" stroke="#D4B475" strokeWidth="6" strokeLinecap="round" />
+        <path d="M 204.5 114 V 51 H 234" stroke="#D4B475" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
+        <rect x="216" y="64.5" width="6" height="36" rx="2" fill="#D4B475" />
 
         {/* 3. 빛(하이라이트) 없는 순수 단색 검은 눈동자 (OO) */}
         <ellipse cx="81" cy="75" rx="17" ry="23" fill="#FFFFFF" stroke="#D4B475" strokeWidth="5.5" />
