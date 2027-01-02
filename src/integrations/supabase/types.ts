@@ -30,17 +30,20 @@ export type Database = {
       devices: {
         Row: {
           device: string
+          engine_health: NonNullable<Json>
           last_seen: string
           license_id: string | null
         }
         ComputedFields: never
         Insert: {
           device: string
+          engine_health?: NonNullable<Json>
           last_seen?: string
           license_id?: string | null
         }
         Update: {
           device?: string
+          engine_health?: NonNullable<Json>
           last_seen?: string
           license_id?: string | null
         }
@@ -54,8 +57,103 @@ export type Database = {
           },
         ]
       }
+      engine_access_codes: {
+        Row: {
+          bound_device_id: string | null
+          code: string
+          created_at: string | null
+          engine_key: string
+          id: string
+          is_used: boolean | null
+        }
+        ComputedFields: never
+        Insert: {
+          bound_device_id?: string | null
+          code: string
+          created_at?: string | null
+          engine_key: string
+          id?: string
+          is_used?: boolean | null
+        }
+        Update: {
+          bound_device_id?: string | null
+          code?: string
+          created_at?: string | null
+          engine_key?: string
+          id?: string
+          is_used?: boolean | null
+        }
+        Relationships: []
+      }
+      engine_coupons: {
+        Row: {
+          code: string
+          created_at: string | null
+          engine_id: string
+          is_revoked: boolean
+          memo: string | null
+          used_at: string | null
+          used_by_uuid: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          code: string
+          created_at?: string | null
+          engine_id: string
+          is_revoked?: boolean
+          memo?: string | null
+          used_at?: string | null
+          used_by_uuid?: string | null
+        }
+        Update: {
+          code?: string
+          created_at?: string | null
+          engine_id?: string
+          is_revoked?: boolean
+          memo?: string | null
+          used_at?: string | null
+          used_by_uuid?: string | null
+        }
+        Relationships: []
+      }
+      engines: {
+        Row: {
+          code: string | null
+          created_at: string | null
+          enabled: boolean
+          fails: number
+          id: string
+          locked: boolean
+          name: string
+          updated_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          code?: string | null
+          created_at?: string | null
+          enabled?: boolean
+          fails?: number
+          id: string
+          locked?: boolean
+          name: string
+          updated_at?: string | null
+        }
+        Update: {
+          code?: string | null
+          created_at?: string | null
+          enabled?: boolean
+          fails?: number
+          id?: string
+          locked?: boolean
+          name?: string
+          updated_at?: string | null
+        }
+        Relationships: []
+      }
       licenses: {
         Row: {
+          allowed_engines: string[]
+          created_at: string | null
           ends: string | null
           id: string
           key: string
@@ -68,6 +166,8 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          allowed_engines?: string[]
+          created_at?: string | null
           ends?: string | null
           id?: string
           key?: string
@@ -79,6 +179,8 @@ export type Database = {
           starts?: string
         }
         Update: {
+          allowed_engines?: string[]
+          created_at?: string | null
           ends?: string | null
           id?: string
           key?: string
@@ -129,8 +231,37 @@ export type Database = {
         Args: { p_device: string; p_key?: string }
         Returns: Json
       }
+      engine_states: { Args: Record<PropertyKey, never>; Returns: Json }
       get_manifest: { Args: Record<PropertyKey, never>; Returns: Json }
       is_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
+      issue_engine_code:
+        | { Args: { p_engine: string }; Returns: string }
+        | { Args: { p_id: string; p_memo?: string }; Returns: string }
+      list_engines: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          code: string | null
+          created_at: string | null
+          enabled: boolean
+          fails: number
+          id: string
+          locked: boolean
+          name: string
+          updated_at: string | null
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "engines"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      redeem_code:
+        | { Args: { p_code: string; p_id: string }; Returns: boolean }
+        | {
+            Args: { p_code: string; p_id: string; p_uuid?: string }
+            Returns: boolean
+          }
     }
     Enums: {
       [_ in never]: never
