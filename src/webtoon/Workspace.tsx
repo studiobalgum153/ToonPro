@@ -106,7 +106,7 @@ function Workbench(){const s=useStudio();const [stage,setStage]=useState(0);cons
  return <div className={'tp-shell '+(s.focus?'focus':'')}>
  <TaskBar/>
  <AuthorRuleBuilderModal/>
-  <StageChat stage={stage} stageName={empty?'첫 화면':stepName(mode,stage)}/>
+  <StageChat stage={stage} stageName={empty?'첫 화면':stepName(mode,stage)} home={empty}/>
  <header className="tp-top"><AdminGate><h1>Toon<em>Pro</em> <small>v3.2</small></h1></AdminGate><Clock/><div className="tp-top-tools"><ThemeButton/><EngineLed/></div></header>
  <div className="tp-head" style={{'--right':w.r+'px','--proj':(w.j??200)+'px',...(w.s?{'--stages':w.s+'px'}:{}),...(w.m?{'--modew':w.m+'px'}:{})} as CSSProperties}>
   <ProjectMenu mode={mode}/>
@@ -114,6 +114,7 @@ function Workbench(){const s=useStudio();const [stage,setStage]=useState(0);cons
   <StageBar mode={mode} stage={stage} goStage={goStage} editing={editing} setStagesWidth={n=>setW(v=>({...v,s:n}))}/>
   <HeadSplit next label="프리셋 영역과 MODE 영역 폭 조절" set={n=>setW(v=>({...v,m:n}))}/>
   <ModeCapsule mode={mode} editing={editing} picking={picking} setMode={setMode} onClose={closePick} onPick={()=>setPicking(v=>!v)} onEdit={()=>setEditing(v=>!v)}/>
+  <button type="button" className="tp-chip" title="투니 부르기" aria-label="투니 부르기" style={{gridColumn:6,gridRow:1,justifySelf:'start',alignSelf:'center',marginLeft:8,width:34,height:34,padding:0,borderRadius:'50%',fontWeight:800}} onClick={e=>dispatchEvent(new CustomEvent('tp-tooni',{detail:e.currentTarget.getBoundingClientRect()}))}>?</button>
  </div>
  <div className="tp-strip"><TabBar onTabs={onTabs}/></div>
  <div className="tp-main">

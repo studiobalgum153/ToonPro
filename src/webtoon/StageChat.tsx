@@ -1,6 +1,5 @@
 // 단계별 AI 상의창: 대화로 정한 규칙을 작가가 확인해 저장하면 다음 생성에 반영됩니다.
 import { useEffect, useRef, useState } from 'react';
-import { FloatWindow } from './FloatWindow';
 import { loadRules, saveRules } from './ruleAssembler';
 import { useStudio } from './store';
 import { GUIDE } from './tooniGuide';
@@ -28,7 +27,16 @@ const startPos = (): Pos => {
 };
 const readImg = () => { try { return localStorage.getItem(IMG_KEY) || tooniImg; } catch { return tooniImg; } };
 
+// 대화창은 투니 왼쪽에 붙이고, 자리가 없으면 오른쪽에 붙입니다.
+const talkAt = (p: Pos) => {
+  const w = Math.min(360, window.innerWidth - 16), h = Math.min(520, window.innerHeight - 16);
+  const left = p.x - w - 8 >= 8 ? p.x - w - 8 : Math.min(p.x + SIZE + 8, window.innerWidth - w - 8);
+  return { left: Math.max(8, left), top: Math.max(8, Math.min(p.y, window.innerHeight - h - 8)), width: w, height: h };
+};
+
 const TOONI_CSS = `
+.tooni-talk{position:fixed;z-index:41;display:flex;flex-direction:column;overflow:hidden;background:var(--bg-panel);color:var(--text-primary);border:1px solid var(--border-color);border-radius:14px}
+.tooni-call{position:fixed;right:16px;top:64px;z-index:40;width:34px;height:34px;border-radius:50%;border:1px solid var(--border-color);background:var(--bg-panel);color:var(--text-primary);font-weight:800;cursor:pointer}
 .tooni{position:fixed;z-index:40;width:${SIZE}px;padding:0;border:0;background:none;cursor:grab;touch-action:none;user-select:none;display:flex;flex-direction:column;align-items:center;gap:2px}
 .tooni img{width:${SIZE}px;height:${SIZE}px;object-fit:contain;pointer-events:none;filter:drop-shadow(0 6px 8px rgba(0,0,0,.35));transform-origin:50% 100%;animation:tooni-float 2.8s ease-in-out infinite}
 .tooni span{font-size:12px;font-weight:700;line-height:1;padding:3px 9px;border-radius:99px;background:var(--bg-panel);color:var(--text-primary);box-shadow:0 2px 6px rgba(0,0,0,.25)}
@@ -42,7 +50,7 @@ const TOONI_CSS = `
 @media (prefers-reduced-motion:reduce){.tooni img{animation:none!important}}
 `;
 
-export function StageChat({ stage, stageName }: { stage: number; stageName: string }) {
+export function StageChat({ stage, stageName, home }: { stage: number; stageName: string; home?: boolean }) {
   const s = useStudio();
   const key = `tp.chat.${s.doc.title}.${s.doc.episode}.${stage}`;
   const [open, setOpen] = useState(false);
@@ -57,6 +65,23 @@ export function StageChat({ stage, stageName }: { stage: number; stageName: stri
   const [img, setImg] = useState(readImg);
   const grab = useRef<{ dx: number; dy: number; sx: number; sy: number; moved: boolean } | null>(null);
   const file = useRef<HTMLInputElement>(null);
+  const [shown, setShown] = useState(false);
+  const click = useRef(0);
+  const hideTooni = () => { clearTimeout(click.current); click.current = 0; setOpen(false); setShown(false); };
+  // ? 버튼이 보내는 신호로 투니를 부르거나 돌려보냅니다. 옮긴 적이 없으면 버튼 아래에 나타납니다.
+  const shownRef = useRef(shown); shownRef.current = shown;
+  useEffect(() => {
+    const call = (e: Event) => {
+      if (shownRef.current) return hideTooni();
+      const r = (e as CustomEvent<DOMRect | undefined>).detail;
+      let moved = false;
+      try { moved = !!localStorage.getItem(POS_KEY); } catch { /* 무시 */ }
+      setPos(moved || !r ? startPos() : clamp({ x: r.right - SIZE, y: r.bottom + 8 }));
+      setShown(true);
+    };
+    window.addEventListener('tp-tooni', call);
+    return () => { window.removeEventListener('tp-tooni', call); clearTimeout(click.current); };
+  }, []);
   // 창 크기가 줄어도 투니가 화면 밖에 남지 않게 합니다.
   useEffect(() => {
     const fit = () => setPos((p) => clamp(p));
@@ -190,8 +215,9 @@ export function StageChat({ stage, stageName }: { stage: number; stageName: stri
 
   return <>
     <style>{TOONI_CSS}</style>
-    <button type="button" className={`tooni${dragging ? ' drag' : ''}${busy ? ' busy' : ''}`} style={{ left: pos.x, top: pos.y }}
-      title="투니 · 누르면 상의, 꾹 잡고 끌면 이동" aria-label="투니와 상의"
+    {home && <button type="button" className="tooni-call" title="투니 부르기" aria-label="투니 부르기" onClick={(e) => dispatchEvent(new CustomEvent('tp-tooni', { detail: e.currentTarget.getBoundingClientRect() }))}>?</button>}
+    {shown && <button type="button" className={`tooni${dragging ? ' drag' : ''}${busy ? ' busy' : ''}`} style={{ left: pos.x, top: pos.y }}
+      title="누르면 상의 · 더블클릭하면 숨기기 · 꾹 잡고 끌면 이동" aria-label="투니와 상의"
       onPointerDown={(e) => {
         if (e.button !== 0) return;
         grab.current = { dx: e.clientX - pos.x, dy: e.clientY - pos.y, sx: e.clientX, sy: e.clientY, moved: false };
@@ -207,16 +233,22 @@ export function StageChat({ stage, stageName }: { stage: number; stageName: stri
       onPointerUp={(e) => {
         const g = drop();
         if (!g) return;
-        if (!g.moved) { setOpen(true); return; }
+        if (!g.moved) {
+          // 잠깐 기다려 한 번 클릭(상의창)과 더블클릭(숨기기)을 구분합니다.
+          if (click.current) return hideTooni();
+          click.current = window.setTimeout(() => { click.current = 0; setOpen((v) => !v); }, 280);
+          return;
+        }
         try { localStorage.setItem(POS_KEY, JSON.stringify(clamp({ x: e.clientX - g.dx, y: e.clientY - g.dy }))); } catch { /* 위치 저장 생략 */ }
       }}
       onPointerCancel={() => { drop(); }}
       onClick={(e) => { if (e.detail === 0) setOpen(true); }}>
       <img src={img} alt="" draggable={false} />
       <span>투니</span>
-    </button>
-    <FloatWindow open={open} title={`투니와 상의 · ${stageName}`} onClose={() => setOpen(false)} width={420} height={560}>
-      {open && <div className="flex h-full flex-col gap-2 p-3 text-sm">
+    </button>}
+    {shown && open && <div role="dialog" aria-label="투니와 상의" className="tp-glass tooni-talk" style={talkAt(pos)} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Escape') setOpen(false); }}>
+      <header className="flex items-center justify-between border-b px-3 py-2"><b>{`투니와 상의 · ${stageName}`}</b><button type="button" aria-label="닫기" onClick={() => setOpen(false)}>✕</button></header>
+      <div className="flex min-h-0 flex-1 flex-col gap-2 p-3 text-sm">
         <div className="flex items-center gap-2">
           <img src={img} alt="" className="h-9 w-9 object-contain" />
           <b className="flex-1">투니</b>
@@ -253,7 +285,7 @@ export function StageChat({ stage, stageName }: { stage: number; stageName: stri
           <button type="button" className="tp-chip" aria-pressed={voiceOn} title="답을 소리로 읽기" onClick={() => { hush(); setVoiceOn(!voiceOn); try { localStorage.setItem('tp.tooni.voice', voiceOn ? '0' : '1'); } catch { /* 무시 */ } }}>{voiceOn ? '🔊' : '🔇'}</button>
           {busy ? <button type="button" className="tp-chip" onClick={() => stop.current?.abort()}>중단</button> : <button type="button" className="tp-chip" onClick={() => keep(key, [])}>대화 지우기</button>}
         </div>
-      </div>}
-    </FloatWindow>
+      </div>
+    </div>}
   </>;
 }
