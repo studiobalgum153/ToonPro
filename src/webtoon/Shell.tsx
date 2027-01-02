@@ -73,6 +73,7 @@ export function EngineLed() {
   };
   const [soundUrl, setSoundUrl] = useSaved('tp.soundUrl', '');
   const [open, setOpen] = useState(false);
+  useEffect(() => { const close = () => setOpen(false); addEventListener('tp-engine-setup', close); return () => removeEventListener('tp-engine-setup', close); }, []);
   const [rows, setRows] = useState<Row[]>([]);
   const [list, setList] = useSaved<Extra[]>('tp.engines', []);
   const [form, setForm] = useState({ name: '', url: '' });
@@ -112,8 +113,8 @@ export function EngineLed() {
     setBusy(''); setTick((v) => v + 1);
   };
   return <>
-    <button className="tp-led" aria-label="엔진 세팅 열기" onClick={() => setOpen(true)}>{rows.slice(0, 6).map((r) => <span key={r.id} title={`[${r.name}: ${r.state === 'green' ? '정상 작동 중' : SAY[r.state]}]`}><i className={r.state} /></span>)}</button>
-    <Modal open={open} title="엔진 세팅" onClose={() => setOpen(false)}>
+    <button className="tp-led" aria-label="엔진 세팅 열기" onClick={() => setOpen((v) => !v)}>{rows.slice(0, 6).map((r) => <span key={r.id} title={`[${r.name}: ${r.state === 'green' ? '정상 작동 중' : SAY[r.state]}]`}><i className={r.state} /></span>)}</button>
+    <FloatWindow top anchor width={400} open={open} title="엔진 세팅" onClose={() => setOpen(false)}><div className="space-y-2 p-3 text-sm">
       {rows.map((r) => <div key={r.id}>
         <div className="tp-row"><i className={r.state} title={SAY[r.state]} /><b>{r.name}</b><small>{r.url}</small>
           {!r.plug && r.state !== 'green' && r.state !== 'off' && <button className="tp-chip" disabled={busy === r.id} onClick={() => void retry(r.id)}>{r.id === 'image' && window.tp ? '실행 / 재연결' : '재연결'}</button>}
@@ -127,7 +128,7 @@ export function EngineLed() {
       <button className="tp-primary" onClick={() => dispatchEvent(new Event('tp-engine-setup'))}>엔진 설치 도우미</button>
       <div className="tp-row"><input placeholder="이름" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /><input placeholder="주소 URL" value={form.url} onChange={(e) => setForm({ ...form, url: e.target.value })} />
         <button className="tp-chip" disabled={!form.name || !/^https?:\/\//.test(form.url)} onClick={() => { setList([...list, { ...form, id: crypto.randomUUID() }]); setForm({ name: '', url: '' }); }}>추가</button></div>
-    </Modal>
+    </div></FloatWindow>
   </>;
 }
 

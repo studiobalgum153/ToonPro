@@ -13,8 +13,8 @@ function mirror(to: Document) {
   to.body.style.cssText = 'margin:0;background:var(--bg-panel);color:var(--text-primary);overflow:auto';
 }
 
-export function FloatWindow({ open, title, onClose, onWindow, width = 480, height = 620, top = false, children }: {
-  open: boolean; title: string; onClose: () => void; onWindow?: (w: Window | null) => void; width?: number; height?: number; top?: boolean; children: ReactNode;
+export function FloatWindow({ open, title, onClose, onWindow, width = 480, height = 620, top = false, anchor = false, children }: {
+  open: boolean; title: string; onClose: () => void; onWindow?: (w: Window | null) => void; width?: number; height?: number; top?: boolean; anchor?: boolean; children: ReactNode;
 }) {
   const opener = useContext(Opener);
   // 내용은 항상 마운트해 두고(자동 생성 이벤트 수신), 열 때만 새 창으로 옮깁니다.
@@ -61,9 +61,9 @@ w = top ? null : from.open('', `tp-float-${++seq}`, `popup,width=${width},height
 
   return <>
     <Opener.Provider value={win}>{createPortal(children, host)}</Opener.Provider>
-    {fallback && createPortal(<div role="dialog" aria-label={title} className="tp-glass tp-float" tabIndex={-1} style={{ left: pos.x, top: pos.y, width, ...(top && { zIndex: 2147483000, maxHeight: '90vh', overflow: 'auto' }) }}>
+    {fallback && createPortal(<div role="dialog" aria-label={title} className="tp-glass tp-float" tabIndex={-1} style={{ left: pos.x, top: pos.y, width, ...(top && { zIndex: 2147483000, maxHeight: '90vh', overflow: 'auto' }), ...(anchor && { left: 'auto', top: 48, right: 16, maxHeight: 'calc(100vh - 64px)' }) }}>
       <header
-        onPointerDown={(e) => { drag.current = { x: e.clientX - pos.x, y: e.clientY - pos.y }; e.currentTarget.setPointerCapture(e.pointerId); }}
+        onPointerDown={(e) => { if (anchor) return; drag.current = { x: e.clientX - pos.x, y: e.clientY - pos.y }; e.currentTarget.setPointerCapture(e.pointerId); }}
         onPointerMove={(e) => { const d = drag.current; if (d) setPos({ x: e.clientX - d.x, y: Math.max(0, e.clientY - d.y) }); }}
         onPointerUp={() => { drag.current = null; }}>
         <b>{title}</b><button aria-label="닫기" onPointerDown={(e) => e.stopPropagation()} onClick={onClose}>✕</button>

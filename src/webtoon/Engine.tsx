@@ -150,7 +150,7 @@ export function EngineBar({ work, stage }: { work: string; stage: number }) {
     <button className={btn} title="엔진 설치 도우미" onClick={() => setPanel('setup')}>🛠 엔진 설치 도우미</button>
     <button className={btn} onClick={() => setPanel('source')}>작품 소스</button>
     {status === 'connected' && <Gated id="image"><GenerateButtons stage={stage} /></Gated>}
-    <FloatWindow top={panel === 'setup'} open={!!panel} title={panel === 'source' ? `작품 소스 · ${work}` : '엔진 설치 도우미'} onClose={() => setPanel('')} width={560} height={680}>
+    <FloatWindow top={panel === 'setup'} anchor={panel === 'setup'} open={!!panel} title={panel === 'source' ? `작품 소스 · ${work}` : '엔진 설치 도우미'} onClose={() => setPanel('')} width={panel === 'setup' ? 400 : 560} height={680}>
       {panel && <div className="space-y-3 p-4 text-sm [&_input]:bg-transparent [&_textarea]:bg-transparent">
         {panel === 'setup' && <BridgeBanner />}
         {panel === 'setup' && <GateLock />}

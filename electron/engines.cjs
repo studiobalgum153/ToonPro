@@ -19,6 +19,8 @@ async function list() {
   const s = read();
   try { s.mine = await rpc('my_engines', { p_device: require('./license.cjs').deviceCode() }); } catch { /* 마지막 값 사용 */ }
   try { s.list = await rpc('list_engines', {}); save(s); } catch { /* 오프라인: 마지막 목록 사용 */ }
+  // 핵심 파일이 이미 받아져 있으면 바로 '설치됨(ON)'으로 인식합니다.
+  if (!busy && !s.installed.motion && coreReady()) { s.installed.motion = PACK.motion.v; s.on.motion = true; save(s); }
   return s.list.filter((e) => !['text', 'image', 'audio'].includes(e.id)).map((e) => ({ ...e, unlocked: !e.locked || !!s.codes[e.id] || !!s.mine?.includes(e.id), granted: !!s.mine?.includes(e.id), installed: !!s.installed[e.id], on: !!s.on[e.id] }));
 }
 async function allowed(id) {
@@ -55,25 +57,63 @@ async function install(id, report) {
   const total = pack.models.length + pack.nodes.length;
   let n = 0;
   const at = (label) => (p = 0) => report(Math.floor(((n + p / 100) / total) * 100), label);
-  for (const [url, to] of pack.models) { at(to)(); await download(url, path.join(ENGINE, 'ComfyUI', 'models', to), at(to)); n++; }
+  for (const [url, to] of pack.models) {
+    at(to)();
+    const dest = path.join(ENGINE, 'ComfyUI', 'models', to);
+    // 완성된 파일만 이 이름으로 남으므로, 있으면 다시 받지 않습니다.
+    if (!fs.existsSync(dest)) {
+      try { await download(url, dest, at(to)); }
+      catch (err) { if (!optional(to)) throw err; console.warn('[선택 모듈 건너뜀]', to, err.message); }
+    }
+    n++;
+  }
   const root = path.join(ENGINE, 'ComfyUI', 'custom_nodes');
   for (const repo of pack.nodes) {
     at(repo)();
     const dir = path.join(root, `${repo.split('/')[1]}-main`), mark = path.join(dir, '.tp-ok');
     if (!fs.existsSync(mark)) {
-      const zip = path.join(root, `${repo.split('/')[1]}.zip`);
-      await download(`${GH}/${repo}/archive/refs/heads/main.zip`, zip, at(repo));
-      await run(path.join(process.env.SystemRoot, 'System32', 'tar.exe'), ['-xf', zip, '-C', root]);
-      fs.unlinkSync(zip);
-      const req = path.join(dir, 'requirements.txt');
-      if (fs.existsSync(req)) await run(py, ['-m', 'pip', 'install', '--retries', '5', '-r', req]);
-      fs.writeFileSync(mark, '');
+      const opt = optional(repo), exec = opt ? runLimited : run;
+      try {
+        if (!(opt && fs.existsSync(path.join(dir, '__init__.py')))) {
+          const zip = path.join(root, `${repo.split('/')[1]}.zip`), url = `${GH}/${repo}/archive/refs/heads/main.zip`;
+          if (opt) {
+            const res = await fetch(url, { signal: AbortSignal.timeout(LIMIT) });
+            if (!res.ok) throw new Error(`다운로드 실패 ${res.status}`);
+            fs.mkdirSync(root, { recursive: true });
+            fs.writeFileSync(zip, Buffer.from(await res.arrayBuffer()));
+          } else await download(url, zip, at(repo));
+          await exec(path.join(process.env.SystemRoot, 'System32', 'tar.exe'), ['-xf', zip, '-C', root]);
+          fs.unlinkSync(zip);
+        }
+        const req = path.join(dir, 'requirements.txt');
+        if (fs.existsSync(req)) await exec(py, ['-m', 'pip', 'install', '--retries', '5', '-r', req]);
+        fs.writeFileSync(mark, '');
+      } catch (err) {
+        if (!opt) throw err;
+        console.warn('[선택 모듈 건너뜀]', repo, err.message);
+      }
     }
     n++;
   }
 }
 
 let busy = false;
+// 립싱크(LivePortrait)는 보조 확장입니다. 지연·실패해도 설치를 멈추지 않습니다.
+const optional = (x) => /liveportrait/i.test(x);
+const LIMIT = 30000;
+/** 시간이 지나면 하위 프로세스까지 종료하고 바로 실패 처리합니다. */
+const runLimited = (cmd, args) => new Promise((ok, no) => {
+  const child = require('child_process').spawn(cmd, args, { windowsHide: true, stdio: 'ignore' });
+  const timer = setTimeout(() => { execFile('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true }, () => {}); no(new Error('30초 시간 초과')); }, LIMIT);
+  child.on('error', (err) => { clearTimeout(timer); no(err); });
+  child.on('exit', (code) => { clearTimeout(timer); code === 0 ? ok() : no(new Error(`${path.basename(cmd)} 종료 코드 ${code}`)); });
+});
+/** 핵심 모션 모듈(AnimateDiff·OpenPose 등)이 이미 모두 있는지 확인합니다. */
+function coreReady() {
+  const comfy = path.join(ENGINE, 'ComfyUI');
+  return PACK.motion.models.filter(([, to]) => !optional(to)).every(([, to]) => fs.existsSync(path.join(comfy, 'models', to)))
+    && PACK.motion.nodes.filter((r) => !optional(r)).every((r) => fs.existsSync(path.join(comfy, 'custom_nodes', `${r.split('/')[1]}-main`, '.tp-ok')));
+}
 ipcMain.handle('tp:engineList', list);
 ipcMain.handle('tp:engineRedeem', async (_e, id, code) => {
   const r = await rpc('verify_engine_code', { p_engine: id, p_code: String(code).trim(), p_device: require('./license.cjs').deviceCode() });
@@ -91,7 +131,7 @@ ipcMain.handle('tp:engineInstall', async (e, ids) => {
   try {
     for (const [i, id] of ids.entries()) {
       const item = await allowed(id);
-      if (read().installed[id] === (PACK[id]?.v ?? true)) continue;
+      if (id !== 'motion' && read().installed[id] === (PACK[id]?.v ?? true)) continue; // motion은 빠진 파일만 채웁니다.
       const report = (p, label) => send(Math.floor((i * 100 + p) / ids.length), `${item.name}: ${label}`);
       report(0, '설치 중');
       try { await install(id, report); }
