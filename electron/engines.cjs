@@ -31,12 +31,15 @@ async function allowed(id) {
 const HF = 'https://huggingface.co', GH = 'https://github.com';
 const PACK = {
   motion: {
-    v: 2, ffmpeg: true, // 구성이 바뀌면 v를 올려 기존 설치에도 추가분을 받습니다.
+    v: 3, ffmpeg: true, // 구성이 바뀌면 v를 올려 기존 설치에도 추가분을 받습니다.
     nodes: ['Fannovel16/comfyui_controlnet_aux', 'Kosinkadink/ComfyUI-AnimateDiff-Evolved', 'Kosinkadink/ComfyUI-VideoHelperSuite', 'kijai/ComfyUI-LivePortraitKJ'],
     models: [
       [`${HF}/guoyww/animatediff/resolve/main/mm_sdxl_v10_beta.ckpt`, 'animatediff_models/mm_sdxl_v10_beta.ckpt'],
       [`${HF}/xinsir/controlnet-openpose-sdxl-1.0/resolve/main/diffusion_pytorch_model.safetensors`, 'controlnet/controlnet-openpose-sdxl.safetensors'],
       [`${HF}/diffusers/controlnet-depth-sdxl-1.0/resolve/main/diffusion_pytorch_model.fp16.safetensors`, 'controlnet/controlnet-depth-sdxl.safetensors'],
+      // LivePortrait 얼굴 립싱크 모델
+      ...['appearance_feature_extractor.safetensors', 'motion_extractor.safetensors', 'warping_module.safetensors', 'spade_generator.safetensors', 'stitching_retargeting_module.safetensors', 'landmark.onnx']
+        .map((f) => [`${HF}/Kijai/LivePortrait_safetensors/resolve/main/${f}`, `liveportrait/${f}`]),
     ],
   },
 };

@@ -229,7 +229,8 @@ export function MotionTransfer() {
   const install = async () => {
     setPct(0); setMsg('애니메이션 엔진을 설치합니다. 수 GB를 받으므로 창을 닫지 마세요.');
     const off = window.tpProgress?.((p: { pct: number; message: string }) => { setPct(p.pct); setMsg(p.message); });
-    try { await rpc('engineInstall', ['motion']); setPct(100); setMsg('설치 완료. 그림 엔진을 다시 시작해 주세요.'); }
+    try { await rpc('engineInstall', ['motion']); setPct(100); setMsg('설치 완료. 그림 엔진(8188)을 다시 연결합니다.');
+      await rpc('restart').then(() => setMsg('설치 완료. 그림 엔진을 다시 시작했습니다.'), () => setMsg('설치 완료. 그림 엔진은 직접 다시 시작해 주세요.')); }
     catch (e) { setPct(undefined); setMsg(`설치 실패: ${(e as Error).message}`); }
     off?.();
   };
