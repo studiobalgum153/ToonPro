@@ -2,9 +2,10 @@
 import { useEffect, useState } from 'react';
 import cfg from '../../electron/toonpro.config.json';
 import './home.css';
+import '../../electron/banner-themes.css';
 import { DEFAULT_BANNERS, PresetArt } from './bannerPresets';
 
-type Banner = { enabled: boolean; effect?: 'fade' | 'slide' | 'vflip' | 'cube' | 'zoom' | 'wipe' | 'single'; motion?: 'none' | 'aurora' | 'particles' | 'float' | 'neon'; seconds?: number; items: { preset?: string; image: string; title: string; sub: string; link: string }[] };
+type Banner = { enabled: boolean; effect?: 'fade' | 'slide' | 'vflip' | 'cube' | 'zoom' | 'wipe' | 'single'; motion?: 'none' | 'aurora' | 'particles' | 'float' | 'neon'; seconds?: number; items: { themeId?: string; layoutId?: string; preset?: string; image: string; title: string; sub: string; link: string }[] };
 const KEY = 'tp.banner';
 const web = (u: string) => /^https?:\/\//i.test(u);
 const FALLBACK: Banner = { enabled: true, effect: 'fade', seconds: 5, items: DEFAULT_BANNERS };
@@ -37,7 +38,7 @@ export function HomeBanner() {
   }, [pause, count, now, data?.seconds]);
   if (!count) return null;
   return <section className={`tp-banner ${effect} m-${data?.motion ?? 'none'}`} aria-label="배너" onMouseEnter={() => setPause(true)} onMouseLeave={() => setPause(false)}>
-    {items.slice(0, count).map((b, i) => <button key={i} type="button" className={`${!b.image && b.preset ? `preset-${b.preset}` : ''}${i === now ? ' on' : count > 1 && i === (now - 1 + count) % count ? ' prev' : ''}`} tabIndex={i === now ? 0 : -1} aria-hidden={i !== now}
+    {items.slice(0, count).map((b, i) => <button key={i} type="button" className={`${!web(b.image) && b.preset ? `preset-${b.preset}` : !web(b.image) && b.themeId ? `bnart th-${b.themeId} ly-${b.layoutId ?? 'left'}` : ''}${i === now ? ' on' : count > 1 && i === (now - 1 + count) % count ? ' prev' : ''}`} tabIndex={i === now ? 0 : -1} aria-hidden={i !== now}
       style={effect === 'slide' ? { transform: `translateX(${(i - now) * 100}%)` } : undefined}
       onClick={() => { if (web(b.link)) window.open(b.link, '_blank', 'noopener,noreferrer'); }}>
       {web(b.image) ? <img src={b.image} alt="" /> : b.preset && <PresetArt preset={b.preset} />}

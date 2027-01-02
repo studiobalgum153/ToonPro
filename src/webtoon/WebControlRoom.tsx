@@ -2,10 +2,12 @@ import { createClient } from '@supabase/supabase-js';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import html from '../../electron/control-room.html?raw';
+import themes from '../../electron/banner-themes.css?raw';
 
 // Reuse the desktop control room without its Electron-only preload. All data
 // operations use the administrator's own session and existing database RLS.
 const page = html
+  .replace('<link rel="stylesheet" href="banner-themes.css">', () => `<style>${themes}</style>`)
   .replace(/<script src="https:\/\/cdn.jsdelivr.net[^>]*><\/script>/, '')
   .replace("admin.config().then((c)=>{$('url').value=c.url;$('key').value=c.key});", '')
   .replace('placeholder="Supabase 주소"', 'placeholder="Lovable Cloud 연결 주소"');
