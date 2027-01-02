@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { CastSlots, useCharacters } from './Cast';
 import { FloatWindow } from './FloatWindow';
 import { useStudio } from './store';
+import { AuthorPresetChips } from './AuthorRuleBuilderModal';
 import { MiniIcon, StylePresets } from './StylePresets';
 import * as db from './storage';
 
@@ -70,6 +71,7 @@ export function Presets({ mode, stage }: { mode: string; stage: number }) {
   return <>
     {canCast && <button className="tp-chip" onClick={() => setCasting(true)}>👥 캐릭터 1~N 일괄 캐스팅</button>}
     {shown.map((p) => <Hideable key={p} id={idOf(p)}><button className={'tp-chip ' + (on.includes(p) ? 'on' : '')} aria-pressed={on.includes(p)} onClick={() => tap(p)}><MiniIcon name={p} />{p}</button></Hideable>)}
+    <AuthorPresetChips />
     <StylePresets mode={mode} work={s.doc.title} onTextPreset={add} />
     <FloatWindow open={casting} title="캐릭터 일괄 캐스팅" onClose={() => setCasting(false)}>
       <div className="tp-modal"><p>슬롯에 연결하면 이번 회차의 같은 번호 인물에 모두 적용됩니다. 컷에서 따로 지정한 배역은 유지됩니다.</p><CastSlots />

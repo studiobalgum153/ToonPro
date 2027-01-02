@@ -25,11 +25,36 @@ export function savePreset(name: string, { episode: _, ...rules }: Rules) {
   localStorage.setItem('toonpro.myPresets', JSON.stringify([...myPresets().filter((p) => p.name !== name), { name, rules }]));
 }
 
+export const STUDIO_TEXT = ['대사 2줄 이내 압축', '독백·심리묘사 강화', '매화 끝 절단신공', '빠른 템포 전개', '주인공 반말 고정'];
+export const STUDIO_CAMERA: Record<string, string> = { '역동적 로우앵글 강조': 'dynamic low angle', '감정선 눈동자 클로즈업': 'extreme close-up on eyes', '집중선·효과음 적극 활용': 'speed lines, impact effects', '여백 중심 영화적 구도': 'cinematic composition, negative space' };
+export const STUDIO_ART: Record<string, string> = { '굵고 거친 수작업 펜선': 'bold rough hand-drawn ink lines', '깔끔한 웹툰 벡터선화': 'clean vector lineart', '드라마틱 역광 명암': 'dramatic backlighting, strong shadows', '수채화·파스텔 톤': 'watercolor, pastel colors', '배경 단순화 및 인물 집중': 'simple background, character focus' };
+export const SHOTS = ['클로즈업', '바스트샷', '전신', '원경·배경'];
+export const ACTS = ['기', '승', '전', '결'];
+export interface StudioPreset { id: string; name: string; color: string; chips: string[]; acts: number[]; twist: number; story: string; shots: number[]; cameraNote: string; level: 1 | 2 | 3; styleId: string; art: string; artEn: string }
+export const newStudio = (): StudioPreset => ({ id: crypto.randomUUID(), name: '', color: '#8b5cf6', chips: [], acts: [2, 3, 3, 2], twist: 3, story: '', shots: [25, 35, 25, 15], cameraNote: '', level: 2, styleId: '', art: '', artEn: '' });
+export const studioList = (): StudioPreset[] => read('tp.studio.list') ?? [];
+export const activeStudio = (): StudioPreset | undefined => studioList().find((p) => p.id === read('tp.studio.active'));
+const ratio = (names: string[], v: number[]) => { const sum = v.reduce((a, b) => a + b, 0) || 1; return names.map((n, i) => `${n} ${Math.round((v[i]! / sum) * 100)}%`).join(', '); };
+export const studioText = (p: StudioPreset) => [
+  ...p.chips.filter((c) => STUDIO_TEXT.includes(c) || c in STUDIO_CAMERA),
+  `기-승-전-결 컷 비율: ${ratio(ACTS, p.acts)}`, `반전 강도: 5단계 중 ${p.twist}`, `구도 비중: ${ratio(SHOTS, p.shots)}`,
+  ...p.story.split('\n'), ...p.cameraNote.split('\n'),
+].map((l) => l.trim()).filter(Boolean);
+export const studioImage = (p: StudioPreset) => {
+  const lines = (p.artEn || p.art).split(/[\n,]/).map((l) => l.trim()).filter((l) => l && !/[가-힣]/.test(l));
+  return {
+    prompt: [...p.chips.map((c) => STUDIO_ART[c] ?? STUDIO_CAMERA[c]), ...lines.filter((l) => !l.startsWith('-'))].filter(Boolean).join(', '),
+    negative: lines.filter((l) => l.startsWith('-')).map((l) => l.slice(1)).join(', '),
+  };
+};
+
 const find = (list: Preset[], name: string) => list.find((p) => p.name === name);
 
 /** 글 엔진에 보낼 프롬프트 맨 위에 작가 규칙을 붙입니다. */
 export function assembleTextPrompt(r: Rules, task: string) {
+  const studio = activeStudio();
   const must = [
+    ...(studio ? studioText(studio) : []),
     ...r.global.split('\n'), ...r.chips.map((c) => TEXT_CHIPS[c] ?? ''),
     ...r.episode.split('\n').map((l) => l.trim() && `(이번 회차) ${l.trim()}`),
   ].map((l) => l.trim()).filter(Boolean);
@@ -43,10 +68,12 @@ export function assembleTextPrompt(r: Rules, task: string) {
 /** 그림 엔진용 긍정·부정 태그. 한글은 그림 모델이 읽지 못해 칩과 영어 태그만 반영합니다. */
 export function assembleImagePayload(r: Rules) {
   const preset = find(ART_PRESETS, r.artPreset);
+  const studio = activeStudio();
+  const top = studio ? studioImage(studio) : { prompt: '', negative: '' };
   const lines = r.art.split(/[\n,]/).map((l) => l.trim()).filter((l) => l && !/[가-힣]/.test(l));
   return {
-    prompt: [preset?.tags, ...r.chips.map((c) => ART_CHIPS[c]), ...lines.filter((l) => !l.startsWith('-'))].filter(Boolean).join(', '),
-    negative: [preset?.negative, ...lines.filter((l) => l.startsWith('-')).map((l) => l.slice(1))].filter(Boolean).join(', '),
+    prompt: [top.prompt, preset?.tags, ...r.chips.map((c) => ART_CHIPS[c]), ...lines.filter((l) => !l.startsWith('-'))].filter(Boolean).join(', '),
+    negative: [top.negative, preset?.negative, ...lines.filter((l) => l.startsWith('-')).map((l) => l.slice(1))].filter(Boolean).join(', '),
   };
 }
 

@@ -33,7 +33,8 @@ export function AuthorRulePanel({ work, episode }: { work: string; episode: stri
   const area = (label: string, key: 'global' | 'art' | 'episode', hint: string) =>
     <label className="block text-xs">{label}<textarea className={box} rows={2} placeholder={hint} value={r[key]} onChange={(e) => set({ [key]: e.target.value })} /></label>;
 
-  return <details className="max-h-[50%] shrink-0 overflow-auto border-b p-2">
+  return <><button type="button" className="tp-chip" onClick={() => dispatchEvent(new Event('tp-author-builder'))}>★ 내 규칙 폴더열기 저장</button>
+  <details className="max-h-[50%] shrink-0 overflow-auto border-b p-2">
     <summary className="cursor-pointer font-bold">작가 규칙 · 프리셋</summary>
     <fieldset disabled={!ready} className="space-y-2 pt-2">
       {mine.length > 0 && <select aria-label="작가 저장 프리셋" className={box} value="" onChange={(e) => { const p = mine.find((x) => x.name === e.target.value); if (p) set(p.rules); }}>
@@ -51,5 +52,5 @@ export function AuthorRulePanel({ work, episode }: { work: string; episode: stri
       </div>
       <p role="status" className="text-xs">{msg}</p>
     </fieldset>
-  </details>;
+  </details></>;
 }

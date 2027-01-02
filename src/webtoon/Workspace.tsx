@@ -27,6 +27,7 @@ import { PanelButton } from './PanelTool';
 import { ImportSheet } from './ImportSheet';
 import { ImageFx, Timeline, VoiceBar, KeyPreset } from './ProTools';
 import { AdvanceBar, LineWidth, HomeMenu, TextStage, ArtStage } from './Pipeline';
+import { AuthorRuleBuilderModal } from './AuthorRuleBuilderModal';
 import { Clock, EngineLed, StageBar, Splitter, HeadSplit, useSaved } from './Shell';
 import { OllamaLight } from './ollama';
 import { TabBar } from './TabBar';
@@ -101,6 +102,7 @@ function Workbench(){const s=useStudio();const [stage,setStage]=useState(0);cons
  const left=swapped?[['t',tree],['p',preview]] as const:[['p',preview],['t',tree]] as const;
  return <div className={'tp-shell '+(s.focus?'focus':'')}>
  <TaskBar/>
+ <AuthorRuleBuilderModal/>
  <header className="tp-top"><AdminGate><h1>Toon<em>Pro</em> <small>v3.2</small></h1></AdminGate><Clock/><div className="tp-top-tools"><ThemeButton/><EngineLed/></div></header>
  <div className="tp-head" style={{'--right':w.r+'px','--proj':(w.j??200)+'px',...(w.s?{'--stages':w.s+'px'}:{})} as CSSProperties}>
   <ProjectMenu mode={mode}/>

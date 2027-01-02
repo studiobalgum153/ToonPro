@@ -30,6 +30,7 @@ const load = () => (loading ??= (async () => {
   } catch { /* 저장된 화풍 없음 */ }
   emit();
 })().catch((e) => { loading = null; throw e; }));
+export const loadStyles = async () => { await load(); return list.map(({ id, name }) => ({ id, name })); };
 function setActive(id: string) { active = id; try { localStorage.setItem('tp.artStyle', id); } catch { /* 저장 불가 */ } emit(); }
 /** 반환값: PC 폴더 저장까지 성공했는지 */
 async function commit(next: ArtStyle[], changed?: ArtStyle) {
@@ -150,6 +151,12 @@ export function StylePresets({ onTextPreset, mode = '', work = '', managerOnly =
     return () => removeEventListener('tp-style-edit', edit);
   }, [managerOnly]);
   const loraState = useStates()['lora'];
+  useEffect(() => {
+    if (managerOnly) return;
+    const add = () => open(empty()), use = (e: Event) => setActive((e as CustomEvent<string>).detail);
+    addEventListener('tp-style-new', add); addEventListener('tp-style-use', use);
+    return () => { removeEventListener('tp-style-new', add); removeEventListener('tp-style-use', use); };
+  }, [managerOnly]);
   const open = (s: ArtStyle) => { setForm(s); setTab(0); setMsg(''); setSure(false); };
   const patch = (p: Partial<ArtStyle>) => setForm((f) => f && { ...f, ...p });
   const addFiles = async (files: FileList | null) => {
@@ -183,7 +190,7 @@ export function StylePresets({ onTextPreset, mode = '', work = '', managerOnly =
     {!managerOnly && list.filter((s) => !meta[`a:${s.id}`]?.hidden && inScope(meta[`a:${s.id}`]?.scope ?? 'all', mode, work)).map((s) => <Hideable key={s.id} id={`a:${s.id}`}><button className={'tp-chip ' + (active === s.id ? 'on' : '')} aria-pressed={active === s.id} title="클릭: 적용 / 우클릭: 수정 / 꾹 누르기: 숨김"
       onClick={() => setActive(active === s.id ? '' : s.id)} onContextMenu={(e) => { e.preventDefault(); open(s); }}>
       <img src={s.thumb} alt="" style={{ display: 'inline-block', width: 18, height: 18, marginRight: 4, borderRadius: 4, verticalAlign: 'middle' }} />{s.name}{s.lora ? ' · LoRA' : ''}</button></Hideable>)}
-    <button className="tp-chip" onClick={() => open(empty())}>+ 새 프리셋</button>
+    <button className="tp-chip" onClick={() => dispatchEvent(new Event('tp-author-builder'))}>+ 새 프리셋</button>
     <FloatWindow open={!!form} title="새 스타일/프리셋 등록" onClose={() => setForm(null)}>
       {form && <div className="tp-modal" onKeyDown={(e) => e.stopPropagation()} onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); }} onDrop={(e) => { e.preventDefault(); e.stopPropagation(); void addFiles(e.dataTransfer.files); }}>
         {!form.id && ['빠른 스타일 참조 (1~5장, 즉시 사용)', '작가 화풍 정밀 학습 (LoRA)'].map((t, i) => <button key={t} className={'tp-chip ' + (tab === i ? 'on' : '')} aria-pressed={tab === i} style={i === 1 && loraState === 'hidden' ? { display: 'none' } : undefined} onClick={() => setTab(i)}>{t}</button>)}
