@@ -45,13 +45,19 @@ export function ToonProSplashLogo() {
         <line x1="48" y1="36" x2="48" y2="114" stroke="#7E71B1" strokeWidth="7" strokeLinecap="round" />
         <line x1="176" y1="6" x2="176" y2="114" stroke="#7E71B1" strokeWidth="7" strokeLinecap="round" />
 
-        {/* 2. 우측 PRO 기하학 블록 (P 기둥 열림 + R + 묵직한 기하학 O) */}
-        <line x1="194" y1="22" x2="216" y2="22" stroke="#7E71B1" strokeWidth="6" strokeLinecap="round" />
-        <line x1="194" y1="39" x2="234" y2="39" stroke="#7E71B1" strokeWidth="7" strokeLinecap="round" />
-        <line x1="194" y1="39" x2="194" y2="114" stroke="#7E71B1" strokeWidth="6.5" strokeLinecap="round" />
-        <path d="M 206 114 V 54 H 234" stroke="#7E71B1" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
-        {/* 묵직한 직사각형 O (바깥 굵은 테두리 + 가운데 선명한 세로 구멍) */}
-        <rect x="215" y="67" width="12" height="36" rx="1.5" stroke="#7E71B1" strokeWidth="6.5" />
+        {/* 2. 우측 PRO 기하학 블록 (작가님 초록색 도면과 100% 동일한 P - R - O 구조) */}
+        {/* P 상단 둥근 고리 내부 선 */}
+        <line x1="191" y1="21" x2="219" y2="21" stroke="#7E71B1" strokeWidth="5.5" strokeLinecap="round" />
+        {/* P 머리 아래 가로 분리선 (P 기둥은 열려 있음) */}
+        <line x1="191" y1="37" x2="234" y2="37" stroke="#7E71B1" strokeWidth="6" strokeLinecap="round" />
+        {/* P 왼쪽 수직 기둥 */}
+        <line x1="191" y1="37" x2="191" y2="114" stroke="#7E71B1" strokeWidth="6" strokeLinecap="round" />
+
+        {/* r 획 (ㄱ자 형태) */}
+        <path d="M 203 114 V 51 H 234" stroke="#7E71B1" strokeWidth="5.5" strokeLinecap="round" strokeLinejoin="round" />
+
+        {/* o 획 (외곽 테두리와 분리된 독립 사각 링: 바깥 벽과 안쪽 구멍 모두 선명) */}
+        <rect x="213" y="64" width="12" height="38" rx="1.5" stroke="#7E71B1" strokeWidth="4.5" />
 
         {/* 3. 빛(하이라이트) 없는 순수 단색 검은 눈동자 (OO) */}
         <ellipse cx="81" cy="75" rx="17" ry="23" fill="#FFFFFF" stroke="#7E71B1" strokeWidth="5.5" />
