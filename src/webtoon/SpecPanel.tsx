@@ -30,6 +30,17 @@ const local = (title: string) => `tp.spec:${title}`;
 const readLocal = (title: string): Spec | null => { try { return JSON.parse(localStorage.getItem(local(title)) ?? 'null'); } catch { return null; } };
 const file = (title: string) => `toonpro/${title.replace(/[\\/:*?"<>|]/g, '_').replace(/^\.+|[. ]+$/g, '').trim() || '제목없음'}/project.json`;
 
+// 애니메이션 콘솔에서 바꾼 규격을 작업 파일·localStorage·project.json에 함께 저장
+export function videoSpec(w: number, h: number, base?: Spec): Spec {
+  const preset = KINDS.video.presets.find((p) => p[1] === w && p[2] === h)?.[0] ?? '직접 입력';
+  const spec = { ...(base ?? make('애니메이션')), preset, w, h };
+  return { ...spec, gen: genSize(spec) };
+}
+export function persistSpec(title: string, spec: Spec) {
+  try { localStorage.setItem(local(title), JSON.stringify(spec)); } catch { /* 작업 파일에는 남습니다 */ }
+  if (bridged()) void writeLocal(file(title), JSON.stringify(spec)).catch(() => toast.error('project.json 저장에 실패했습니다.'));
+}
+
 // 작품 탭 옆 규격 요약
 export function SpecBadge() {
   const spec = (useStudio().doc as { spec?: Spec }).spec;
@@ -47,6 +58,8 @@ export function SpecPanel({ mode }: { mode: string }) {
   const [form, setForm] = useState<Spec>(() => saved ?? make(mode));
   const put = (spec: Spec) => s.updateDoc('작품 규격', (d) => ({ ...d, spec }));
   const key = `${s.doc.title}|${s.doc.scenes[0]?.id}`;
+  // 다른 화면(애니메이션 콘솔)에서 규격을 바꾸면 입력칸도 따라갑니다.
+  useEffect(() => { if (saved) setForm(saved); }, [saved]);
 
   // 작품을 전환하면 저장된 규격을 불러오고, 없으면 같은 작품의 project.json을 읽는다
   useEffect(() => {

@@ -6,6 +6,7 @@ import { activeArtStyle } from './StylePresets';
 import { useClips, VoiceCasting } from './Cast';
 import { compositeCut } from './render';
 import { useStudio } from './store';
+import { persistSpec, videoSpec, type Spec } from './SpecPanel';
 import { useSaved } from './Shell';
 import { H, W } from './types';
 
@@ -21,7 +22,8 @@ async function upload(f: File) {
   return (await call('/upload/image', { method: 'POST', body })).name as string;
 }
 
-async function generate(video: File, character: File, text: string, frames: number, fps = 8) {
+async function generate(video: File, character: File, text: string, frames: number, fps = 8, wide = false) {
+  const [gw, gh] = wide ? [768, 512] : [512, 768];
   const art = await activeArtStyle('color');
   const info = await call('/object_info');
   const missing = ['VHS_LoadVideo', 'VHS_VideoCombine', 'DWPreprocessor', 'MiDaS-DepthMapPreprocessor', 'ADE_AnimateDiffLoaderGen1', 'IPAdapterAdvanced'].filter((n) => !info[n]);
@@ -40,7 +42,7 @@ async function generate(video: File, character: File, text: string, frames: numb
     model = l; clip = out(l, 1);
   }
   const ip = add('IPAdapterAdvanced', { model, ipadapter: add('IPAdapterModelLoader', { ipadapter_file: 'ip-adapter-plus_sdxl_vit-h.safetensors' }), clip_vision: add('CLIPVisionLoader', { clip_name: 'CLIP-ViT-H-14-laion2B-s32B-b79K.safetensors' }), image: add('LoadImage', { image: await upload(character) }), weight: 0.8, weight_type: 'linear', combine_embeds: 'concat', start_at: 0, end_at: 1, embeds_scaling: 'V only' });
-  const src = add('VHS_LoadVideo', { video: await upload(video), force_rate: fps, force_size: 'Disabled', custom_width: 512, custom_height: 768, frame_load_cap: frames, skip_first_frames: 0, select_every_nth: 1 });
+  const src = add('VHS_LoadVideo', { video: await upload(video), force_rate: fps, force_size: 'Disabled', custom_width: gw, custom_height: gh, frame_load_cap: frames, skip_first_frames: 0, select_every_nth: 1 });
   let pos = add('CLIPTextEncode', { clip, text: ['masterpiece, 2d anime, cel shading', art?.lora?.trigger, art?.lora?.focus, text].filter(Boolean).join(', ') });
   let neg = add('CLIPTextEncode', { clip, text: 'photo, realistic, 3d, bad anatomy, extra limbs' });
   const guides = [
@@ -52,7 +54,7 @@ async function generate(video: File, character: File, text: string, frames: numb
     pos = c; neg = out(c, 1);
   }
   const anim = add('ADE_AnimateDiffLoaderGen1', { model: ip, model_name: 'mm_sdxl_v10_beta.ckpt', beta_schedule: 'linear (AnimateDiff-SDXL)' });
-  const latent = add('EmptyLatentImage', { width: 512, height: 768, batch_size: frames });
+  const latent = add('EmptyLatentImage', { width: gw, height: gh, batch_size: frames });
   const sampled = add('KSampler', { model: anim, positive: pos, negative: neg, latent_image: latent, seed: Math.floor(Math.random() * 1e9), steps: 22, cfg: 6.5, sampler_name: 'euler_ancestral', scheduler: 'normal', denoise: 1 });
   const images = add('VAEDecode', { samples: sampled, vae: out(ckpt, 2) });
   const [end] = add('VHS_VideoCombine', { images, frame_rate: fps, loop_count: 0, filename_prefix: 'toonpro_motion', format: 'video/h264-mp4', pingpong: false, save_output: true, pix_fmt: 'yuv420p', crf: 19 });
@@ -90,7 +92,25 @@ export function MotionTransfer() {
   const [now, setNow] = useState(0);
   const [pct, setPct] = useState<number>();
   const [drag, setDrag] = useState<Arrow>();
-  const [wide, setWide] = useState(false);
+  // 가로/세로는 작품 규격을 따릅니다. 웹툰 등 영상이 아닌 규격은 덮어쓰지 않고 화면만 바꿉니다.
+  const spec = (s.doc as { spec?: Spec }).spec;
+  const [localWide, setLocalWide] = useState<boolean>();
+  const wide = spec?.kind === 'video' ? spec.w > spec.h : localWide ?? (!!spec && spec.w > spec.h);
+  const [setup, setSetup] = useState(false);
+  const faceBefore = useRef<Pt[]>([]);
+  const lastDown = useRef(0);
+  const applySize = (nw: number, nh: number) => {
+    setLocalWide(nw > nh);
+    if (spec && spec.kind !== 'video') { setMsg('작품 규격은 그대로 두고 콘솔 화면 비율만 바꿉니다.'); return; }
+    const next = videoSpec(nw, nh, spec);
+    s.updateDoc('작품 규격', (d) => ({ ...d, spec: next }));
+    persistSpec(s.doc.title, next);
+  };
+  const setWide = (v: boolean) => {
+    if (v === wide) return;
+    if (spec?.kind === 'video') applySize(Math[v ? 'max' : 'min'](spec.w, spec.h), Math[v ? 'min' : 'max'](spec.w, spec.h));
+    else applySize(v ? 1920 : 1080, v ? 1080 : 1920);
+  };
   const [split, setSplit] = useState<string[]>();
   const [face, setFace] = useState<Pt[]>([]);
   const [bgm, setBgm] = useState<File>();
@@ -204,7 +224,7 @@ export function MotionTransfer() {
     setBusy(true); setResult(''); setMsg('뼈대 움직임을 추출해 변환 중입니다. 몇 분 이상 걸립니다.');
     try {
       const blob = await new Promise<Blob>((ok, no) => layers()[1].toBlob((b) => (b ? ok(b) : no(new Error('캐릭터 레이어가 없습니다.')))));
-      setResult(await generate(video!, new File([blob], 'character.png', { type: 'image/png' }), [...motion, ...mineArrows.map((a) => `moving ${Math.abs(a.dx) > Math.abs(a.dy) ? (a.dx > 0 ? 'right' : 'left') : a.dy > 0 ? 'down' : 'up'}`)].join(', '), 16, fps)); setMsg('완료했습니다.');
+      setResult(await generate(video!, new File([blob], 'character.png', { type: 'image/png' }), [...motion, ...mineArrows.map((a) => `moving ${Math.abs(a.dx) > Math.abs(a.dy) ? (a.dx > 0 ? 'right' : 'left') : a.dy > 0 ? 'down' : 'up'}`)].join(', '), 16, fps, wide)); setMsg('완료했습니다.');
     } catch (e) { setMsg((e as Error).message); }
     setBusy(false);
   };
@@ -252,9 +272,16 @@ export function MotionTransfer() {
   const track = (name: string, items: { key: string; label: string; sec: number }[]) => <div className="flex items-center gap-1"><b className="w-40 shrink-0">{name}</b><div className="flex h-7 flex-1 overflow-hidden rounded border">{items.map((i) => <span key={i.key} title={i.label} className="truncate border-r bg-muted px-1 leading-7" style={{ width: `${(i.sec / total) * 100}%` }}>{i.label}</span>)}</div></div>;
 
   return <section className="tp-director space-y-2 text-xs">
-    <style>{'.tp-main:has(.tp-director)>:is(.side,.tp-rsplit,.tp-rsplit-left){display:none}'}</style>
+    <style>{`.tp-main:has(.tp-director)>:is(.side,.tp-rsplit,.tp-rsplit-left){display:none}
+.tp-director{container-type:inline-size;width:100%;max-width:100%;min-width:0;overflow-x:hidden}
+.tp-director *{min-width:0;box-sizing:border-box}
+.tp-director input,.tp-director select,.tp-director video{max-width:100%}
+.tp-director select{width:auto!important}
+.tp-director button{white-space:normal}
+.tp-dir-grid{display:grid;gap:8px;grid-template-columns:minmax(0,1fr)}
+@container (min-width:640px){.tp-dir-grid{height:62vh;grid-template-columns:minmax(140px,220px) minmax(0,1fr) minmax(180px,280px)}}`}</style>
     <div className={row}><b>🎞️ 2D 애니메이션 디렉터</b><button className="tp-chip" disabled={pct !== undefined && pct < 100} onClick={() => void install()}>엔진 원클릭 설치</button>{pct !== undefined && <><progress max={100} value={pct} />{pct}%</>}<span role="status">{msg}</span></div>
-    <div className="grid gap-2 lg:h-[62vh] lg:grid-cols-[220px_minmax(0,1fr)_280px]">
+    <div className="tp-dir-grid">
       <div className={pane}><b>소스 및 레이어 분리</b>
         <button className="tp-chip on w-full" disabled={!cut} onClick={autoSplit}>⚡ 배경 / 캐릭터 자동 분리</button>
         <div className="flex gap-1 overflow-x-auto">{thumbs.map(({ c, url }, i) => <button key={c.id} className={chip(c.id === cut?.id)} style={{ flex: 'none' }} onClick={() => s.selectCut(c.id)}><img src={url} alt={c.name} width={56} />[컷 {i + 1}]</button>)}</div>
@@ -264,18 +291,20 @@ export function MotionTransfer() {
         <div className={row}>{[12, 24].map((f) => <button key={f} className={chip(fps === f)} onClick={() => setFps(f)}>{f}fps</button>)}
           <button className="tp-chip" disabled={busy || !cut} onClick={() => void play(false, fps)}>▶ 재생</button><button className="tp-chip" onClick={() => still(0)}>■ 정지</button>
           <button className="tp-chip" disabled={busy || !cut} onClick={() => void play(true, 12)}>⚡ 초안 고속 렌더</button><button className="tp-chip on" disabled={busy || !cut} onClick={() => void play(true, 24)}>최종 고화질 MP4 내보내기</button>
-          <select aria-label="화면 규격" value={wide ? 'w' : 's'} onChange={(e) => setWide(e.target.value === 'w')}><option value="s">쇼츠</option><option value="w">유튜브</option></select>
+          <select aria-label="화면 규격" value={wide ? 'w' : 's'} onChange={(e) => setWide(e.target.value === 'w')}><option value="s">쇼츠 9:16</option><option value="w">가로 16:9</option></select>
+          <button className="tp-chip" onClick={() => setWide(!wide)}>↔ 가로/세로 전환</button>
           <button className="tp-chip" onClick={() => cut && setArrows({ ...arrows, [cut.id]: mineArrows.slice(0, -1) })}>↶ 화살표 취소</button></div>
         <div className="relative min-h-64 flex-1">
           <canvas ref={view} width={w} height={h} className="absolute inset-0 h-full w-full object-contain" style={{ background: 'transparent' }} />
           <svg viewBox={`0 0 ${w} ${h}`} className="absolute inset-0 h-full w-full cursor-crosshair" style={{ touchAction: 'none' }}
-            onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); setDrag({ ...at(e), dx: 0, dy: 0 }); }}
+            onDoubleClick={() => { setFace(faceBefore.current); setSetup(true); }}
+            onPointerDown={(e) => { if (e.timeStamp - lastDown.current > 500) faceBefore.current = face; lastDown.current = e.timeStamp; e.currentTarget.setPointerCapture(e.pointerId); setDrag({ ...at(e), dx: 0, dy: 0 }); }}
             onPointerMove={(e) => { if (drag) { const p = at(e); setDrag({ ...drag, dx: p.x - drag.x, dy: p.y - drag.y }); } }} onPointerUp={release}>
             <defs><marker id="tp-head" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#e11" /></marker></defs>
             {!busy && <g transform={`translate(${w / 2} ${h / 2}) scale(${k}) translate(${-W / 2} ${-H / 2})`}>{[...mineArrows, ...(drag ? [drag] : [])].map((a, i) => <line key={i} x1={a.x} y1={a.y} x2={a.x + a.dx} y2={a.y + a.dy} stroke="#e11" strokeWidth={8 / k} markerEnd="url(#tp-head)" />)}</g>}
           </svg>
         </div>
-        <small>드래그: 움직일 방향 화살표 · 클릭: 왼눈 → 오른눈 → 입 위치 지정</small>
+        <small>드래그: 움직일 방향 화살표 · 클릭: 왼눈 → 오른눈 → 입 위치 지정 · 더블클릭: 규격 설정</small>
         {result && <video src={result} controls loop className="max-h-40" />}
       </div>
       <div className={pane}><b>스마트 연출 콘솔</b>
@@ -297,5 +326,12 @@ export function MotionTransfer() {
       {track('3. 성우 대사 (자동 립싱크)', clips.filter((c) => c.cutId === cut?.id).map((c) => ({ key: c.id, label: `${c.who}: ${c.text}`, sec: c.sec + 0.2 })))}
       <div className={row}><b className="w-40">4. BGM · 효과음</b><input type="file" accept="audio/*" onChange={(e) => setBgm(e.target.files?.[0])} />{bgm?.name}</div>
     </div>
+    <FloatWindow top open={setup} title="원고 규격·비율 설정" onClose={() => setSetup(false)} width={360} height={320}>
+      <div className="space-y-2 p-3 text-sm">
+        <p>현재: {wide ? '가로 16:9' : '세로 9:16'}{spec && ` · ${spec.w}×${spec.h}`}</p>
+        {([['FHD 가로 1920×1080', 1920, 1080], ['4K 가로 3840×2160', 3840, 2160], ['쇼츠 세로 1080×1920', 1080, 1920]] as const).map(([name, nw, nh]) =>
+          <button key={name} type="button" className="tp-chip w-full" onClick={() => { applySize(nw, nh); setSetup(false); }}>{name}</button>)}
+      </div>
+    </FloatWindow>
   </section>;
 }
