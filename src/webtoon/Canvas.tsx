@@ -21,6 +21,9 @@ interface Drag {
   bubbleId: string;
   off: Pt;
   moved: boolean;
+  id?: number; // 이 획을 시작한 손가락·펜. 다른 입력은 끼어들 수 없습니다.
+  type?: string;
+  before?: ImageData; // 손가락으로 긋던 중 펜이 닿으면 되돌릴 원본
 }
 
 export function Canvas() {
@@ -31,6 +34,10 @@ export function Canvas() {
   const scroll = useRef<HTMLDivElement>(null);
   const space = useRef(false);
   const drag = useRef<Drag | null>(null);
+  // 펜을 한 번이라도 쓰면 손가락은 화면 이동만 하고, 펜 직후의 터치(손바닥)는 무시합니다.
+  const penSeen = useRef(false);
+  const penAt = useRef(-1e9);
+  const lastType = useRef("mouse");
   const onion = useRef<HTMLCanvasElement | null>(null);
   const [typing, setTyping] = useState<(Pt & { cx: number; cy: number }) | null>(null);
   const [radial, setRadial] = useState<Pt | null>(null);
@@ -166,10 +173,21 @@ export function Canvas() {
 
   function onDown(e: RPointerEvent<HTMLDivElement>) {
     if (e.button !== 0 || !cut) return;
+    const pen_ = e.pointerType === "pen", touch = e.pointerType === "touch";
+    if (pen_) { penSeen.current = true; penAt.current = e.timeStamp; }
+    if (touch && e.timeStamp - penAt.current < 500) return;
+    const active = drag.current;
+    if (active) {
+      if (!(pen_ && active.type === "touch")) return; // 첫 입력이 끝날 때까지 다른 손길은 무시
+      if (active.before) { ctx2d(s.ensureLayer(active.nodeId)).putImageData(active.before, 0, 0); s.touch(cut.id, active.nodeId); }
+      drag.current = null;
+      redraw();
+    }
+    lastType.current = e.pointerType;
     setRadial(null);
     const p = point(e);
-    const blank = { last: p, start: p, path: [p], base: null, nodeId: "", bubbleId: "", off: { x: 0, y: 0 }, moved: false, x: e.clientX, y: e.clientY };
-    if (space.current) {
+    const blank = { id: e.pointerId, type: e.pointerType, last: p, start: p, path: [p], base: null, nodeId: "", bubbleId: "", off: { x: 0, y: 0 }, moved: false, x: e.clientX, y: e.clientY };
+    if (space.current || (touch && penSeen.current)) {
       drag.current = { ...blank, mode: "pan" };
       e.currentTarget.setPointerCapture(e.pointerId);
       return;
@@ -209,7 +227,7 @@ export function Canvas() {
     s.recordPixels(tool === "eraser" ? "지우개" : tool === "cut" ? "컷 선" : `브러시 (${pen})`, cut.id, leaf.id);
     const c = ctx2d(s.ensureLayer(leaf.id));
     e.currentTarget.setPointerCapture(e.pointerId);
-    drag.current = { ...blank, mode: "draw", nodeId: leaf.id, base: tool === "cut" ? c.getImageData(0, 0, W, H) : null };
+    drag.current = { ...blank, mode: "draw", nodeId: leaf.id, base: tool === "cut" ? c.getImageData(0, 0, W, H) : null, ...(touch && { before: c.getImageData(0, 0, W, H) }) };
     stroke(drag.current, p, e.pressure);
     redraw();
   }
@@ -233,8 +251,9 @@ export function Canvas() {
   }
 
   function onMove(e: RPointerEvent<HTMLDivElement>) {
+    if (e.pointerType === "pen") penAt.current = e.timeStamp; // 펜이 화면 가까이 떠 있는 동안도 포함
     const d = drag.current;
-    if (!d || !cut) return;
+    if (!d || !cut || d.id !== e.pointerId) return;
     if (d.mode === "pan") {
       if (scroll.current) { scroll.current.scrollLeft -= e.clientX - d.x; scroll.current.scrollTop -= e.clientY - d.y; }
       d.x = e.clientX; d.y = e.clientY;
@@ -253,8 +272,10 @@ export function Canvas() {
     redraw();
   }
 
-  function onUp() {
+  function onUp(e: RPointerEvent<HTMLDivElement>) {
+    if (e.pointerType === "pen") penAt.current = e.timeStamp;
     const d = drag.current;
+    if (d && d.id !== e.pointerId) return; // 손바닥을 떼도 펜의 획은 끊지 않습니다.
     drag.current = null;
     if (!d || d.mode !== "draw" || !cut) return;
     if (d.nodeId === "lasso") {
@@ -282,7 +303,7 @@ export function Canvas() {
       data-testid="canvas-scroll"
       className="relative min-h-0 flex-1 touch-none overflow-auto bg-desk p-16"
       onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
-      onContextMenu={(e) => { e.preventDefault(); setRadial({ x: e.clientX, y: e.clientY }); }}
+      onContextMenu={(e) => { e.preventDefault(); if (lastType.current === "touch" || drag.current) return; setRadial({ x: e.clientX, y: e.clientY }); }}
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => { e.preventDefault(); fromFile(e.dataTransfer.files[0]); }}
     >
