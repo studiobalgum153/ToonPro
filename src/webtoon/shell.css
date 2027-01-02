@@ -1,7 +1,7 @@
 .tp-shell{--background:var(--bg-app);--card:var(--bg-panel);--popover:var(--bg-card);--muted:var(--bg-card);--accent:var(--bg-hover);--border:var(--border-color);--desk-line:var(--border-color);--foreground:var(--text-primary);--card-foreground:var(--text-primary);--popover-foreground:var(--text-primary);--muted-foreground:var(--text-secondary);--primary:var(--accent-color);--primary-foreground:var(--on-accent);background:var(--bg-app);color:var(--foreground);height:100dvh;display:flex;flex-direction:column;gap:6px;overflow:hidden;font-size:12px}
 .tp-shell button{transition:background .15s,border-color .15s,color .15s}
 .tp-top{height:38px;flex:none;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:0 12px;background:var(--bg-header);border-bottom:1px solid var(--border)}
-.tp-top h1{font-size:18px;font-weight:800}.tp-top h1 em{color:var(--accent-color);font-style:normal}.tp-top>div{justify-self:end}.tp-clock{font-variant-numeric:tabular-nums}
+.tp-top h1{font-size:18px;font-weight:800}.tp-top h1 em{color:#D4B475;font-style:normal}.tp-top>div{justify-self:end}.tp-clock{font-variant-numeric:tabular-nums}
 .tp-led,.tp-chip{border:1px solid var(--border);border-radius:6px;padding:4px 10px;background:var(--bg-panel)}
 .tp-led:hover,.tp-chip:hover{border-color:var(--accent-color)}
 .tp-led i,.tp-row i{display:inline-block;width:8px;height:8px;border-radius:9px;margin-right:6px}i.green{background:#22c55e}i.yellow{background:#eab308}i.red{background:#ef4444}
