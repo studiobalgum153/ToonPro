@@ -234,7 +234,8 @@ export function MotionTransfer() {
       if (sec && c.sec !== sec) s.updateCut('대사 길이 동기화', c.id, (x) => ({ ...x, sec }), false);
     }
   }, [clips]);
-  const thumbs = useMemo(() => (s.scene?.cuts ?? []).map((c) => { const cv = document.createElement('canvas'); cv.width = W; cv.height = H; compositeCut(cv.getContext('2d')!, c, s.layers, {}); const m = document.createElement('canvas'); m.width = 96; m.height = Math.round((96 * H) / W); m.getContext('2d')!.drawImage(cv, 0, 0, m.width, m.height); return { c, url: m.toDataURL() }; }), [s.scene, s.layers]);
+  const thumbs = useMemo(() => (s.scene?.cuts ?? []).map((c) => { const cv = document.createElement('canvas'); cv.width = W; cv.height = H; compositeCut(cv.getContext('2d')!, c, s.layers, {}); // 작업창(프리뷰)과 같은 원고 비율·배치로 그립니다.
+    const m = document.createElement('canvas'); m.width = wide ? 192 : 108; m.height = wide ? 108 : 192; const x = m.getContext('2d')!; x.fillStyle = '#fff'; x.fillRect(0, 0, m.width, m.height); x.translate(m.width / 2, m.height / 2); x.scale((k * m.width) / w, (k * m.width) / w); x.drawImage(cv, -W / 2, -H / 2); return { c, url: m.toDataURL() }; }), [s.scene, s.layers, wide]);
   const autoSplit = () => {
     const ids = leaves.filter((n) => kindOf(n.id) === 'background' || /배경|조명|background|bg/i.test(n.name)).map((n) => n.id);
     setSplit(ids); setCamera('천천히 줌인');
@@ -278,7 +279,7 @@ export function MotionTransfer() {
     <div className="tp-dir-grid">
       <div className={pane}><b>소스 및 레이어 분리</b>
         <button className="tp-chip on w-full" disabled={!cut} onClick={autoSplit}>⚡ 배경 / 캐릭터 자동 분리</button>
-        <div className="flex gap-1 overflow-x-auto">{thumbs.map(({ c, url }, i) => <button key={c.id} className={chip(c.id === cut?.id)} style={{ flex: 'none' }} onClick={() => s.selectCut(c.id)}><img src={url} alt={c.name} width={56} />[컷 {i + 1}]</button>)}</div>
+        <div className="flex gap-1 overflow-x-auto">{thumbs.map(({ c, url }, i) => <button key={c.id} className={chip(c.id === cut?.id)} style={{ flex: 'none' }} onClick={() => s.selectCut(c.id)}><img src={url} alt={c.name} width={wide ? 112 : 56} style={{ aspectRatio: `${w} / ${h}` }} className="border" />[컷 {i + 1}]</button>)}</div>
         {/* 캐릭터는 부위(몸·복장·얼굴…)와 인물마다 같은 이름의 레이어가 있어, 이름별 한 줄로 묶어 함께 켜고 끕니다. */}
         {KINDS.map(([kind, label]) => {
           const mine = leaves.filter((n) => kindOf(n.id) === kind);
