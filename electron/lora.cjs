@@ -21,7 +21,7 @@ async function python310(root) {
   const dir = path.join(root, 'python310'), exe = path.join(dir, 'tools', 'python.exe');
   if (!fs.existsSync(exe)) {
     job.message = '학습용 Python 3.10 내려받는 중';
-    const res = await fetch('https://nuget.org');
+    const res = await fetch('https://www.nuget.org/api/v2/package/python/3.10.11');
     if (!res.ok) throw new Error(`Python 내려받기 실패 (${res.status})`);
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(root, 'python310.zip'), Buffer.from(await res.arrayBuffer()));
@@ -45,7 +45,7 @@ async function setup(root, report) {
   const [base, pre] = await python310(root);
   if (!fs.existsSync(src)) {
     notify(15, '학습 스크립트(sd-scripts) 내려받는 중...');
-    const res = await fetch(`https://github.com{VER}.zip`);
+    const res = await fetch(`https://github.com/kohya-ss/sd-scripts/archive/refs/tags/v${VER}.zip`);
     if (!res.ok) throw new Error(`학습 도구 내려받기 실패 (${res.status})`);
     fs.writeFileSync(path.join(root, 'sd.zip'), Buffer.from(await res.arrayBuffer()));
     await run(path.join(process.env.SystemRoot, 'System32', 'tar.exe'), ['-xf', 'sd.zip'], root);
@@ -59,7 +59,7 @@ async function setup(root, report) {
   await run(py, ['-m', 'pip', 'install', '--upgrade', 'pip<25', 'setuptools<76', 'wheel', 'flit_core>=3.8,<3.11'], root);
 
   notify(50, 'GPU 연산 엔진(PyTorch CUDA 12.4) 설치 중... (약 2.5GB)');
-  await run(py, ['-m', 'pip', 'install', 'torch==2.5.1+cu124', 'torchvision==0.20.1+cu124', '--index-url', 'https://pytorch.org', '--extra-index-url', 'https://pypi.org'], root);
+  await run(py, ['-m', 'pip', 'install', 'torch==2.6.0+cu124', 'torchvision==0.21.0+cu124', '--index-url', 'https://download.pytorch.org/whl/cu124', '--extra-index-url', 'https://pypi.org/simple'], root);
 
   notify(80, '화풍 학습 필수 패키지 설치 중...');
   await run(py, ['-m', 'pip', 'install', '--prefer-binary', '-r', 'requirements.txt', 'onnx', 'onnxruntime'], src);
@@ -99,7 +99,7 @@ async function train({ steps, kind, focus, grow }, id) {
   const py_dir = app.isPackaged ? path.join(process.resourcesPath, 'python') : path.join(__dirname, '..', 'python');
   Object.assign(job, { step: 1, message: `1단계: 원고 분할·리사이징 (VRAM ${vram ? Math.round(vram / 1024) + 'GB' : '감지 실패'}, ${res}px)` });
   await run(py, [path.join(py_dir, 'lora_prep.py'), path.join(work, 'raw'), img, String(res), kind === 'manga' ? '1' : '0'], work);
-  await fetch('http://127.0.0', { method: 'POST', body: JSON.stringify({ unload_models: true, free_memory: true }) }).catch(() => {});
+  await fetch('http://127.0.0.1:8188/free', { method: 'POST', body: JSON.stringify({ unload_models: true, free_memory: true }) }).catch(() => {});
 
   Object.assign(job, { step: 2, message: '2단계: AI 화풍 특징 태깅' });
   await run(py, [path.join('finetune', 'tag_images_by_wd14_tagger.py'), img, '--onnx', '--repo_id', 'SmilingWolf/wd-v1-4-convnextv2-tagger-v2', '--batch_size', '1', '--caption_extension', '.txt', '--thresh', '0.35'], src);
