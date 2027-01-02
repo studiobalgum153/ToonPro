@@ -1,5 +1,5 @@
 // 칸 상자 편집: 드래그 추가, 이동, 8방향 크기 조절, ×·Delete 삭제.
-import { useEffect, useRef, useState, type PointerEvent as RPE } from 'react';
+import { useRef, useState, type PointerEvent as RPE } from 'react';
 import { H, W } from './types';
 import type { Rect } from './detect';
 
@@ -12,11 +12,6 @@ export function RectEditor({ url, rects, onChange }: { url: string; rects: Rect[
   const [ghost, setGhost] = useState<Rect | null>(null);
   const [pick, setPick] = useState(-1);
   const remove = (i: number) => { onChange(rects.filter((_, j) => j !== i)); setPick(-1); };
-  useEffect(() => {
-    const key = (e: KeyboardEvent) => { if (e.key === 'Delete' && pick >= 0) { e.preventDefault(); e.stopPropagation(); remove(pick); } };
-    addEventListener('keydown', key, true);
-    return () => removeEventListener('keydown', key, true);
-  });
   const at = (e: RPE) => {
     const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.current!.getScreenCTM()!.inverse());
     return [Math.round(Math.max(0, Math.min(W, p.x))), Math.round(Math.max(0, Math.min(H, p.y)))] as const;
@@ -24,6 +19,7 @@ export function RectEditor({ url, rects, onChange }: { url: string; rects: Rect[
   const start = (e: RPE, kind: Drag['kind'], i = -1, hx = 0, hy = 0) => {
     e.stopPropagation();
     svg.current!.setPointerCapture(e.pointerId);
+    svg.current!.focus({ preventScroll: true });
     const [x, y] = at(e);
     drag.current = { kind, i, x, y, hx, hy, from: rects[i] ?? { x, y, w: 0, h: 0 } };
     setPick(i);
@@ -43,7 +39,8 @@ export function RectEditor({ url, rects, onChange }: { url: string; rects: Rect[
     drag.current = null;
     setGhost(null);
   };
-  return <svg ref={svg} viewBox={`0 0 ${W} ${H}`} className="h-full min-w-0 flex-1" style={{ touchAction: 'none', cursor: 'crosshair' }} onPointerDown={(e) => start(e, 'new')} onPointerMove={move} onPointerUp={end} onPointerCancel={end}>
+  // 키 입력은 SVG에서 직접 받아 새 창에서도 Delete가 동작합니다.
+  return <svg ref={svg} tabIndex={0} onKeyDown={(e) => { if (e.key === 'Delete' && pick >= 0) { e.preventDefault(); e.stopPropagation(); remove(pick); } }} viewBox={`0 0 ${W} ${H}`} className="h-full min-w-0 flex-1" style={{ touchAction: 'none', cursor: 'crosshair' }} onPointerDown={(e) => start(e, 'new')} onPointerMove={move} onPointerUp={end} onPointerCancel={end}>
     <image href={url} width={W} height={H} />
     {rects.map((r, i) => <g key={i}>
       <rect {...{ x: r.x, y: r.y, width: r.w, height: r.h }} fill={i === pick ? '#e0b02055' : '#e0b02030'} stroke="#d9a400" strokeWidth={i === pick ? 8 : 5} style={{ cursor: 'move' }} onPointerDown={(e) => start(e, 'move', i)} />

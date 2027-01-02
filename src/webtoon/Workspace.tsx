@@ -42,6 +42,7 @@ import { FolderSave } from './FolderSave';
 import { StoryPanel, CutSummary } from './StoryPanel';
 import { Tree } from './Tree';
 import { Preview } from './Preview';
+import { FloatWindow } from './FloatWindow';
 import { AiDock, Reference, ScriptDialog, BubbleInspector } from './Panels';
 import { StudioProvider, useStudio, TOOLS, PENS, BEGINNER_TOOLS, type Tool } from './store';
 import { AdminGate } from './AdminGate';
@@ -82,7 +83,7 @@ function Workbench(){const s=useStudio();const [stage,setStage]=useState(0);cons
  
  const [mode,setMode]=useSaved('tp.mode','웹툰');modeStore().use();const [picking,setPicking]=useState(false);const [editing,setEditing]=useState(false);const clickT=useRef(0);
  const [w,setW]=useSaved<{p:number;t:number;r:number;j?:number;s?:number}>('tp.widths',{p:200,t:220,r:270});
- const closePick=useCallback(()=>setPicking(false),[]);const [swapped,setSwapped]=useSaved('tp.swap',false);const [rtab,setRtab]=useState(0);const L=usePrefs();
+ const closePick=useCallback(()=>setPicking(false),[]);const [swapped,setSwapped]=useSaved('tp.swap',false);const [rtab,setRtab]=useState(0);const L=usePrefs();const [pvOut,setPvOut]=useState(false);
  useEffect(()=>{const swap=()=>setSwapped(v=>!v),reset=()=>{setSwapped(false);setW({p:200,t:220,r:270})};addEventListener('tp-swap',swap);addEventListener('tp-layout-reset',reset);return()=>{removeEventListener('tp-swap',swap);removeEventListener('tp-layout-reset',reset)}},[]);const [menu,setMenu]=useState(false);
  useEffect(()=>{const k=(e:KeyboardEvent)=>{if(e.key!=='Tab'||e.shiftKey||(e.target as HTMLElement).closest('input,select,textarea,button,[role=dialog]'))return;e.preventDefault();s.setFocus(v=>!v)};addEventListener('keydown',k);return()=>removeEventListener('keydown',k)},[s.setFocus]);
  useEffect(()=>{const c=codes(mode);if(!c.includes(stage))goStage(c[0]!)},[mode]);
@@ -97,7 +98,7 @@ function Workbench(){const s=useStudio();const [stage,setStage]=useState(0);cons
  const toolBtn=(k:Tool)=>{const Icon=toolIcons[k];return <button key={k} className={'tp-chip '+(!hand&&s.tool===k&&s.pen!=='연필'?'on':'')} onClick={()=>{pick(k);if(k==='brush'&&s.pen==='연필')s.setPen('G펜')}}><Icon size={14} className="inline"/> {TOOLS[k]}</button>};
  const main:Tool[]=stage===2?['eraser','lasso']:stage===3?['brush','eraser','lasso']:stage===4?['fill','brush','picker','eraser']:['text','bubble','brush','eraser'];const rest=(Object.keys(TOOLS) as Tool[]).filter(k=>!main.includes(k));
  const pencilBtn=<button key="pencil" className={'tp-chip '+(!hand&&s.tool==='brush'&&s.pen==='연필'?'on':'')} onClick={pencil}><Pencil size={14} className="inline"/> 연필</button>;
- const preview=<section key="p" className="tp-panel side" style={{width:w.p}}><header>미리보기<button onClick={()=>setSwapped(v=>!v)} aria-label="미리보기와 레이어 트리 자리 바꾸기"><ArrowLeftRight size={14}/></button></header><div className="scroll"><Preview/></div></section>;
+ const preview=<section key="p" className="tp-panel side" style={{width:w.p}}><header>미리보기<button onClick={()=>setPvOut(true)} title="새 창으로 꺼내기" aria-label="미리보기 새 창으로 꺼내기">↗</button><button onClick={()=>setSwapped(v=>!v)} aria-label="미리보기와 레이어 트리 자리 바꾸기"><ArrowLeftRight size={14}/></button></header><div className="scroll">{pvOut?<p className="p-3">새 창에서 보는 중입니다.</p>:<Preview/>}</div><FloatWindow open={pvOut} title="미리보기" onClose={()=>setPvOut(false)} width={420} height={800}>{pvOut&&<Preview/>}</FloatWindow></section>;
  const tree=<section key="t" className="tp-panel side" style={{width:w.t}}><header><span className="tp-tabs">{['레이어 트리','작품 규격'].map((t,i)=><button key={t} className={ltab===i?'on':''} aria-pressed={ltab===i} onClick={()=>setLtab(i)}>{t}</button>)}</span><button onClick={()=>setSwapped(v=>!v)} aria-label="자리 바꾸기"><ArrowLeftRight size={14}/></button></header><div className="scroll"><div hidden={ltab!==0}><Tree/></div><div hidden={ltab!==1}><SpecPanel mode={mode}/></div></div></section>;
  const left=swapped?[['t',tree],['p',preview]] as const:[['p',preview],['t',tree]] as const;
  return <div className={'tp-shell '+(s.focus?'focus':'')}>

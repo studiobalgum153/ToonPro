@@ -1,7 +1,7 @@
 import { report, runTask } from './taskMonitor';
 // 기존 원고·데생 불러오기: 칸 감지 → 확인·보정 → 원본/작업 레이어 생성
 import { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { FloatWindow } from './FloatWindow';
 import { toast } from 'sonner';
 import { openInNewTab } from './TabBar';
 import { useStudio } from './store';
@@ -41,9 +41,7 @@ export function ImportSheet() {
     addEventListener(IMAGE_EVENT, on);
     return () => removeEventListener(IMAGE_EVENT, on);
   }, []);
-  const [pos, setPos] = useState({ x: 80, y: 90 });
   const [busy, setBusy] = useState(false);
-  const grab = useRef<{ x: number; y: number } | null>(null);
   const [split, setSplit] = useState<Split>({ line: false, bubble: false, person: false, back: false });
   const make = () => {
     if (!s.scene || !draft?.rects.length) return;
@@ -82,14 +80,8 @@ export function ImportSheet() {
     <button className="plain-button" onClick={() => input.current?.click()}>📂 원고·데생 불러오기</button>
     <input ref={input} type="file" className="hidden" accept={ACCEPT} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; void handleFileLoad(f); }} />
     {source && lineOnly && <span className="flex gap-2 text-sm">밑그림 <button onClick={() => tint('#141414')}>검정</button><button onClick={() => tint('#3a6ea5')}>파랑</button><button onClick={() => tint('#8a8a8a')}>회색</button></span>}
-    {draft && createPortal(<div role="dialog" aria-label="컷 영역 확인" className="fixed z-40 flex flex-col overflow-hidden rounded-lg border bg-desk text-sm shadow-2xl"
-      style={{ left: pos.x, top: pos.y, width: 'min(900px, 90vw)', height: '75vh', minWidth: 'min(560px, 100vw)', minHeight: 360, maxWidth: '100vw', maxHeight: '100vh', resize: 'both' }}>
-      <div className="flex shrink-0 cursor-move select-none justify-between border-b bg-card px-3 py-2 font-bold" style={{ touchAction: 'none' }}
-        onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); grab.current = { x: e.clientX - pos.x, y: e.clientY - pos.y }; }}
-        onPointerMove={(e) => { const g = grab.current; if (g) setPos({ x: Math.max(0, Math.min(innerWidth - 120, e.clientX - g.x)), y: Math.max(0, Math.min(innerHeight - 40, e.clientY - g.y)) }); }}
-        onPointerUp={() => { grab.current = null; }} onPointerCancel={() => { grab.current = null; }}>
-        컷 영역 확인 · {draft.rects.length}칸
-      </div>
+    <FloatWindow top open={!!draft} title={`컷 영역 확인 · ${draft?.rects.length ?? 0}칸`} onClose={() => setDraft(null)} width={900} height={720}>
+    {draft && <div className="flex h-[80vh] flex-col overflow-hidden text-sm">
       <div className="flex min-h-0 flex-1 gap-3 p-3">
       <RectEditor url={draft.url} rects={draft.rects} onChange={(rects) => setDraft({ ...draft, rects })} />
       <div className="w-[280px] shrink-0 space-y-2 overflow-y-auto break-keep rounded-md border bg-card p-3">
@@ -105,6 +97,7 @@ export function ImportSheet() {
         <button className="w-full rounded-md border py-1" onClick={() => setDraft(null)}>취소</button>
       </div>
       </div>
-    </div>, document.body)}
+    </div>}
+    </FloatWindow>
   </>;
 }

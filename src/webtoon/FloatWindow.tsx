@@ -24,6 +24,10 @@ export function FloatWindow({ open, title, onClose, onWindow, width = 480, heigh
   const [fallback, setFallback] = useState(false);
   const [pos, setPos] = useState({ x: 80, y: 70 });
   const drag = useRef<{ x: number; y: number } | null>(null);
+  // ↗ 버튼: 화면 안에 떠 있는 창을 독립 새 창으로 꺼냅니다. 누를 때마다 값이 늘어 팝업 차단 후에도 다시 시도됩니다.
+  const [pop, setPop] = useState(0);
+  const floating = top && !pop;
+  useEffect(() => { if (!open) setPop(0); }, [open]);
   const close = useRef(onClose); close.current = onClose;
   const report = useRef(onWindow); report.current = onWindow;
 
@@ -35,7 +39,7 @@ export function FloatWindow({ open, title, onClose, onWindow, width = 480, heigh
     const start = window.setTimeout(() => {
       const from = opener && !opener.closed ? opener : window;
       // top: 새 창 대신 화면 최상단 층에 띄워 뒤로 숨지 않게 한다
-w = top ? null : from.open('', `tp-float-${++seq}`, `popup,width=${width},height=${height},left=${from.screenX + 120},top=${from.screenY + 90}`);
+w = floating ? null : from.open('', `tp-float-${++seq}`, `popup,width=${width},height=${height},left=${from.screenX + 120},top=${from.screenY + 90}`);
       if (!w) { setFallback(true); report.current?.(window); return; }
       const d = w.document;
       mirror(d);
@@ -54,7 +58,7 @@ w = top ? null : from.open('', `tp-float-${++seq}`, `popup,width=${width},height
       document.adoptNode(host); host.remove(); w?.close();
       setWin(null); setFallback(false); report.current?.(null);
     };
-  }, [open, host, width, height, opener, top]);
+  }, [open, host, width, height, opener, floating, pop]);
 
   useEffect(() => { if (win) win.document.title = `ToonPro · ${title}`; }, [win, title]);
   useEffect(() => { if (fallback) slot.current?.appendChild(host); if (top) slot.current?.closest<HTMLElement>('[role=dialog]')?.focus(); }, [fallback, host]);
@@ -66,7 +70,10 @@ w = top ? null : from.open('', `tp-float-${++seq}`, `popup,width=${width},height
         onPointerDown={(e) => { if (anchor) return; drag.current = { x: e.clientX - pos.x, y: e.clientY - pos.y }; e.currentTarget.setPointerCapture(e.pointerId); }}
         onPointerMove={(e) => { const d = drag.current; if (d) setPos({ x: e.clientX - d.x, y: Math.max(0, e.clientY - d.y) }); }}
         onPointerUp={() => { drag.current = null; }}>
-        <b>{title}</b><button aria-label="닫기" onPointerDown={(e) => e.stopPropagation()} onClick={onClose}>✕</button>
+        <b>{title}</b><span style={{ display: 'flex', gap: 4 }} onPointerDown={(e) => e.stopPropagation()}>
+          <button type="button" title="새 창으로 꺼내기" aria-label="새 창으로 꺼내기" onClick={() => setPop((n) => n + 1)}>↗</button>
+          <button type="button" aria-label="닫기" onClick={onClose}>✕</button>
+        </span>
       </header>
       <div ref={slot} />
     </div>, document.body)}

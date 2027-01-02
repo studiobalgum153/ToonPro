@@ -1,6 +1,6 @@
 // 작가 전용 스타일·연출 규칙 빌더: 좌측 라이브러리 + 우측 3탭 에디터 + AI 지시문 미리보기
 import { useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { FloatWindow } from './FloatWindow';
 import { rpc, writeLocal } from './bridge';
 import { ACTS, SHOTS, STUDIO_ART, STUDIO_CAMERA, STUDIO_TEXT, activeStudio, loadTransform, newStudio, saveTransform, studioImage, studioList, studioText, type StudioPreset } from './ruleAssembler';
 import { loadStyles } from './StylePresets';
@@ -52,7 +52,7 @@ export function AuthorRuleBuilderModal() {
     addEventListener('tp-author-builder', f);
     return () => removeEventListener('tp-author-builder', f);
   }, []);
-  if (!open) return null;
+  if (!open) return <FloatWindow top open={false} title="작가 규칙 빌더" onClose={() => setOpen(false)} width={1040} height={800}>{null}</FloatWindow>;
   const set = (patch: Partial<StudioPreset>) => setP({ ...p, ...patch });
   const persist = async (all: StudioPreset[], one?: StudioPreset) => {
     store(all); setList(all);
@@ -75,8 +75,8 @@ export function AuthorRuleBuilderModal() {
   const sliders = (names: string[], key: 'acts' | 'shots', max: number) => names.map((n, i) => <label key={n} className="flex items-center gap-2"><span className="w-20">{n}</span><input className="flex-1" type="range" min="0" max={max} value={p[key][i]} onChange={(e) => set({ [key]: p[key].map((v, j) => (j === i ? +e.target.value : v)) })} /><span className="w-8">{p[key][i]}</span></label>);
   const area = (key: 'story' | 'cameraNote' | 'art', label: string, hint: string) => <label className="block">{label}<textarea className={box} rows={4} placeholder={hint} value={p[key]} onChange={(e) => set({ [key]: e.target.value })} /></label>;
   const image = studioImage(p);
-  return createPortal(<div className="fixed inset-0 grid place-items-center bg-black/60 p-4" style={{ zIndex: 2147483001 }} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Escape') setOpen(false); }}>
-    <div role="dialog" aria-modal="true" aria-label="Author Rule Studio" className="flex h-[85vh] w-full max-w-5xl flex-col rounded-xl border bg-card text-sm text-foreground shadow-2xl">
+  return <FloatWindow top open title="작가 규칙 빌더" onClose={() => setOpen(false)} width={1040} height={800}><div onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Escape') setOpen(false); }}>
+    <div className="flex h-[80vh] w-full flex-col bg-card text-sm text-foreground">
       <header className="flex flex-wrap items-center gap-2 border-b p-3"><b>✦ 작가 전용 스타일 · 연출 규칙 빌더 (Author Rule Studio)</b>
         <input className="min-w-40 flex-1 rounded-md border bg-background p-1" aria-label="프리셋 이름" placeholder="프리셋 이름" value={p.name} onChange={(e) => set({ name: e.target.value })} />
         <input type="color" aria-label="대표 컬러" value={p.color} onChange={(e) => set({ color: e.target.value })} /><button aria-label="닫기" onClick={() => setOpen(false)}>✕</button></header>
@@ -100,5 +100,5 @@ export function AuthorRuleBuilderModal() {
       </div>
       <footer className="flex items-center justify-end gap-2 border-t p-3"><span role="status">{msg}</span><button className="tp-chip on" onClick={() => void save()}>프리셋 저장 및 즉시 적용</button></footer>
     </div>
-  </div>, document.body);
+  </div></FloatWindow>;
 }
