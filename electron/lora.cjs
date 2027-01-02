@@ -43,7 +43,9 @@ async function setup(root) {
   await run('tar', ['-xf', 'sd.zip'], root);
   await run(base, [...pre, '-m', 'venv', 'venv'], root);
   // cu124 빌드는 GTX 10 시리즈(Pascal)를 지원합니다.
-  await run(py, ['-m', 'pip', 'install', 'torch==2.6.0', 'torchvision==0.21.0', '--index-url', 'https://download.pytorch.org/whl/cu124'], root);
+  // 빌드 도구(flit_core 등)는 PyTorch 저장소에 없으므로 PyPI에서 먼저 받고, 보조 저장소로도 열어 둡니다.
+  await run(py, ['-m', 'pip', 'install', '--upgrade', 'pip', 'setuptools', 'wheel', 'flit_core'], root);
+  await run(py, ['-m', 'pip', 'install', 'torch==2.6.0+cu124', 'torchvision==0.21.0+cu124', '--index-url', 'https://download.pytorch.org/whl/cu124', '--extra-index-url', 'https://pypi.org/simple'], root);
   await run(py, ['-m', 'pip', 'install', '-r', 'requirements.txt', 'onnx', 'onnxruntime'], src);
   fs.writeFileSync(mark, '');
   return { src, py };
