@@ -48,16 +48,16 @@ export function ToonProSplashLogo() {
         <line x1="48" y1="36" x2="48" y2="114" stroke="#7E71B1" strokeWidth="7" strokeLinecap="round" />
         <line x1="176" y1="6" x2="176" y2="114" stroke="#7E71B1" strokeWidth="7" strokeLinecap="round" />
 
-        {/* 2. 우측 PRO 기하학 블록 (P + 1겹 r + 깔끔한 o) */}
+        {/* 2. 우측 PRO 기하학 블록 */}
         <line x1="191" y1="21" x2="219" y2="21" stroke="#7E71B1" strokeWidth="5.5" strokeLinecap="round" />
         <line x1="191" y1="37" x2="234" y2="37" stroke="#7E71B1" strokeWidth="6" strokeLinecap="round" />
         <line x1="191" y1="37" x2="191" y2="114" stroke="#7E71B1" strokeWidth="6" strokeLinecap="round" />
 
-        {/* r 획 (단 1겹으로 깔끔하게) */}
+        {/* r 획 */}
         <path d="M 204 114 V 52 H 234" stroke="#7E71B1" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
 
-        {/* o 획 (r과 겹치지 않는 독립 사각 링) */}
-        <rect x="215" y="66" width="11" height="36" rx="1.5" stroke="#7E71B1" strokeWidth="4.5" />
+        {/* o 획: 바깥쪽 어두운 틈으로 둘러싸이고, 맨 안쪽 가운데는 자두색(#7E71B1)으로 채워진 블록 */}
+        <rect x="214" y="65" width="13" height="38" rx="2" fill="#7E71B1" />
 
         {/* 3. 빛(하이라이트) 없는 순수 단색 검은 눈동자 (OO) */}
         <ellipse cx="81" cy="75" rx="17" ry="23" fill="#FFFFFF" stroke="#7E71B1" strokeWidth="5.5" />
