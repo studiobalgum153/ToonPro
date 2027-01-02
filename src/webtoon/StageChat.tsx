@@ -3,10 +3,42 @@ import { useEffect, useRef, useState } from 'react';
 import { FloatWindow } from './FloatWindow';
 import { loadRules, saveRules } from './ruleAssembler';
 import { useStudio } from './store';
+import tooniImg from './tooni.png';
 
 type Msg = { role: 'user' | 'assistant'; content: string };
 const RULE = /^\s*[-*]?\s*\**(글|그림)규칙\**\s*[:：]\s*(.+)$/;
 const read = (key: string): Msg[] => { try { return JSON.parse(localStorage.getItem(key) ?? '[]'); } catch { return []; } };
+
+const SIZE = 84;
+const POS_KEY = 'tp.tooni.pos', IMG_KEY = 'tp.tooni.img';
+type Pos = { x: number; y: number };
+const clamp = (p: Pos): Pos => ({
+  x: Math.min(Math.max(0, p.x), Math.max(0, window.innerWidth - SIZE)),
+  y: Math.min(Math.max(0, p.y), Math.max(0, window.innerHeight - SIZE - 20)),
+});
+const startPos = (): Pos => {
+  if (typeof window === 'undefined') return { x: 0, y: 0 };
+  try {
+    const p = JSON.parse(localStorage.getItem(POS_KEY) ?? 'null');
+    if (p && Number.isFinite(p.x) && Number.isFinite(p.y)) return clamp(p);
+  } catch { /* 저장값이 깨졌으면 기본 위치 */ }
+  return clamp({ x: window.innerWidth - SIZE - 16, y: window.innerHeight - SIZE - 92 });
+};
+const readImg = () => { try { return localStorage.getItem(IMG_KEY) || tooniImg; } catch { return tooniImg; } };
+
+const TOONI_CSS = `
+.tooni{position:fixed;z-index:40;width:${SIZE}px;padding:0;border:0;background:none;cursor:grab;touch-action:none;user-select:none;display:flex;flex-direction:column;align-items:center;gap:2px}
+.tooni img{width:${SIZE}px;height:${SIZE}px;object-fit:contain;pointer-events:none;filter:drop-shadow(0 6px 8px rgba(0,0,0,.35));transform-origin:50% 100%;animation:tooni-float 2.8s ease-in-out infinite}
+.tooni span{font-size:12px;font-weight:700;line-height:1;padding:3px 9px;border-radius:99px;background:var(--bg-panel);color:var(--text-primary);box-shadow:0 2px 6px rgba(0,0,0,.25)}
+.tooni:hover img{animation:tooni-wiggle .6s ease-in-out}
+.tooni.busy img{animation:tooni-think .7s ease-in-out infinite}
+.tooni.drag{cursor:grabbing}
+.tooni.drag img{animation:none;transform:scale(1.12) rotate(-8deg);transition:transform .12s}
+@keyframes tooni-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
+@keyframes tooni-wiggle{0%,100%{transform:rotate(0)}25%{transform:rotate(-10deg)}75%{transform:rotate(10deg)}}
+@keyframes tooni-think{0%,100%{transform:scale(1,1)}50%{transform:scale(1.08,.9)}}
+@media (prefers-reduced-motion:reduce){.tooni img{animation:none!important}}
+`;
 
 export function StageChat({ stage, stageName }: { stage: number; stageName: string }) {
   const s = useStudio();
@@ -18,6 +50,45 @@ export function StageChat({ stage, stageName }: { stage: number; stageName: stri
   const [note, setNote] = useState('');
   const [saved, setSaved] = useState<string[]>([]);
   const stop = useRef<AbortController | null>(null);
+  const [pos, setPos] = useState<Pos>(startPos);
+  const [dragging, setDragging] = useState(false);
+  const [img, setImg] = useState(readImg);
+  const grab = useRef<{ dx: number; dy: number; sx: number; sy: number; moved: boolean } | null>(null);
+  const file = useRef<HTMLInputElement>(null);
+  // 창 크기가 줄어도 투니가 화면 밖에 남지 않게 합니다.
+  useEffect(() => {
+    const fit = () => setPos((p) => clamp(p));
+    window.addEventListener('resize', fit);
+    return () => window.removeEventListener('resize', fit);
+  }, []);
+  const drop = () => {
+    const g = grab.current;
+    grab.current = null; setDragging(false);
+    return g;
+  };
+
+  // 올린 이미지는 작게 줄여 저장합니다. GIF는 움직임이 사라지지 않게 원본 그대로 둡니다.
+  const changeImg = async (f: File) => {
+    try {
+      let url: string;
+      if (f.type === 'image/gif') {
+        if (f.size > 1_000_000) throw new Error('GIF는 1MB 이하만 쓸 수 있습니다.');
+        url = await new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = () => no(r.error); r.readAsDataURL(f); });
+      } else {
+        const bmp = await createImageBitmap(f);
+        const k = Math.min(1, 256 / Math.max(bmp.width, bmp.height));
+        const c = Object.assign(document.createElement('canvas'), { width: Math.round(bmp.width * k), height: Math.round(bmp.height * k) });
+        c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height);
+        url = c.toDataURL('image/png');
+      }
+      localStorage.setItem(IMG_KEY, url);
+      setImg(url); setNote('투니 모습을 바꿨습니다.');
+    } catch (e) { setNote(`이미지 변경 실패: ${(e as Error).message}`); }
+  };
+  const resetImg = () => {
+    try { localStorage.removeItem(IMG_KEY); } catch { /* 무시 */ }
+    setImg(tooniImg); setNote('기본 투니로 돌렸습니다.');
+  };
   const list = log.key === key ? log.list : read(key);
   useEffect(() => { setNote(''); setSaved([]); }, [key]);
   const keep = (k: string, next: Msg[]) => {
@@ -36,7 +107,7 @@ export function StageChat({ stage, stageName }: { stage: number; stageName: stri
       const { nodes: _, ...cut } = (s.cut ?? {}) as { nodes?: unknown };
       const system = [
         '반드시 한국어(한글)로만 답한다. 중국어와 한자는 절대 쓰지 않는다. 영어는 그림 태그에만 쓴다.',
-        `너는 웹툰 작가와 편하게 대화하는 조수다. 지금 작업 단계는 "${stageName}"이다.`,
+        `너의 이름은 "투니"이고, 웹툰 작가와 편하게 대화하는 조수다. 지금 작업 단계는 "${stageName}"이다.`,
         '인사, 잡담, 일반적인 질문에는 작품 이야기를 억지로 꺼내지 말고 자연스럽게 짧게 답한다. 아래 작품 정보는 작가가 작품을 물을 때만 쓴다.',
         '작가의 의도를 짧게 되짚어 확인하고, 모호하면 한 번에 하나만 질문한다. 작품 내용을 마음대로 지어내지 않는다.',
         '앞으로 계속 지켜야 할 내용이 나오면 답의 마지막에 한 줄씩 제안한다.',
@@ -80,9 +151,42 @@ export function StageChat({ stage, stageName }: { stage: number; stageName: stri
   };
 
   return <>
-    <button type="button" className="tp-chip on" style={{ position: 'fixed', right: 16, bottom: 72, zIndex: 40 }} onClick={() => setOpen(true)}>💬 AI와 상의</button>
-    <FloatWindow open={open} title={`AI와 상의 · ${stageName}`} onClose={() => setOpen(false)} width={420} height={560}>
+    <style>{TOONI_CSS}</style>
+    <button type="button" className={`tooni${dragging ? ' drag' : ''}${busy ? ' busy' : ''}`} style={{ left: pos.x, top: pos.y }}
+      title="투니 · 누르면 상의, 꾹 잡고 끌면 이동" aria-label="투니와 상의"
+      onPointerDown={(e) => {
+        if (e.button !== 0) return;
+        grab.current = { dx: e.clientX - pos.x, dy: e.clientY - pos.y, sx: e.clientX, sy: e.clientY, moved: false };
+        e.currentTarget.setPointerCapture(e.pointerId);
+      }}
+      onPointerMove={(e) => {
+        const g = grab.current;
+        if (!g) return;
+        if (!g.moved && Math.hypot(e.clientX - g.sx, e.clientY - g.sy) < 6) return;
+        g.moved = true; setDragging(true);
+        setPos(clamp({ x: e.clientX - g.dx, y: e.clientY - g.dy }));
+      }}
+      onPointerUp={(e) => {
+        const g = drop();
+        if (!g) return;
+        if (!g.moved) { setOpen(true); return; }
+        try { localStorage.setItem(POS_KEY, JSON.stringify(clamp({ x: e.clientX - g.dx, y: e.clientY - g.dy }))); } catch { /* 위치 저장 생략 */ }
+      }}
+      onPointerCancel={() => { drop(); }}
+      onClick={(e) => { if (e.detail === 0) setOpen(true); }}>
+      <img src={img} alt="" draggable={false} />
+      <span>투니</span>
+    </button>
+    <FloatWindow open={open} title={`투니와 상의 · ${stageName}`} onClose={() => setOpen(false)} width={420} height={560}>
       {open && <div className="flex h-full flex-col gap-2 p-3 text-sm">
+        <div className="flex items-center gap-2">
+          <img src={img} alt="" className="h-9 w-9 object-contain" />
+          <b className="flex-1">투니</b>
+          <button type="button" className="tp-chip" onClick={() => file.current?.click()}>이미지 바꾸기</button>
+          {img !== tooniImg && <button type="button" className="tp-chip" onClick={resetImg}>기본으로</button>}
+          <input ref={file} type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden
+            onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void changeImg(f); }} />
+        </div>
         <div className="flex-1 space-y-2 overflow-y-auto">
           {!list.length && <p>이 단계에서 원하는 것을 편하게 말씀해 주세요.</p>}
           {list.map((m, i) => <div key={i} className={'rounded-lg border p-2 whitespace-pre-wrap ' + (m.role === 'user' ? 'ml-8 bg-muted' : 'mr-8')}>
