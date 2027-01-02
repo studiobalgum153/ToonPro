@@ -56,8 +56,8 @@ export function ToonProSplashLogo() {
         {/* r 획 */}
         <path d="M 204 114 V 52 H 234" stroke="#7E71B1" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
 
-        {/* o 획: 바깥쪽 어두운 틈으로 둘러싸이고, 맨 안쪽 가운데는 자두색(#7E71B1)으로 채워진 블록 */}
-        <rect x="214" y="65" width="13" height="38" rx="2" fill="#7E71B1" />
+        {/* o 획: r 기둥(x=207)과 우측 외곽벽(x=230.5) 사이의 정중앙(x=212.5, width=12.5) 배치 */}
+        <rect x="212.5" y="63.5" width="12.5" height="39" rx="2" fill="#7E71B1" />
 
         {/* 3. 빛(하이라이트) 없는 순수 단색 검은 눈동자 (OO) */}
         <ellipse cx="81" cy="75" rx="17" ry="23" fill="#FFFFFF" stroke="#7E71B1" strokeWidth="5.5" />
