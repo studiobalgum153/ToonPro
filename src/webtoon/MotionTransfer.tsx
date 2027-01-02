@@ -1,11 +1,12 @@
 // 참고 영상의 관절·깊이를 추출해 만화 캐릭터 애니메이션(MP4)으로 변환
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { rpc } from './bridge';
 import { FloatWindow } from './FloatWindow';
 import { activeArtStyle } from './StylePresets';
-import { useClips, VoiceCasting, VoiceTrack } from './Cast';
+import { useClips, VoiceCasting } from './Cast';
 import { compositeCut } from './render';
 import { useStudio } from './store';
+import { useSaved } from './Shell';
 import { H, W } from './types';
 
 const API = 'http://127.0.0.1:8188';
@@ -66,19 +67,29 @@ async function generate(video: File, character: File, text: string, frames: numb
   throw new Error('시간이 초과되었습니다.');
 }
 
-const MOTIONS = ['머리카락·옷깃 흩날림', '숨쉬기·눈 깜빡임', '달리기', '걷기', '놀람', '타격 이펙트'];
+const MOTIONS = ['머리카락 흩날림', '눈 깜빡임 / 숨쉬기', '달리기', '걷기', '놀람', '타격 이펙트'];
 const CAMERAS = ['고정', '천천히 줌인', '좌우 패닝', '충격 흔들림'];
 type Pt = { x: number; y: number };
+type Arrow = Pt & { dx: number; dy: number };
+const MOODS: [string, number, string][] = [['잔잔한 감성', 0.6, '천천히 줌인'], ['긴박한 액션', 1.6, '충격 흔들림'], ['코믹 / 과장', 2, '좌우 패닝'], ['미스터리', 0.4, '천천히 줌인']];
+const KINDS = [['character', '캐릭터 (선화 / 밑색 / 명암)'], ['background', '배경'], ['effect', '효과 / 이펙트'], ['dialogue', '손글씨 / 말풍선']] as const;
 
 export function MotionTransfer() {
   const s = useStudio();
   const clips = useClips();
   const view = useRef<HTMLCanvasElement>(null);
   const token = useRef(0);
-  const [motion, setMotion] = useState<string[]>(['숨쉬기·눈 깜빡임']);
+  const [motion, setMotion] = useState<string[]>(['눈 깜빡임 / 숨쉬기']);
   const [camera, setCamera] = useState('천천히 줌인');
   const [lip, setLip] = useState(true);
-  const [final, setFinal] = useState(false);
+  const [fps, setFps] = useState(12);
+  const [power, setPower] = useState(1);
+  const [mood, setMood] = useState('');
+  const [speaker, setSpeaker] = useState('');
+  const [snap, setSnap] = useState(true);
+  const [now, setNow] = useState(0);
+  const [pct, setPct] = useState<number>();
+  const [drag, setDrag] = useState<Arrow>();
   const [wide, setWide] = useState(false);
   const [split, setSplit] = useState<string[]>();
   const [face, setFace] = useState<Pt[]>([]);
@@ -88,8 +99,11 @@ export function MotionTransfer() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   const cut = s.cut;
+  const [arrows, setArrows] = useSaved<Record<string, Arrow[]>>(`tp.motion.${s.doc.title}`, {});
+  const mineArrows = (cut && arrows[cut.id]) || [];
   const leaves = cut?.nodes.filter((n) => n.kind === 'layer') ?? [];
-  const bg = split ?? leaves.filter((n) => /배경|조명|background|bg/i.test(n.name)).map((n) => n.id);
+  const kindOf = (id: string) => { let n = cut?.nodes.find((x) => x.id === id); while (n && !n.targetKind) { const up = n.parentId; n = cut?.nodes.find((x) => x.id === up); } return n?.targetKind; };
+  const bg = split ?? leaves.filter((n) => kindOf(n.id) === 'background' || /배경|조명|background|bg/i.test(n.name)).map((n) => n.id);
   useEffect(() => () => { token.current++; }, []);
   useEffect(() => { setSplit(undefined); setFace([]); }, [cut?.id]);
 
@@ -111,20 +125,27 @@ export function MotionTransfer() {
       if (camera === '충격 흔들림' && t < 0.6) ctx.translate(Math.sin(t * 90) * 20 * depth, Math.cos(t * 70) * 14 * depth);
       ctx.scale(k, k);
       if (isChar) {
-        if (has('숨쉬기·눈 깜빡임')) ctx.scale(1, 1 + Math.sin(t * 2.5) * 0.006);
-        if (has('걷기')) ctx.translate(0, -Math.abs(Math.sin(t * 5)) * 10);
-        if (has('달리기')) { ctx.translate(Math.sin(t * 9) * 6, -Math.abs(Math.sin(t * 9)) * 24); ctx.rotate(0.03); }
+        if (has('눈 깜빡임 / 숨쉬기')) ctx.scale(1, 1 + Math.sin(t * 2.5) * 0.006 * power);
+        if (has('걷기')) ctx.translate(0, -Math.abs(Math.sin(t * 5)) * 10 * power);
+        if (has('달리기')) { ctx.translate(Math.sin(t * 9) * 6, -Math.abs(Math.sin(t * 9)) * 24 * power); ctx.rotate(0.03); }
         if (has('놀람') && t < 0.5) ctx.translate(0, -Math.sin((t / 0.5) * Math.PI) * 40);
       }
       ctx.translate(-W / 2, -H / 2);
-      if (isChar && has('머리카락·옷깃 흩날림')) for (let y = 0; y < H; y += 6) ctx.drawImage(img, 0, y, W, 6, Math.sin(t * 5 + y / 60) * 4, y, W, 6);
+      if (isChar && has('머리카락 흩날림')) for (let y = 0; y < H; y += 6) ctx.drawImage(img, 0, y, W, 6, Math.sin(t * 5 + y / 60) * 4 * power, y, W, 6);
       else ctx.drawImage(img, 0, 0);
+      // 모션 브러시: 화살표 시작점 주변을 화살표 방향으로 흔듭니다.
+      if (isChar) for (const a of mineArrows) {
+        const m = (0.5 - 0.5 * Math.cos(t * 4)) * 0.35 * power;
+        if (m < 0.01) continue;
+        ctx.save(); ctx.beginPath(); ctx.arc(a.x, a.y, Math.max(50, Math.hypot(a.dx, a.dy)), 0, 7); ctx.clip();
+        ctx.drawImage(img, a.dx * m, a.dy * m); ctx.restore();
+      }
       // 찍어 둔 위치(눈, 눈, 입)에 눈 깜빡임과 입 모양을 덧그립니다.
       if (isChar && lip) {
         ctx.fillStyle = '#3a1c1c';
         const mouth = face[2];
         if (mouth && level > 0.02) { ctx.beginPath(); ctx.ellipse(mouth.x, mouth.y, W * 0.018, W * 0.004 + Math.min(1, level * 5) * W * 0.016, 0, 0, 7); ctx.fill(); }
-        if (t % 3 > 2.85) for (const e of face.slice(0, 2)) { ctx.fillRect(e.x - W * 0.02, e.y - 3, W * 0.04, 6); }
+        if (has('눈 깜빡임 / 숨쉬기') && t % 3 > 2.85) for (const e of face.slice(0, 2)) { ctx.fillRect(e.x - W * 0.02, e.y - 3, W * 0.04, 6); }
       }
       ctx.restore();
     };
@@ -136,10 +157,10 @@ export function MotionTransfer() {
     }
   };
 
-  const play = async (record: boolean) => {
+  const play = async (record: boolean, fps: number) => {
     const c = view.current;
     if (!c || !cut) return;
-    const mine = clips.filter((x) => x.cutId === cut.id), run = ++token.current, fps = final ? 24 : 8;
+    const mine = clips.filter((x) => x.cutId === cut.id), run = ++token.current;
     const total = Math.max(cut.sec ?? 2, mine.reduce((a, x) => a + x.sec + 0.2, 0));
     const type = ['video/mp4', 'video/webm'].find((m) => MediaRecorder.isTypeSupported(m))!;
     const ac = new AudioContext(), out = ac.createMediaStreamDestination(), meter = ac.createAnalyser(), wave = new Float32Array(meter.fftSize);
@@ -152,8 +173,8 @@ export function MotionTransfer() {
         return () => src.start(ac.currentTime + at);
       };
       let at = 0;
-      const starts = [];
-      for (const x of mine) { starts.push(await source(x.blob, 1, meter, at)); at += x.sec + 0.2; }
+      const starts = [], spans: { who: string; end: number }[] = [];
+      for (const x of mine) { starts.push(await source(x.blob, 1, meter, at)); at += x.sec + 0.2; spans.push({ who: x.who, end: at }); }
       if (bgm) { const mix = ac.createGain(); mix.connect(out); mix.connect(ac.destination); starts.push(await source(bgm, 0.25, mix, 0)); }
       const parts = layers(), ctx = c.getContext('2d')!, chunks: Blob[] = [];
       const rec = record ? new MediaRecorder(new MediaStream([...c.captureStream(fps).getVideoTracks(), ...out.stream.getAudioTracks()]), { mimeType: type }) : null;
@@ -162,10 +183,13 @@ export function MotionTransfer() {
       const begin = performance.now();
       for (let t = 0; t < total && run === token.current; t = (performance.now() - begin) / 1000) {
         meter.getFloatTimeDomainData(wave);
-        draw(ctx, parts, t, total, Math.hypot(...wave) / Math.sqrt(wave.length));
+        const talking = !speaker || spans.find((p) => t < p.end)?.who === speaker;
+        setNow(t);
+        draw(ctx, parts, t, total, talking ? Math.hypot(...wave) / Math.sqrt(wave.length) : 0);
         await new Promise((ok) => setTimeout(ok, 1000 / fps));
       }
-      if (rec) {
+      if (rec && run !== token.current) rec.stop();
+      else if (rec) {
         await new Promise((ok) => { rec.onstop = ok; rec.stop(); });
         const url = URL.createObjectURL(new Blob(chunks, { type })), ext = type.endsWith('mp4') ? 'mp4' : 'webm';
         Object.assign(document.createElement('a'), { href: url, download: `${s.doc.title}_${cut.name}.${ext}` }).click();
@@ -180,41 +204,97 @@ export function MotionTransfer() {
     setBusy(true); setResult(''); setMsg('뼈대 움직임을 추출해 변환 중입니다. 몇 분 이상 걸립니다.');
     try {
       const blob = await new Promise<Blob>((ok, no) => layers()[1].toBlob((b) => (b ? ok(b) : no(new Error('캐릭터 레이어가 없습니다.')))));
-      setResult(await generate(video!, new File([blob], 'character.png', { type: 'image/png' }), motion.join(', '), 16, final ? 24 : 8)); setMsg('완료했습니다.');
+      setResult(await generate(video!, new File([blob], 'character.png', { type: 'image/png' }), [...motion, ...mineArrows.map((a) => `moving ${Math.abs(a.dx) > Math.abs(a.dy) ? (a.dx > 0 ? 'right' : 'left') : a.dy > 0 ? 'down' : 'up'}`)].join(', '), 16, fps)); setMsg('완료했습니다.');
     } catch (e) { setMsg((e as Error).message); }
     setBusy(false);
   };
-  const install = () => { setMsg('애니메이션 엔진 설치 중입니다. 수 GB를 받으므로 창을 닫지 마세요.'); rpc('engineInstall', ['motion']).then(() => setMsg('설치 완료. 그림 엔진을 다시 시작해 주세요.'), (e: Error) => setMsg(e.message)); };
+  const total = Math.max(cut?.sec ?? 2, clips.filter((x) => x.cutId === cut?.id).reduce((a, x) => a + x.sec + 0.2, 0));
+  const [w, h] = wide ? [1920, 1080] : [1080, 1920];
+  const k = Math.max(w / W, h / H);
+  const still = (t: number) => { token.current++; setBusy(false); setNow(t); const c = view.current; if (c && cut) draw(c.getContext('2d')!, layers(), t, total, 0); };
+  useEffect(() => { still(0); }, [cut, s.layers, wide]);
+  // 성우 대사 길이에 맞춰 컷 길이를 자동 동기화합니다.
+  useEffect(() => {
+    for (const c of s.scene?.cuts ?? []) {
+      const sec = Math.ceil(clips.filter((x) => x.cutId === c.id).reduce((a, x) => a + x.sec + 0.2, 0) * 10) / 10;
+      if (sec && c.sec !== sec) s.updateCut('대사 길이 동기화', c.id, (x) => ({ ...x, sec }), false);
+    }
+  }, [clips]);
+  const thumbs = useMemo(() => (s.scene?.cuts ?? []).map((c) => { const cv = document.createElement('canvas'); cv.width = W; cv.height = H; compositeCut(cv.getContext('2d')!, c, s.layers, {}); const m = document.createElement('canvas'); m.width = 96; m.height = Math.round((96 * H) / W); m.getContext('2d')!.drawImage(cv, 0, 0, m.width, m.height); return { c, url: m.toDataURL() }; }), [s.scene, s.layers]);
+  const autoSplit = () => {
+    const ids = leaves.filter((n) => kindOf(n.id) === 'background' || /배경|조명|background|bg/i.test(n.name)).map((n) => n.id);
+    setSplit(ids); setCamera('천천히 줌인');
+    setMsg(ids.length ? `배경 ${ids.length}개 / 캐릭터 ${leaves.length - ids.length}개 레이어로 분리했습니다.` : '배경 레이어가 없습니다. 한 장으로 합쳐진 그림은 자동 분리할 수 없습니다.');
+  };
+  const install = async () => {
+    setPct(0); setMsg('애니메이션 엔진을 설치합니다. 수 GB를 받으므로 창을 닫지 마세요.');
+    const off = window.tpProgress?.((p: { pct: number; message: string }) => { setPct(p.pct); setMsg(p.message); });
+    try { await rpc('engineInstall', ['motion']); setPct(100); setMsg('설치 완료. 그림 엔진을 다시 시작해 주세요.'); }
+    catch (e) { setPct(undefined); setMsg(`설치 실패: ${(e as Error).message}`); }
+    off?.();
+  };
+  const at = (e: React.PointerEvent<SVGSVGElement>) => { const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(e.currentTarget.getScreenCTM()!.inverse()); return { x: (p.x - w / 2) / k + W / 2, y: (p.y - h / 2) / k + H / 2 }; };
+  const release = () => {
+    if (!drag || !cut) return;
+    if (Math.hypot(drag.dx, drag.dy) > 20) setArrows({ ...arrows, [cut.id]: [...mineArrows, drag] });
+    else if (lip) { const next = face.length >= 3 ? [drag] : [...face, drag]; setFace(next); setMsg(next.length < 3 ? `다음 위치를 클릭하세요: ${['왼쪽 눈', '오른쪽 눈', '입'][next.length]}` : '얼굴 위치를 지정했습니다.'); }
+    setDrag(undefined);
+  };
+  const seek = (t: number) => {
+    let end = 0;
+    const edges = [0, ...clips.filter((x) => x.cutId === cut?.id).map((x) => (end += x.sec + 0.2)), total];
+    still((snap && edges.find((e) => Math.abs(e - t) < 0.25)) || t);
+  };
   const chip = (on: boolean) => 'tp-chip ' + (on ? 'on' : '');
   const row = 'flex flex-wrap items-center gap-1';
-  const [w, h] = wide ? [1920, 1080] : [1080, 1920];
+  const pane = 'min-w-0 space-y-2 overflow-y-auto rounded-lg border bg-card p-2';
+  const track = (name: string, items: { key: string; label: string; sec: number }[]) => <div className="flex items-center gap-1"><b className="w-40 shrink-0">{name}</b><div className="flex h-7 flex-1 overflow-hidden rounded border">{items.map((i) => <span key={i.key} title={i.label} className="truncate border-r bg-muted px-1 leading-7" style={{ width: `${(i.sec / total) * 100}%` }}>{i.label}</span>)}</div></div>;
 
-  return <section className="space-y-2 rounded-lg border bg-card p-2 text-xs">
-    <div className={row}><b>🎞️ 애니메이션 콘솔</b><button className="tp-chip" onClick={install}>엔진 원클릭 설치</button><VoiceCasting /></div>
-    <div className={row}>컷 가져오기{s.scene?.cuts.map((c) => <button key={c.id} className={chip(c.id === cut?.id)} onClick={() => s.selectCut(c.id)}>{c.name}</button>)}</div>
-    <div className={row}>배경 레이어로 지정{leaves.map((n) => <button key={n.id} className={chip(bg.includes(n.id))} onClick={() => setSplit(bg.includes(n.id) ? bg.filter((x) => x !== n.id) : [...bg, n.id])}>{n.name}</button>)}</div>
-    <canvas ref={view} width={w} height={h} style={{ maxWidth: '100%', maxHeight: 360, margin: 'auto', background: '#fff' }} onClick={(e) => {
-      // 화면 좌표를 컷 좌표로 바꿉니다(정지 화면 기준).
-      const r = e.currentTarget.getBoundingClientRect(), k = Math.max(w / W, h / H);
-      const p = { x: ((e.clientX - r.left) / r.width * w - w / 2) / k + W / 2, y: ((e.clientY - r.top) / r.height * h - h / 2) / k + H / 2 };
-      const next = face.length >= 3 ? [p] : [...face, p];
-      setFace(next); setMsg(next.length < 3 ? `다음 위치를 클릭하세요: ${['왼쪽 눈', '오른쪽 눈', '입'][next.length]}` : '얼굴 위치를 지정했습니다.');
-    }} />
-    <div className={row}><button className={chip(lip)} aria-pressed={lip} onClick={() => setLip(!lip)}>대사 음성 자동 립싱크 {lip ? 'ON' : 'OFF'}</button><small>▶를 한 번 누른 뒤 화면에서 왼눈 → 오른눈 → 입 순서로 클릭</small></div>
-    <div className={row}>모션{MOTIONS.map((m) => <button key={m} className={chip(motion.includes(m))} onClick={() => setMotion(motion.includes(m) ? motion.filter((x) => x !== m) : [...motion, m])}>{m}</button>)}</div>
-    <div className={row}>카메라{CAMERAS.map((m) => <button key={m} className={chip(camera === m)} onClick={() => setCamera(m)}>{m}</button>)}</div>
-    <div className={row}><button className={chip(!final)} onClick={() => setFinal(false)}>고속 초안(8fps)</button><button className={chip(final)} onClick={() => setFinal(true)}>최종 고화질(24fps)</button>
-      <select aria-label="화면 규격" value={wide ? 'w' : 's'} onChange={(e) => setWide(e.target.value === 'w')}><option value="s">쇼츠 1080×1920</option><option value="w">유튜브 1920×1080</option></select></div>
-    <label className="block rounded border border-dashed p-2" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); setVideo(e.dataTransfer.files[0]); }}>실사 참고 동영상 끌어놓기(OpenPose) {video?.name}<input type="file" accept="video/mp4,video/webm" onChange={(e) => setVideo(e.target.files?.[0])} /></label>
-    <button className="tp-chip" disabled={busy || !video || !cut} onClick={() => void transfer()}>캐릭터에 움직임 적용</button>
-    {result && <><video src={result} controls loop style={{ width: '100%' }} /><a href={result} target="_blank" rel="noreferrer">AI 영상 열기·저장</a></>}
-    <div className="space-y-1 rounded border p-1">
-      <div><b>배경</b> {leaves.filter((n) => bg.includes(n.id)).map((n) => n.name).join(', ') || '흰 배경'}</div>
-      <div><b>캐릭터 애니</b> {motion.join(', ') || '정지'} · {camera}</div>
-      <VoiceTrack />
-      <label className="block"><b>BGM·효과음</b> <input type="file" accept="audio/*" onChange={(e) => setBgm(e.target.files?.[0])} /></label>
+  return <section className="tp-director space-y-2 text-xs">
+    <style>{'.tp-main:has(.tp-director)>:is(.side,.tp-rsplit,.tp-rsplit-left){display:none}'}</style>
+    <div className={row}><b>🎞️ 2D 애니메이션 디렉터</b><button className="tp-chip" disabled={pct !== undefined && pct < 100} onClick={() => void install()}>엔진 원클릭 설치</button>{pct !== undefined && <><progress max={100} value={pct} />{pct}%</>}<span role="status">{msg}</span></div>
+    <div className="grid gap-2 lg:h-[62vh] lg:grid-cols-[220px_minmax(0,1fr)_280px]">
+      <div className={pane}><b>소스 및 레이어 분리</b>
+        <button className="tp-chip on w-full" disabled={!cut} onClick={autoSplit}>⚡ 배경 / 캐릭터 자동 분리</button>
+        <div className="flex gap-1 overflow-x-auto">{thumbs.map(({ c, url }, i) => <button key={c.id} className={chip(c.id === cut?.id)} style={{ flex: 'none' }} onClick={() => s.selectCut(c.id)}><img src={url} alt={c.name} width={56} />[컷 {i + 1}]</button>)}</div>
+        {KINDS.map(([kind, label]) => <details key={kind} open={kind === 'character'}><summary>{label}</summary>{leaves.filter((n) => kindOf(n.id) === kind).map((n) => <label key={n.id} className="flex gap-1 pl-3"><input type="checkbox" checked={n.visible} onChange={() => s.updateCut('레이어 표시', cut!.id, (c) => ({ ...c, nodes: c.nodes.map((x) => (x.id === n.id ? { ...x, visible: !x.visible } : x)) }))} />{n.name}</label>)}</details>)}
+      </div>
+      <div className={pane + ' flex flex-col'}>
+        <div className={row}>{[12, 24].map((f) => <button key={f} className={chip(fps === f)} onClick={() => setFps(f)}>{f}fps</button>)}
+          <button className="tp-chip" disabled={busy || !cut} onClick={() => void play(false, fps)}>▶ 재생</button><button className="tp-chip" onClick={() => still(0)}>■ 정지</button>
+          <button className="tp-chip" disabled={busy || !cut} onClick={() => void play(true, 12)}>⚡ 초안 고속 렌더</button><button className="tp-chip on" disabled={busy || !cut} onClick={() => void play(true, 24)}>최종 고화질 MP4 내보내기</button>
+          <select aria-label="화면 규격" value={wide ? 'w' : 's'} onChange={(e) => setWide(e.target.value === 'w')}><option value="s">쇼츠</option><option value="w">유튜브</option></select>
+          <button className="tp-chip" onClick={() => cut && setArrows({ ...arrows, [cut.id]: mineArrows.slice(0, -1) })}>↶ 화살표 취소</button></div>
+        <div className="relative min-h-64 flex-1">
+          <canvas ref={view} width={w} height={h} className="absolute inset-0 h-full w-full object-contain" style={{ background: 'transparent' }} />
+          <svg viewBox={`0 0 ${w} ${h}`} className="absolute inset-0 h-full w-full cursor-crosshair" style={{ touchAction: 'none' }}
+            onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); setDrag({ ...at(e), dx: 0, dy: 0 }); }}
+            onPointerMove={(e) => { if (drag) { const p = at(e); setDrag({ ...drag, dx: p.x - drag.x, dy: p.y - drag.y }); } }} onPointerUp={release}>
+            <defs><marker id="tp-head" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#e11" /></marker></defs>
+            {!busy && <g transform={`translate(${w / 2} ${h / 2}) scale(${k}) translate(${-W / 2} ${-H / 2})`}>{[...mineArrows, ...(drag ? [drag] : [])].map((a, i) => <line key={i} x1={a.x} y1={a.y} x2={a.x + a.dx} y2={a.y + a.dy} stroke="#e11" strokeWidth={8 / k} markerEnd="url(#tp-head)" />)}</g>}
+          </svg>
+        </div>
+        <small>드래그: 움직일 방향 화살표 · 클릭: 왼눈 → 오른눈 → 입 위치 지정</small>
+        {result && <video src={result} controls loop className="max-h-40" />}
+      </div>
+      <div className={pane}><b>스마트 연출 콘솔</b>
+        <div>1. 장면 의도 (연출 프리셋)</div><div className={row}>{MOODS.map(([m, p, c]) => <button key={m} className={chip(mood === m)} onClick={() => { setMood(m); setPower(p); setCamera(c); }}>{m}</button>)}</div>
+        <label>모션 강도 {power.toFixed(1)}<input type="range" min="0.2" max="2" step="0.1" value={power} onChange={(e) => setPower(+e.target.value)} /></label>
+        <div>2. 동작 & 실사 모션 추출</div><div className={row}>{MOTIONS.map((m) => <button key={m} className={chip(motion.includes(m))} onClick={() => setMotion(motion.includes(m) ? motion.filter((x) => x !== m) : [...motion, m])}>{m}</button>)}</div>
+        <label className="block rounded border border-dashed p-2" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); setVideo(e.dataTransfer.files[0]); }}>실사 동작 영상 드래그 (OpenPose 추출) {video?.name}<input type="file" accept="video/mp4,video/webm" onChange={(e) => setVideo(e.target.files?.[0])} /></label>
+        <button className="tp-chip" disabled={busy || !video || !cut} onClick={() => void transfer()}>캐릭터에 움직임 적용</button>
+        {result && <a href={result} target="_blank" rel="noreferrer">AI 영상 열기·저장</a>}
+        <div>3. 성우 대사 & 자동 립싱크</div><div className={row}><button role="switch" aria-checked={lip} className={chip(lip)} onClick={() => setLip(!lip)}>대사 음성 자동 립싱크 {lip ? 'ON' : 'OFF'}</button>
+          <select aria-label="화자" value={speaker} onChange={(e) => setSpeaker(e.target.value)}><option value="">전체 화자</option>{[...new Set(clips.map((c) => c.who))].filter(Boolean).map((n) => <option key={n}>{n}</option>)}</select><VoiceCasting /></div>
+        <div>4. 카메라 워킹</div><div className={row}>{CAMERAS.map((m) => <button key={m} className={chip(camera === m)} onClick={() => setCamera(m)}>{m}</button>)}</div>
+      </div>
     </div>
-    <div className={row}><button className="tp-chip" disabled={busy || !cut} onClick={() => void play(false)}>▶ 미리보기</button><button className="tp-chip on" disabled={busy || !cut} onClick={() => void play(true)}>MP4 원클릭 내보내기</button></div>
-    <p role="status">{msg}</p>
+    <div className="space-y-1 rounded-lg border bg-card p-2">
+      <div className={row}><button className={chip(snap)} onClick={() => setSnap(!snap)}>자석 스냅 {snap ? 'ON' : 'OFF'}</button><code>{now.toFixed(2)} / {total.toFixed(2)}초</code><input aria-label="재생 위치" className="flex-1" type="range" min="0" max={total} step="0.05" value={now} onChange={(e) => seek(+e.target.value)} /></div>
+      {track('1. 배경', [{ key: 'bg', label: leaves.filter((n) => bg.includes(n.id)).map((n) => n.name).join(', ') || '흰 배경', sec: total }])}
+      {track('2. 캐릭터 애니', [{ key: 'a', label: `${motion.join(', ') || '정지'} · ${camera}`, sec: total }])}
+      {track('3. 성우 대사 (자동 립싱크)', clips.filter((c) => c.cutId === cut?.id).map((c) => ({ key: c.id, label: `${c.who}: ${c.text}`, sec: c.sec + 0.2 })))}
+      <div className={row}><b className="w-40">4. BGM · 효과음</b><input type="file" accept="audio/*" onChange={(e) => setBgm(e.target.files?.[0])} />{bgm?.name}</div>
+    </div>
   </section>;
 }
