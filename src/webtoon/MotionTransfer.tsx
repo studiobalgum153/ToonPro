@@ -279,7 +279,16 @@ export function MotionTransfer() {
       <div className={pane}><b>소스 및 레이어 분리</b>
         <button className="tp-chip on w-full" disabled={!cut} onClick={autoSplit}>⚡ 배경 / 캐릭터 자동 분리</button>
         <div className="flex gap-1 overflow-x-auto">{thumbs.map(({ c, url }, i) => <button key={c.id} className={chip(c.id === cut?.id)} style={{ flex: 'none' }} onClick={() => s.selectCut(c.id)}><img src={url} alt={c.name} width={56} />[컷 {i + 1}]</button>)}</div>
-        {KINDS.map(([kind, label]) => <details key={kind} open={kind === 'character'}><summary>{label}</summary>{leaves.filter((n) => kindOf(n.id) === kind).map((n) => <label key={n.id} className="flex gap-1 pl-3"><input type="checkbox" checked={n.visible} onChange={() => s.updateCut('레이어 표시', cut!.id, (c) => ({ ...c, nodes: c.nodes.map((x) => (x.id === n.id ? { ...x, visible: !x.visible } : x)) }))} />{n.name}</label>)}</details>)}
+        {/* 캐릭터는 부위(몸·복장·얼굴…)와 인물마다 같은 이름의 레이어가 있어, 이름별 한 줄로 묶어 함께 켜고 끕니다. */}
+        {KINDS.map(([kind, label]) => {
+          const mine = leaves.filter((n) => kindOf(n.id) === kind);
+          const names = kind === 'character' ? [...new Set([...['선화', '밑색', '명암'].filter((x) => mine.some((n) => n.name === x)), ...mine.map((n) => n.name)])] : [];
+          const groups = kind === 'character' ? names.map((name) => ({ key: name, name, items: mine.filter((n) => n.name === name) })) : mine.map((n) => ({ key: n.id, name: n.name, items: [n] }));
+          return <details key={kind} open={kind === 'character'}><summary>{label}</summary>{groups.map((g) => {
+            const on = g.items.every((n) => n.visible), ids = new Set(g.items.map((n) => n.id));
+            return <label key={g.key} className="flex gap-1 pl-3"><input type="checkbox" checked={on} ref={(el) => { if (el) el.indeterminate = !on && g.items.some((n) => n.visible); }} onChange={() => s.updateCut('레이어 표시', cut!.id, (c) => ({ ...c, nodes: c.nodes.map((x) => (ids.has(x.id) ? { ...x, visible: !on } : x)) }))} />{g.name}</label>;
+          })}</details>;
+        })}
       </div>
       <div className={pane + ' flex flex-col'}>
         <div className={row}>{[12, 24].map((f) => <button key={f} className={chip(fps === f)} onClick={() => setFps(f)}>{f}fps</button>)}
