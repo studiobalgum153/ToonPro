@@ -62,6 +62,15 @@ export function swRefused(hostname: string, search: string, framed: boolean, pro
   );
 }
 
+/** 새로고침이 반복되지 않도록 1분에 한 번만 허용합니다. 기록할 수 없으면 알림으로 대신합니다. */
+function firstAutoReload() {
+  try {
+    if (Date.now() - Number(sessionStorage.getItem("tp.autoReload") ?? 0) < 60_000) return false;
+    sessionStorage.setItem("tp.autoReload", String(Date.now()));
+    return true;
+  } catch { return false; }
+}
+
 let started = false;
 export async function registerPwa() {
   if (started || typeof window === "undefined" || !("serviceWorker" in navigator)) return;
@@ -77,7 +86,13 @@ export async function registerPwa() {
       return;
     }
     let controlled = !!navigator.serviceWorker.controller;
+    // 켠 직후(20초 안)이고 아직 아무것도 누르지 않았으면 알림 없이 바로 최신 화면으로 바꿉니다.
+    let touched = false;
+    const mark = () => { touched = true; };
+    window.addEventListener("pointerdown", mark, { capture: true, once: true });
+    window.addEventListener("keydown", mark, { capture: true, once: true });
     navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (controlled && !touched && performance.now() < 20_000 && firstAutoReload()) { location.reload(); return; }
       if (controlled) toast("새 버전이 준비되었습니다", {
         description: "저장된 원고는 그대로 유지됩니다. 저장 완료 표시를 확인한 뒤 새로 고치세요.",
         duration: Infinity,
