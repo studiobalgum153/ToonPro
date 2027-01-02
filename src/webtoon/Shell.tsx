@@ -9,6 +9,8 @@ import { RecipeChips } from './aiSystems';
 import { FLOW, modeLabel, stepName, Presets } from './studio';
 import './shell.css';
 import { rpc } from './bridge';
+import { OneClick } from './oneClick';
+import { VaultChips } from './StyleVault';
 
 export function useSaved<T>(key: string, base: T) {
   const [v, set] = useState<T>(() => { try { return JSON.parse(localStorage.getItem(key) ?? 'null') ?? base; } catch { return base; } });
@@ -23,7 +25,7 @@ export const MODES: Record<string, string[]> = {
   광고: ['기획', '콘티', '시안', '선화', '컬러', '카피'],
   유튜브: ['대본', '콘티', '러프', '선화', '컬러', '자막'],
   동영상: ['대본', '콘티', '러프', '작화', '색보정', '자막'],
-  애니메이션: ['스토리', '콘티', '원화', '동화', '컬러', '소리'],
+  애니메이션: ['스토리', '콘티', '원화', '동화(중간)', '컬러', '촬영/소리'],
   사운드: ['기획', '큐시트', '녹음', '편집', '믹스', '자막'],
 };
 
@@ -166,9 +168,9 @@ export function StageBar({ mode, stage, goStage, editing, setStagesWidth }: { mo
   const [edit, setEdit] = useState<Item | null>(null);
   const put = (it: Item) => setAll({ ...all, [key]: items.some((x) => x.id === it.id) ? items.map((x) => (x.id === it.id ? it : x)) : [...items, it] });
   return <>
-    <div className="tp-card tp-stages"><nav aria-label="진행 단계">{FLOW[mode]!.map((x, i) => <button key={x.name} className={x.code === stage ? 'on' : ''} onClick={() => goStage(x.code)}>{x.name}{i < FLOW[mode]!.length - 1 && <em>→</em>}</button>)}</nav></div>
+    <div className="tp-card tp-stages"><nav aria-label="진행 단계">{FLOW[mode]!.map((x, i) => <button key={x.name} className={x.code === stage ? 'on' : ''} onClick={() => goStage(x.code)}>{x.name}{i < FLOW[mode]!.length - 1 && <em>→</em>}</button>)}</nav><OneClick mode={mode} /></div>
     <HeadSplit set={setStagesWidth} label="진행순서와 프리셋 영역 폭 조절" />
-    <div className="tp-card tp-items" aria-label="단계별 설정"><><Presets key={key} mode={mode} stage={stage} />{stage===2&&!editing&&<LineFix/>}{stage===3&&!editing&&<InkBar/>}{items.filter((i) => i.on || editing).map((it) => <span key={it.id}>
+    <div className="tp-card tp-items" aria-label="효과 · 작가 등록 아이템"><><b className="tp-items-title">효과 · 작가 등록 아이템</b><VaultChips stage={stage} /><Presets key={key} mode={mode} stage={stage} />{stage===2&&!editing&&<LineFix/>}{stage===3&&!editing&&<InkBar/>}{items.filter((i) => i.on || editing).map((it) => <span key={it.id}>
       <button className={'tp-chip ' + (it.on ? '' : 'off')} onClick={(e) => { if (editing) return setEdit(it); const r = e.currentTarget.getBoundingClientRect(); setAt({ left: r.left, top: r.bottom + 4 }); setOpen(open === it.id ? '' : it.id); }}>{it.name}: {it.pick}</button>
       {open === it.id && !editing && <div className="tp-glass tp-drop" style={at}>{it.options.map((o) => <button key={o} onClick={() => { put({ ...it, pick: o }); if (PENS[o]) s.setPen(o); setOpen(''); }}>{o}</button>)}</div>}
     </span>)}

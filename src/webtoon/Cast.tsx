@@ -106,6 +106,19 @@ function preview(text: string, v: Voice) {
   speechSynthesis.speak(u);
 }
 
+/** 대사를 음성으로 바꿔 성우 대사 트랙에 올립니다. */
+export async function dub(lines: Line[], voices: Record<string, Voice>, emotion: Record<string, string> = {}, step?: (i: number) => void) {
+  const made: Clip[] = [];
+  for (const [i, l] of lines.entries()) {
+    step?.(i);
+    const blob = await synth(l.text, voices[l.who || '화자'] ?? DEF, emotion[l.id] ?? '기본');
+    const ac = new AudioContext(); const sec = (await ac.decodeAudioData(await blob.arrayBuffer())).duration; void ac.close();
+    made.push({ ...l, blob, sec, url: URL.createObjectURL(blob) });
+  }
+  clips.forEach((c) => URL.revokeObjectURL(c.url)); clips = made; subs.forEach((f) => f());
+  return made;
+}
+
 export function VoiceCasting() {
   const s = useStudio();
   const chars = useCharacters(s.doc.title);
@@ -124,13 +137,7 @@ export function VoiceCasting() {
   const convert = async () => {
     setBusy(true);
     try {
-      const made: Clip[] = [];
-      for (const l of lines) {
-        const blob = await synth(l.text, voices[l.who || '화자'] ?? DEF, emotion[l.id] ?? '기본');
-        const ac = new AudioContext(); const sec = (await ac.decodeAudioData(await blob.arrayBuffer())).duration; void ac.close();
-        made.push({ ...l, blob, sec, url: URL.createObjectURL(blob) });
-      }
-      clips.forEach((c) => URL.revokeObjectURL(c.url)); clips = made; subs.forEach((f) => f());
+      const made = await dub(lines, voices, emotion);
       toast.success(`${made.length}개 대사를 성우 대사 트랙에 배치했습니다.`);
     } catch (e) { toast.error((e as Error).message); }
     setBusy(false);

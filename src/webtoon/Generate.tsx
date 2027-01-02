@@ -22,18 +22,8 @@ const STAGE: Record<number, [string, string]> = { 1: ['conti', '콘티'], 2: ['d
 const WORDS: [RegExp, string][] = [[/옥상/, 'rooftop'], [/고물상/, 'junkyard, scrap metal'], [/로봇/, 'robot'], [/두 |둘/, '2others'], [/일하/, 'working'], [/난간/, 'railing'], [/도시/, 'cityscape'], [/교실|학교/, 'classroom'], [/골목|거리/, 'street, alley'], [/방|침대/, 'bedroom'], [/숲|공원/, 'park, trees'], [/바다|해변/, 'beach, ocean'], [/하늘/, 'sky'], [/노을|석양/, 'sunset'], [/밤/, 'night'], [/비가|빗/, 'rain'], [/달리|달려|뛰/, 'running'], [/앉/, 'sitting'], [/누워|눕/, 'lying down'], [/걷|걸어/, 'walking'], [/눈물|울/, 'crying, tears'], [/웃/, 'smile'], [/놀/, 'surprised'], [/화가|분노/, 'angry'], [/뒷모습|바라보|내려다/, 'from behind'], [/클로즈/, 'close-up, face focus'], [/바스트/, 'upper body'], [/풀샷|원경|전신/, 'wide shot, full body'], [/미디엄/, 'cowboy shot'], [/하이 ?앵글/, 'from above'], [/로우 ?앵글/, 'from below'], [/그녀|여자|소녀/, '1girl'], [/그가|남자|소년/, '1boy']];
 const describe = (c: Cut) => [c.shot, c.angle, c.place, c.note, ...(c.figures ?? []).map((f) => `${f.name} ${f.pose ?? ''}`), ...c.bubbles.map((b) => `${b.who ?? ''}: ${b.text}`)].filter(Boolean).join(' ');
 
-export function GenerateButtons({ stage }: { stage: number }) {
-  const s = useStudio();
-  const [progress, setProgress] = useState('');
-  const target = STAGE[stage];
-  const queue = useRef<(ids: string[]) => void>(() => {});
-  useEffect(() => {
-    const on = (e: Event) => queue.current((e as CustomEvent<string[]>).detail);
-    addEventListener('tp-generate', on);
-    return () => removeEventListener('tp-generate', on);
-  }, []);
-
-  const make = async (cut: Cut, index: number, done: number, total: number) => {
+export async function drawCut(s: ReturnType<typeof useStudio>, stage: number, cut: Cut, index: number, done: number, total: number) {
+    const target = STAGE[stage];
     const signal = taskSignal()!;
     const text = [describe(cut), picked(s.doc.cast ?? [])].filter(Boolean).join(' ');
     const english = cut.prompt || await Promise.race([toEnglish(text).catch(() => ''), new Promise<string>((ok) => setTimeout(() => ok(''), 15000))]);
@@ -69,7 +59,18 @@ export function GenerateButtons({ stage }: { stage: number }) {
     for (const [id] of added.canvases) s.touch(cut.id, id);
     if (res.warnings.length) toast.warning(res.warnings.join(', '));
     if (res.skipped.length) toast.info(`참조 이미지를 쓰지 못했습니다: ${res.skipped.join(', ')}`);
-  };
+  }
+
+export function GenerateButtons({ stage }: { stage: number }) {
+  const s = useStudio();
+  const [progress, setProgress] = useState('');
+  const target = STAGE[stage];
+  const queue = useRef<(ids: string[]) => void>(() => {});
+  useEffect(() => {
+    const on = (e: Event) => queue.current((e as CustomEvent<string[]>).detail);
+    addEventListener('tp-generate', on);
+    return () => removeEventListener('tp-generate', on);
+  }, []);
 
   const run = async (all: boolean, ids?: string[]) => {
     if (!target) return;
@@ -84,7 +85,7 @@ export function GenerateButtons({ stage }: { stage: number }) {
       await runTask('그림 생성', async () => {
         const signal = taskSignal()!;
         try {
-          while (done < list.length && !signal.aborted) { setProgress(`그리는 중 ${done + 1}/${list.length}`); await make(list[done]!.cut, list[done]!.no, done, list.length); if (!signal.aborted) done++; }
+          while (done < list.length && !signal.aborted) { setProgress(`그리는 중 ${done + 1}/${list.length}`); await drawCut(s, stage, list[done]!.cut, list[done]!.no, done, list.length); if (!signal.aborted) done++; }
           if (!signal.aborted) toast.success('그림을 컷에 넣었습니다.');
         } finally { setProgress(''); }
       });

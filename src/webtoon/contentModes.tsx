@@ -19,7 +19,7 @@ const make = () => {
   const base0: ModeCfg[] = Object.keys(origin).map((id) => ({ id, icon: LOOK[id]?.[0] ?? '✨', color: LOOK[id]?.[1] ?? '#64748b', stages: origin[id]!.map((s) => s.name).join(','), paper: '', on: true }));
   return store<ModeCfg[]>('tp.content', base0, (list) => {
     for (const m of list) {
-      const base = origin[m.id] ?? origin['웹툰']!, names = m.stages.split(',').map((n) => n.trim());
+      const base = origin[m.id] ?? origin['웹툰']!, names = m.stages.split(',').map((n) => n.trim().replace('동화(중할)', '동화(중간)'));
       const steps = base.map((s, i) => ({ ...s, name: names[i] ?? '' })).filter((s) => s.name);
       FLOW[m.id] = steps.length ? steps : base;
       MODES[m.id] = base.map((s, i) => names[i] || s.name);

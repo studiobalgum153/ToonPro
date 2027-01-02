@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type DragEvent } from 'react';
 import { createPortal } from 'react-dom';
+import { toast } from 'sonner';
 import { loadMeta, saveMeta } from './storage';
+import { addLayer } from './effects';
+import { useStudio } from './store';
 
 const STAGES = ['콘티', '데생', '펜선', '채색', '완성원고'] as const;
 type Item = { id: string; stage: number; scene: string; name: string; blob: Blob };
@@ -224,4 +227,18 @@ export function StyleVaultCard() {
     </select>
     {open && <Board target={open} close={() => setOpen(null)} />}
   </div>;
+}
+
+/** 지금 공정에 맞는 보관함 아이템. 누르면 현재 컷에 새 레이어로 올립니다. */
+export function VaultChips({ stage }: { stage: number }) {
+  const s = useStudio();
+  const { profile } = useVault();
+  const list = profile.items.filter((i) => i.stage === stage - 1).slice(0, 8);
+  const put = async (item: Item) => {
+    try {
+      const img = await createImageBitmap(item.blob);
+      addLayer(s, item.name, (ctx, w, h) => { const k = Math.min(w / img.width, h / img.height); ctx.drawImage(img, (w - img.width * k) / 2, (h - img.height * k) / 2, img.width * k, img.height * k); });
+    } catch { toast.error('이미지를 읽지 못했습니다.'); }
+  };
+  return <>{list.map((i) => <button key={i.id} className="tp-chip" title={`${i.name} 적용`} onClick={() => void put(i)}><img src={url(i.blob)} alt="" style={{ width: 16, height: 16, objectFit: 'cover', display: 'inline' }} /> {i.name.slice(0, 10)}</button>)}</>;
 }

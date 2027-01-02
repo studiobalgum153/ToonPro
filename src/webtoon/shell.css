@@ -117,7 +117,7 @@ html,body{margin:0;max-width:100%;overflow-x:hidden}
 .tp-thumbs img.on{border-color:var(--accent-color)}
 
 /* 상단 작업 영역: 테마 연동, 같은 높이, 폭 조절, 가로 스크롤 없음 */
-.tp-head{grid-template-columns:minmax(0,var(--proj,200px)) 6px minmax(0,var(--stages,max-content)) 6px minmax(0,1fr) minmax(0,var(--right,270px));column-gap:0;min-height:48px}
+.tp-head{grid-template-columns:minmax(0,var(--proj,200px)) 6px minmax(0,var(--stages,1.15fr)) 6px minmax(0,1fr) minmax(0,var(--right,270px));column-gap:0;min-height:48px}
 .tp-head>.tp-mode{margin-left:6px}
 .tp-head>.tp-card{margin:0;min-width:0;display:flex;align-items:center;background:var(--card);border-color:var(--border);color:var(--foreground)}
 .tp-head>.tp-mode{border-color:var(--mode);padding:4px}
@@ -127,4 +127,9 @@ html,body{margin:0;max-width:100%;overflow-x:hidden}
 .tp-mode-pick{position:fixed;z-index:55;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;padding:8px;max-height:50vh;overflow-y:auto;background:var(--bg-panel);color:var(--text-primary);transform-origin:top;animation:tp-unfold .18s ease-out}
 .tp-mode-pick .tp-chip.on{background:var(--accent-color);color:var(--on-accent)}
 @keyframes tp-unfold{from{opacity:0;transform:scaleY(0)}}
-.tp-shell .tp-top button{border-color:var(--border);color:var(--foreground)}
+.tp-shell .tp-top button:not(.tp-led){border-color:var(--border);color:var(--foreground)}
+
+.tp-head .tp-stages{gap:6px;flex-wrap:wrap;justify-content:space-between}
+.tp-head .tp-oneclick{padding:4px 10px;margin-left:auto;white-space:nowrap}.tp-oneclick:disabled{opacity:.5}
+.tp-items-title{font-size:10px;color:var(--text-secondary)}
+.tp-head{flex:none}.tp-head>.tp-items{align-content:center;max-height:92px;overflow-x:hidden;overflow-y:auto}
