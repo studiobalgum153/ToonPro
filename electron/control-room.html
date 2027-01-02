@@ -227,26 +227,31 @@ function bnDraw(){
       b.image=db.storage.from('banners').getPublicUrl(name).data.publicUrl;bnDraw()}});
     row.append(el('label',{},el('input',{type:'checkbox',role:'switch',checked:!!b.on,onchange:(e)=>{b.on=e.target.checked;bnDraw()}}),b.on?'노출 ON':'노출 OFF'),
       field('image','이미지 URL (https://)'),file,field('title','배너 제목 / 문구'),field('sub','부제'),field('link','클릭 링크 (https://)'),
-      btn('▲',()=>move(-1)),btn('▼',()=>move(1)),...(i<3?[]:[btn('삭제',()=>{bn.splice(i,1);bnDraw()})]));
+      btn('▲',()=>move(-1)),btn('▼',()=>move(1)),btn('삭제',()=>{bn.splice(i,1);bnDraw()}));
     return row;
   }));
 }
+// 홈 기본 배너 3종 (문구는 src/webtoon/bannerPresets.tsx와 같게 유지). DB 함수가 없어도 목록이 보이도록 여기에도 둡니다.
+const BN_DEFAULTS=[
+  { preset: 'toonpro', image: '', link: '', on: true, title: '상상을 현실로 그리는 AI 웹툰·애니메이션 스튜디오, ToonPro', sub: '작가 화풍 AI 학습부터 100장 무인 일괄 마감·모션 전이까지 완벽한 창작 파트너' },
+  { preset: 'balgum', image: '', link: '', on: true, title: '창작과 현장의 내일을 밝히는 소프트웨어, 스튜디오 밝음 (Studio Balgum)', sub: '누구나 쉽고 강력하게 쓰는 차세대 AI·업무 자동화 솔루션을 만듭니다' },
+  { preset: 'scrap', image: '', link: '', on: true, title: '자원순환·고물상 스마트 계근 통합 솔루션, ScrapPro', sub: '음성 자동 입력, 차량 계근, 모바일·관제실 실시간 연동까지 현장에 딱 맞춘 스마트 시스템' },
+];
 q('bnLoad').onclick=async()=>{
-  const {banner}=await must(db.from('settings').select('banner').eq('id',1).single());
-  const saved=banner.items||[];bn=saved.map((x)=>({...x}));
-  if(bn.length<3){
-    const defs=await must(db.rpc('default_banners'));
-    // 저장된 배너가 없으면 기본 3종을 켜서, 일부만 있으면 빈 자리를 OFF로 채웁니다.
-    for(const d of defs){if(bn.length>=3)break;if(!bn.some((x)=>x.preset===d.preset))bn.push({...d,on:!saved.length})}
-    while(bn.length<3)bn.push({image:'',title:'',sub:'',link:'',on:false});
-  }
+  const {data,error}=await db.from('settings').select('banner').eq('id',1).single();
+  const banner=data?.banner||{},saved=banner.items||[];
+  bn=(saved.length?saved:BN_DEFAULTS).map((x)=>({...x}));
+  // 일부만 저장돼 있으면 빠진 기본 배너를 OFF 상태로 채워 3칸을 유지합니다.
+  for(const d of BN_DEFAULTS){if(bn.length>=3)break;if(!bn.some((x)=>x.preset===d.preset))bn.push({...d,on:false})}
+  while(bn.length<3)bn.push({image:'',title:'',sub:'',link:'',on:false});
   q('bnOn').checked=saved.length?!!banner.enabled:true;q('bnFx').value=banner.effect||'fade';q('bnMo').value=banner.motion||'none';q('bnSec').value=banner.seconds||5;
-  q('bnPre').value=[3,5,8,10,15].includes(banner.seconds)?String(banner.seconds):'';
-  q('bnSave').disabled=false;bnDraw();
+  q('bnPre').value=[3,5,8,10,15].includes(+q('bnSec').value)?String(q('bnSec').value):'';
+  q('bnSave').disabled=!!error;bnDraw();
+  if(error)alert('저장된 배너를 읽지 못해 기본 배너를 표시합니다. 저장하려면 supabase/control_room_v6.sql 적용을 확인하세요.\n'+error.message);
 };
-document.querySelector('[data-tab="banner"]').addEventListener('click',()=>{if(q('bnSave').disabled)q('bnLoad').click()});
 q('bnPre').onchange=(e)=>{if(e.target.value)q('bnSec').value=e.target.value;else q('bnSec').focus()};
 q('bnSec').oninput=()=>{q('bnPre').value=''};
+document.querySelector('[data-tab="banner"]').addEventListener('click',()=>{if(q('bnSave').disabled)q('bnLoad').click()});
 q('bnAdd').onclick=()=>{bn.push({image:'',title:'',sub:'',link:'',on:true});bnDraw()};
 q('bnSave').onclick=async()=>{
   for(const [i,b] of bn.entries())for(const [k,name] of [['image','이미지 URL'],['link','클릭 링크']]){
