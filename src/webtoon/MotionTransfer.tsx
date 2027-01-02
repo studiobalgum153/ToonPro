@@ -6,7 +6,7 @@ import { activeArtStyle } from './StylePresets';
 import { useClips, VoiceCasting } from './Cast';
 import { compositeCut } from './render';
 import { useStudio } from './store';
-import { persistSpec, videoSpec, type Spec } from './SpecPanel';
+import { SpecDialog, useSpecSize } from './SpecSize';
 import { useSaved } from './Shell';
 import { H, W } from './types';
 
@@ -92,24 +92,18 @@ export function MotionTransfer() {
   const [now, setNow] = useState(0);
   const [pct, setPct] = useState<number>();
   const [drag, setDrag] = useState<Arrow>();
-  // 가로/세로는 작품 규격을 따릅니다. 웹툰 등 영상이 아닌 규격은 덮어쓰지 않고 화면만 바꿉니다.
-  const spec = (s.doc as { spec?: Spec }).spec;
-  const [localWide, setLocalWide] = useState<boolean>();
-  const wide = spec?.kind === 'video' ? spec.w > spec.h : localWide ?? (!!spec && spec.w > spec.h);
+  // 가로/세로는 작품 규격을 따릅니다. 웹툰(세로 스크롤) 규격은 덮어쓰지 않고 콘솔 화면만 바꿉니다.
+  const size = useSpecSize('애니메이션');
+  const [localWide, setLocalWide] = useState(false);
+  const wide = size.scroll ? localWide : size.wide;
   const [setup, setSetup] = useState(false);
   const faceBefore = useRef<Pt[]>([]);
   const lastDown = useRef(0);
-  const applySize = (nw: number, nh: number) => {
-    setLocalWide(nw > nh);
-    if (spec && spec.kind !== 'video') { setMsg('작품 규격은 그대로 두고 콘솔 화면 비율만 바꿉니다.'); return; }
-    const next = videoSpec(nw, nh, spec);
-    s.updateDoc('작품 규격', (d) => ({ ...d, spec: next }));
-    persistSpec(s.doc.title, next);
-  };
   const setWide = (v: boolean) => {
     if (v === wide) return;
-    if (spec?.kind === 'video') applySize(Math[v ? 'max' : 'min'](spec.w, spec.h), Math[v ? 'min' : 'max'](spec.w, spec.h));
-    else applySize(v ? 1920 : 1080, v ? 1080 : 1920);
+    if (size.scroll) { setLocalWide(v); setMsg('웹툰 규격은 그대로 두고 콘솔 화면 비율만 바꿉니다.'); }
+    else if (size.saved && size.spec.w !== size.spec.h) size.swap();
+    else size.apply(v ? 1920 : 1080, v ? 1080 : 1920);
   };
   const [split, setSplit] = useState<string[]>();
   const [face, setFace] = useState<Pt[]>([]);
@@ -326,12 +320,6 @@ export function MotionTransfer() {
       {track('3. 성우 대사 (자동 립싱크)', clips.filter((c) => c.cutId === cut?.id).map((c) => ({ key: c.id, label: `${c.who}: ${c.text}`, sec: c.sec + 0.2 })))}
       <div className={row}><b className="w-40">4. BGM · 효과음</b><input type="file" accept="audio/*" onChange={(e) => setBgm(e.target.files?.[0])} />{bgm?.name}</div>
     </div>
-    <FloatWindow top open={setup} title="원고 규격·비율 설정" onClose={() => setSetup(false)} width={360} height={320}>
-      <div className="space-y-2 p-3 text-sm">
-        <p>현재: {wide ? '가로 16:9' : '세로 9:16'}{spec && ` · ${spec.w}×${spec.h}`}</p>
-        {([['FHD 가로 1920×1080', 1920, 1080], ['4K 가로 3840×2160', 3840, 2160], ['쇼츠 세로 1080×1920', 1080, 1920]] as const).map(([name, nw, nh]) =>
-          <button key={name} type="button" className="tp-chip w-full" onClick={() => { applySize(nw, nh); setSetup(false); }}>{name}</button>)}
-      </div>
-    </FloatWindow>
+    <SpecDialog mode="애니메이션" open={setup} onClose={() => setSetup(false)} />
   </section>;
 }

@@ -6,14 +6,14 @@ import { bridged, rpc, writeLocal } from './bridge';
 
 type Kind = 'webtoon' | 'page' | 'sns' | 'video';
 export type Spec = { kind: Kind; mode: string; preset: string; w: number; h: number; count: number; per: number; gap: number; fps: number; dpi: number; gen: [number, number] };
-const KINDS: Record<Kind, { label: string; presets: [string, number, number][] }> = {
+export const KINDS: Record<Kind, { label: string; presets: [string, number, number][] }> = {
   webtoon: { label: '웹툰 (세로 스크롤)', presets: [['네이버 웹툰 표준', 690, 20000], ['네이버 웹툰 고화질', 1600, 40000], ['카카오 720px', 720, 20000], ['카카오 1440px', 1440, 40000], ['레진/범용', 800, 20000]] },
   page: { label: '출판 만화 / 페이지형', presets: [['상업 원고지 B4 (600dpi)', 6071, 8598], ['원고지 A4 (600dpi)', 4961, 7016], ['단행본 신국판', 3591, 5315], ['단행본 46판', 3024, 4441]] },
   sns: { label: 'SNS / 인스타툰 / 컷만화', presets: [['인스타툰 정사각형', 1080, 1080], ['인스타 세로형', 1080, 1350], ['4컷 만화 세로형', 1080, 3840], ['X/커뮤니티 가로형', 1600, 900]] },
   video: { label: '애니메이션 / 영상', presets: [['FHD 가로형', 1920, 1080], ['4K UHD', 3840, 2160], ['쇼츠/릴스 세로형', 1080, 1920], ['시네마 와이드', 2560, 1080]] },
 };
 const kindOf = (mode: string): Kind => (mode === '웹툰' ? 'webtoon' : mode === '만화' ? 'page' : mode === '애니메이션' || mode === '광고' ? 'video' : 'sns');
-const make = (mode: string, kind = kindOf(mode)): Spec => {
+export const make = (mode: string, kind = kindOf(mode)): Spec => {
   const [preset, w, h] = KINDS[kind].presets[0]!;
   return { kind, mode, preset, w, h, count: kind === 'webtoon' ? 50 : 1, per: kind === 'video' || kind === 'webtoon' ? 1 : 4, gap: 100, fps: 24, dpi: 600, gen: [832, 1216] };
 };
@@ -30,10 +30,10 @@ const local = (title: string) => `tp.spec:${title}`;
 const readLocal = (title: string): Spec | null => { try { return JSON.parse(localStorage.getItem(local(title)) ?? 'null'); } catch { return null; } };
 const file = (title: string) => `toonpro/${title.replace(/[\\/:*?"<>|]/g, '_').replace(/^\.+|[. ]+$/g, '').trim() || '제목없음'}/project.json`;
 
-// 애니메이션 콘솔에서 바꾼 규격을 작업 파일·localStorage·project.json에 함께 저장
-export function videoSpec(w: number, h: number, base?: Spec): Spec {
-  const preset = KINDS.video.presets.find((p) => p[1] === w && p[2] === h)?.[0] ?? '직접 입력';
-  const spec = { ...(base ?? make('애니메이션')), preset, w, h };
+// 미리보기·애니메이션 콘솔에서 바꾼 규격을 작업 파일·localStorage·project.json에 함께 저장
+export function resizeSpec(w: number, h: number, base: Spec): Spec {
+  const preset = KINDS[base.kind].presets.find((p) => p[1] === w && p[2] === h)?.[0] ?? '직접 입력';
+  const spec = { ...base, preset, w, h };
   return { ...spec, gen: genSize(spec) };
 }
 export function persistSpec(title: string, spec: Spec) {
