@@ -48,6 +48,7 @@ import { AiDock, Reference, ScriptDialog, BubbleInspector } from './Panels';
 import { StudioProvider, useStudio, TOOLS, PENS, BEGINNER_TOOLS, type Tool } from './store';
 import { AdminGate } from './AdminGate';
 import { MotionTransfer } from './MotionTransfer';
+import { StageChat } from './StageChat';
 import { combo, loadHidden, loadMap, SHORTCUT_LABEL } from './shortcuts';
 import { progress, daysLeft, ddayLabel } from './types';
 import { dataUrlToCanvas, exportPng, exportPsd, exportScenePng, importedToNodes, layersForExport, readPsdFile, flatten, download } from './files';
@@ -105,6 +106,7 @@ function Workbench(){const s=useStudio();const [stage,setStage]=useState(0);cons
  return <div className={'tp-shell '+(s.focus?'focus':'')}>
  <TaskBar/>
  <AuthorRuleBuilderModal/>
+  {!empty&&<StageChat stage={stage} stageName={stepName(mode,stage)}/>}
  <header className="tp-top"><AdminGate><h1>Toon<em>Pro</em> <small>v3.2</small></h1></AdminGate><Clock/><div className="tp-top-tools"><ThemeButton/><EngineLed/></div></header>
  <div className="tp-head" style={{'--right':w.r+'px','--proj':(w.j??200)+'px',...(w.s?{'--stages':w.s+'px'}:{}),...(w.m?{'--modew':w.m+'px'}:{})} as CSSProperties}>
   <ProjectMenu mode={mode}/>

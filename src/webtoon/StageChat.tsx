@@ -1,0 +1,95 @@
+// 단계별 AI 상의창: 대화로 정한 규칙을 작가가 확인해 저장하면 다음 생성에 반영됩니다.
+import { useEffect, useRef, useState } from 'react';
+import { FloatWindow } from './FloatWindow';
+import { loadRules, saveRules } from './ruleAssembler';
+import { useStudio } from './store';
+
+type Msg = { role: 'user' | 'assistant'; content: string };
+const RULE = /^\s*[-*]?\s*\**(글|그림)규칙\**\s*[:：]\s*(.+)$/;
+const read = (key: string): Msg[] => { try { return JSON.parse(localStorage.getItem(key) ?? '[]'); } catch { return []; } };
+
+export function StageChat({ stage, stageName }: { stage: number; stageName: string }) {
+  const s = useStudio();
+  const key = `tp.chat.${s.doc.title}.${s.doc.episode}.${stage}`;
+  const [open, setOpen] = useState(false);
+  const [log, setLog] = useState<{ key: string; list: Msg[] }>(() => ({ key, list: read(key) }));
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState('');
+  const [saved, setSaved] = useState<string[]>([]);
+  const stop = useRef<AbortController | null>(null);
+  const list = log.key === key ? log.list : read(key);
+  useEffect(() => { setNote(''); setSaved([]); }, [key]);
+  const keep = (k: string, next: Msg[]) => {
+    setLog({ key: k, list: next });
+    try { localStorage.setItem(k, JSON.stringify(next.slice(-40))); } catch { /* 저장 공간이 없으면 화면에만 남깁니다 */ }
+  };
+
+  const send = async () => {
+    const q = text.trim();
+    if (!q || busy) return;
+    const k = key, next: Msg[] = [...list, { role: 'user', content: q }];
+    keep(k, next); setText(''); setBusy(true); setNote('');
+    stop.current = new AbortController();
+    try {
+      const rules = await loadRules(s.doc.title, s.doc.episode);
+      const { nodes: _, ...cut } = (s.cut ?? {}) as { nodes?: unknown };
+      const system = [
+        `너는 웹툰 작가를 돕는 한국어 조수다. 지금은 "${stageName}" 단계다.`,
+        '작가의 의도를 짧게 되짚어 확인하고, 모호하면 한 번에 하나만 질문한다. 작품 내용을 마음대로 지어내지 않는다.',
+        '앞으로 계속 지켜야 할 내용이 나오면 답의 마지막에 한 줄씩 제안한다.',
+        '글에 관한 것은 "글규칙: 한국어 문장", 그림에 관한 것은 "그림규칙: 한국어 설명 | english image tags" 형식. 빼야 하는 그림 태그는 앞에 - 를 붙인다.',
+        `작품: ${s.doc.title}`,
+        `저장된 규칙: ${[rules.global, rules.episode].filter(Boolean).join(' / ') || '없음'}`,
+        `현재 컷 정보: ${JSON.stringify(cut).slice(0, 1500)}`,
+      ].join('\n');
+      const res = await fetch('http://127.0.0.1:11434/api/chat', { method: 'POST', signal: stop.current.signal, body: JSON.stringify({ model: 'qwen2.5:7b', stream: false, keep_alive: 0, messages: [{ role: 'system', content: system }, ...next.slice(-12)] }) });
+      if (!res.ok) throw new Error(`글 엔진 오류 ${res.status}`);
+      const answer = String((await res.json()).message?.content ?? '').trim();
+      if (!answer) throw new Error('글 엔진이 빈 답을 보냈습니다.');
+      keep(k, [...next, { role: 'assistant', content: answer }]);
+    } catch (e) {
+      setText(q); keep(k, list);
+      setNote((e as Error).name === 'AbortError' ? '중단했습니다.' : e instanceof TypeError ? '글 엔진(Ollama)에 연결할 수 없습니다.' : (e as Error).message);
+    }
+    setBusy(false);
+  };
+
+  const remember = async (kind: string, body: string, id: string) => {
+    try {
+      const r = await loadRules(s.doc.title, s.doc.episode);
+      const add = (a: string, b: string) => (a.split('\n').includes(b) ? a : [a, b].filter(Boolean).join('\n'));
+      const [ko = '', en = ''] = body.split('|').map((x) => x.trim());
+      const next = { ...r, global: add(r.global, ko) };
+      if (kind === '그림' && en) next.art = add(r.art, en);
+      await saveRules(s.doc.title, s.doc.episode, next);
+      setSaved((v) => [...v, id]);
+      setNote(kind === '그림' && (!en || /[가-힣]/.test(en)) ? '저장했지만 영어 태그가 없어 그림에는 반영되지 않습니다.' : '규칙을 저장했습니다.');
+    } catch (e) { setNote(`저장 실패: ${(e as Error).message}`); }
+  };
+
+  return <>
+    <button type="button" className="tp-chip on" style={{ position: 'fixed', right: 16, bottom: 72, zIndex: 40 }} onClick={() => setOpen(true)}>💬 AI와 상의</button>
+    <FloatWindow open={open} title={`AI와 상의 · ${stageName}`} onClose={() => setOpen(false)} width={420} height={560}>
+      {open && <div className="flex h-full flex-col gap-2 p-3 text-sm">
+        <div className="flex-1 space-y-2 overflow-y-auto">
+          {!list.length && <p>이 단계에서 원하는 것을 편하게 말씀해 주세요.</p>}
+          {list.map((m, i) => <div key={i} className={'rounded-lg border p-2 whitespace-pre-wrap ' + (m.role === 'user' ? 'ml-8 bg-muted' : 'mr-8')}>
+            {m.content}
+            {m.role === 'assistant' && m.content.split('\n').map((line, j) => {
+              const found = line.match(RULE), id = `${i}-${j}`;
+              return found && <button key={id} type="button" className="tp-chip mt-1 block" disabled={saved.includes(id)} onClick={() => void remember(found[1]!, found[2]!, id)}>{saved.includes(id) ? '저장됨' : `규칙으로 저장: ${found[2]!.split('|')[0]}`}</button>;
+            })}
+          </div>)}
+        </div>
+        <p role="status">{busy ? '생각하는 중...' : note}</p>
+        <textarea className="w-full rounded border bg-card p-2" rows={3} value={text} placeholder="예: 주인공 눈은 작고 날카롭게" onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); } }} />
+        <div className="flex gap-2">
+          <button type="button" className="tp-chip on flex-1" disabled={busy || !text.trim()} onClick={() => void send()}>보내기</button>
+          {busy ? <button type="button" className="tp-chip" onClick={() => stop.current?.abort()}>중단</button> : <button type="button" className="tp-chip" onClick={() => keep(key, [])}>대화 지우기</button>}
+        </div>
+      </div>}
+    </FloatWindow>
+  </>;
+}
