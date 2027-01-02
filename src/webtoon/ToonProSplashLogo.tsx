@@ -86,8 +86,9 @@ export function ToonProSplashLogo() {
           <circle cx="161" cy="74" r="3.2" fill="#D4B475" />
         </g>
       </svg>
-      <span style={{ fontSize: '24px', fontWeight: 700, letterSpacing: '-0.5px', color: '#D4B475', lineHeight: 1.1 }}>
-        ToonPro
+      <span style={{ fontSize: '24px', fontWeight: 700, letterSpacing: '-0.5px', lineHeight: 1.1 }}>
+        <span style={{ color: '#FFFFFF' }}>Toon</span>
+        <span style={{ color: '#D4B475' }}>Pro</span>
       </span>
     </div>
   );
