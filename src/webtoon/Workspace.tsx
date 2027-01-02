@@ -106,7 +106,7 @@ function Workbench(){const s=useStudio();const [stage,setStage]=useState(0);cons
  return <div className={'tp-shell '+(s.focus?'focus':'')}>
  <TaskBar/>
  <AuthorRuleBuilderModal/>
-  {!empty&&<StageChat stage={stage} stageName={stepName(mode,stage)}/>}
+  <StageChat stage={stage} stageName={empty?'첫 화면':stepName(mode,stage)}/>
  <header className="tp-top"><AdminGate><h1>Toon<em>Pro</em> <small>v3.2</small></h1></AdminGate><Clock/><div className="tp-top-tools"><ThemeButton/><EngineLed/></div></header>
  <div className="tp-head" style={{'--right':w.r+'px','--proj':(w.j??200)+'px',...(w.s?{'--stages':w.s+'px'}:{}),...(w.m?{'--modew':w.m+'px'}:{})} as CSSProperties}>
   <ProjectMenu mode={mode}/>

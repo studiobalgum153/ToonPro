@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 import { FloatWindow } from './FloatWindow';
 import { loadRules, saveRules } from './ruleAssembler';
 import { useStudio } from './store';
+import { GUIDE } from './tooniGuide';
+import { hush, record, speak } from './voice';
 import tooniImg from './tooni.png';
 
 type Msg = { role: 'user' | 'assistant'; content: string };
@@ -96,8 +98,39 @@ export function StageChat({ stage, stageName }: { stage: number; stageName: stri
     try { localStorage.setItem(k, JSON.stringify(next.slice(-40))); } catch { /* 저장 공간이 없으면 화면에만 남깁니다 */ }
   };
 
-  const send = async () => {
-    const q = text.trim();
+  const [voiceOn, setVoiceOn] = useState(() => { try { return localStorage.getItem('tp.tooni.voice') !== '0'; } catch { return true; } });
+  const [mic, setMic] = useState<'off' | 'on' | 'work'>('off');
+  const rec = useRef<Awaited<ReturnType<typeof record>> | null>(null);
+  const limit = useRef(0);
+  const openRef = useRef(open); openRef.current = open;
+  const quiet = () => { clearTimeout(limit.current); rec.current?.cancel(); rec.current = null; setMic('off'); hush(); };
+  useEffect(() => { if (!open) quiet(); }, [open]);
+  useEffect(() => quiet, []);
+
+  const listen = async () => {
+    clearTimeout(limit.current);
+    const r = rec.current;
+    try {
+      if (r) {
+        rec.current = null; setMic('work');
+        const heard = await r.stop();
+        setMic('off');
+        if (!openRef.current) return;
+        if (!heard) return setNote('말소리를 듣지 못했습니다.');
+        setNote(''); await send(heard);
+        return;
+      }
+      hush(); setMic('work');
+      const next = await record(setNote);
+      if (!openRef.current) { next.cancel(); return setMic('off'); }
+      rec.current = next; setMic('on'); setNote('듣고 있어요. 다 말하면 ■를 누르세요. (최대 30초)');
+      limit.current = window.setTimeout(() => void listenRef.current(), 30000);
+    } catch (e) { setMic('off'); setNote((e as Error).message); }
+  };
+  const listenRef = useRef(listen); listenRef.current = listen;
+
+  const send = async (spoken?: string) => {
+    const q = (spoken ?? text).trim();
     if (!q || busy) return;
     const k = key, next: Msg[] = [...list, { role: 'user', content: q }];
     keep(k, next); setText(''); setBusy(true); setNote('');
@@ -115,9 +148,10 @@ export function StageChat({ stage, stageName }: { stage: number; stageName: stri
         `작품: ${s.doc.title}`,
         `저장된 규칙: ${[rules.global, rules.episode].filter(Boolean).join(' / ') || '없음'}`,
         `현재 컷 정보: ${JSON.stringify(cut).slice(0, 1500)}`,
+        `프로그램 사용법·메뉴를 물으면 아래 안내서에 있는 내용만 두세 문장으로 답한다. 안내서에 없으면 모른다고 말한다.\n${GUIDE}`,
       ].join('\n');
       const chat = async (messages: { role: string; content: string }[]) => {
-        const res = await fetch('http://127.0.0.1:11434/api/chat', { method: 'POST', signal: stop.current!.signal, body: JSON.stringify({ model: 'qwen2.5:7b', stream: false, keep_alive: 0, options: { temperature: 0.4 }, messages }) });
+        const res = await fetch('http://127.0.0.1:11434/api/chat', { method: 'POST', signal: stop.current!.signal, body: JSON.stringify({ model: 'qwen2.5:7b', stream: false, keep_alive: 0, options: { temperature: 0.3, num_ctx: 8192 }, messages }) });
         if (!res.ok) throw new Error(`글 엔진 오류 ${res.status}`);
         return String((await res.json()).message?.content ?? '').trim();
       };
@@ -130,6 +164,7 @@ export function StageChat({ stage, stageName }: { stage: number; stageName: stri
       answer = answer.split('\n').filter((line) => !HAN.test(line)).join('\n').trim();
       if (!answer) throw new Error('글 엔진이 빈 답을 보냈습니다.');
       keep(k, [...next, { role: 'assistant', content: answer }]);
+      if (voiceOn && openRef.current) speak(answer);
     } catch (e) {
       setText(q); keep(k, list);
       setNote((e as Error).name === 'AbortError' ? '중단했습니다.' : e instanceof TypeError ? '글 엔진(Ollama)에 연결할 수 없습니다.' : (e as Error).message);
@@ -202,6 +237,8 @@ export function StageChat({ stage, stageName }: { stage: number; stageName: stri
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); } }} />
         <div className="flex gap-2">
           <button type="button" className="tp-chip on flex-1" disabled={busy || !text.trim()} onClick={() => void send()}>보내기</button>
+          <button type="button" className={'tp-chip' + (mic === 'on' ? ' on' : '')} disabled={busy || mic === 'work'} onClick={() => void listen()}>{mic === 'on' ? '■ 말 끝' : '🎤 말하기'}</button>
+          <button type="button" className="tp-chip" aria-pressed={voiceOn} title="답을 소리로 읽기" onClick={() => { hush(); setVoiceOn(!voiceOn); try { localStorage.setItem('tp.tooni.voice', voiceOn ? '0' : '1'); } catch { /* 무시 */ } }}>{voiceOn ? '🔊' : '🔇'}</button>
           {busy ? <button type="button" className="tp-chip" onClick={() => stop.current?.abort()}>중단</button> : <button type="button" className="tp-chip" onClick={() => keep(key, [])}>대화 지우기</button>}
         </div>
       </div>}
