@@ -15,17 +15,33 @@ const run = (cmd, args, cwd, onText) => new Promise((ok, no) => {
   child.on('close', (code) => { child = null; code === 0 && !stopped ? ok() : no(new Error(stopped ? '중단됨' : tail)); });
 });
 
+/** PC에 Python 3.10이 있으면 쓰고, 없으면 학습 전용 Python을 ToonPro 폴더에 받아 씁니다. */
+async function python310(root) {
+  if (spawnSync('py', ['-3.10', '-V'], { windowsHide: true }).status === 0) return ['py', ['-3.10']];
+  const dir = path.join(root, 'python310'), exe = path.join(dir, 'tools', 'python.exe');
+  if (!fs.existsSync(exe)) {
+    job.message = '학습용 Python 3.10 내려받는 중';
+    const res = await fetch('https://www.nuget.org/api/v2/package/python/3.10.11');
+    if (!res.ok) throw new Error(`Python 내려받기 실패 (${res.status})`);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(root, 'python310.zip'), Buffer.from(await res.arrayBuffer()));
+    await run(path.join(process.env.SystemRoot, 'System32', 'tar.exe'), ['-xf', path.join(root, 'python310.zip'), '-C', dir], root);
+    fs.unlinkSync(path.join(root, 'python310.zip'));
+  }
+  return [exe, []];
+}
+
 async function setup(root) {
   const src = path.join(root, `sd-scripts-${VER}`), py = path.join(root, 'venv', 'Scripts', 'python.exe'), mark = path.join(root, `ok-${VER}`);
   if (fs.existsSync(mark)) return { src, py };
-  if (spawnSync('py', ['-3.10', '-V'], { windowsHide: true }).status !== 0) throw new Error('Python 3.10(64비트)을 먼저 설치해 주세요: python.org');
   job.message = '학습 도구 설치 중 (처음 한 번, 수 GB 내려받기)';
   fs.mkdirSync(root, { recursive: true });
+  const [base, pre] = await python310(root);
   const res = await fetch(`https://github.com/kohya-ss/sd-scripts/archive/refs/tags/v${VER}.zip`);
   if (!res.ok) throw new Error(`학습 도구 내려받기 실패 (${res.status})`);
   fs.writeFileSync(path.join(root, 'sd.zip'), Buffer.from(await res.arrayBuffer()));
   await run('tar', ['-xf', 'sd.zip'], root);
-  await run('py', ['-3.10', '-m', 'venv', 'venv'], root);
+  await run(base, [...pre, '-m', 'venv', 'venv'], root);
   // cu124 빌드는 GTX 10 시리즈(Pascal)를 지원합니다.
   await run(py, ['-m', 'pip', 'install', 'torch==2.6.0', 'torchvision==0.21.0', '--index-url', 'https://download.pytorch.org/whl/cu124'], root);
   await run(py, ['-m', 'pip', 'install', '-r', 'requirements.txt', 'onnx', 'onnxruntime'], src);
@@ -99,7 +115,7 @@ async function train({ steps, kind, focus, grow }, id) {
   return { file: `${id}.safetensors`, trigger, base, focus: points };
 }
 
-exports.prepare = () => setup(path.join(app.getPath('userData'), 'lora'));
+exports.prepare = () => (job.phase !== 'running' && (stopped = false), setup(path.join(app.getPath('userData'), 'lora')));
 ipcMain.handle('tp:loraBegin', async () => {
   await require('./engines.cjs').assertOn('lora');
   if (job.phase === 'running') throw new Error('이미 학습 중입니다.');

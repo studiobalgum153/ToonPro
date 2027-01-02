@@ -21,6 +21,8 @@ async function list() {
   try { s.list = await rpc('list_engines', {}); save(s); } catch { /* 오프라인: 마지막 목록 사용 */ }
   // 핵심 파일이 이미 받아져 있으면 바로 '설치됨(ON)'으로 인식합니다.
   if (!busy && !s.installed.motion && coreReady()) { s.installed.motion = PACK.motion.v; s.on.motion = true; save(s); }
+  // 온라인 AI 웹허브(라이트)는 받을 파일이 없으므로 바로 설치됨(ON)입니다. 직접 끈 설정은 유지합니다.
+  if (!s.installed.ai && s.list.some((x) => x.id === 'ai')) { s.installed.ai = true; s.on.ai ??= true; save(s); }
   return s.list.filter((e) => !['text', 'image', 'audio'].includes(e.id)).map((e) => ({ ...e, unlocked: !e.locked || !!s.codes[e.id] || !!s.mine?.includes(e.id), granted: !!s.mine?.includes(e.id), installed: !!s.installed[e.id], on: !!s.on[e.id] }));
 }
 async function allowed(id) {
@@ -48,6 +50,7 @@ const PACK = {
 const run = (cmd, args) => new Promise((ok, no) => execFile(cmd, args, { windowsHide: true, maxBuffer: 1 << 26 }, (e, _o, err) => (e ? no(new Error(String(err || e.message).slice(-400))) : ok())));
 
 async function install(id, report) {
+  if (id === 'ai') return; // 웹 서비스: 패키지 검사 없이 통과
   if (id === 'lora') return require('./lora.cjs').prepare();
   const pack = PACK[id];
   if (!pack) throw new Error('아직 설치 패키지가 지정되지 않은 엔진입니다.');
