@@ -1,7 +1,7 @@
 export function ToonProSplashLogo() {
   return (
     <div className="flex flex-col items-center justify-center gap-2.5 select-none">
-      <svg width="112" height="56" viewBox="0 0 240 120" fill="none" xmlns="http://www.w3.org/2000/svg" style={{ overflow: 'visible' }}>
+      <svg width="112" height="56" viewBox="0 0 240 120" fill="none" xmlns="http://w3.org" style={{ overflow: 'visible' }}>
         <style>{`
           @keyframes drawBorder {
             0%, 8% { stroke-dashoffset: 680; }
@@ -45,12 +45,13 @@ export function ToonProSplashLogo() {
         <line x1="48" y1="36" x2="48" y2="114" stroke="#7E71B1" strokeWidth="7" strokeLinecap="round" />
         <line x1="176" y1="6" x2="176" y2="114" stroke="#7E71B1" strokeWidth="7" strokeLinecap="round" />
 
-        {/* 2. 우측 PRO 기하학 블록 */}
+        {/* 2. 우측 PRO 기하학 블록 (P 기둥 열림 + R + 묵직한 기하학 O) */}
         <line x1="194" y1="22" x2="216" y2="22" stroke="#7E71B1" strokeWidth="6" strokeLinecap="round" />
         <line x1="194" y1="39" x2="234" y2="39" stroke="#7E71B1" strokeWidth="7" strokeLinecap="round" />
         <line x1="194" y1="39" x2="194" y2="114" stroke="#7E71B1" strokeWidth="6.5" strokeLinecap="round" />
         <path d="M 206 114 V 54 H 234" stroke="#7E71B1" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
-        <rect x="215" y="68" width="13" height="34" rx="2" stroke="#7E71B1" strokeWidth="4.5" />
+        {/* 묵직한 직사각형 O (바깥 굵은 테두리 + 가운데 선명한 세로 구멍) */}
+        <rect x="215" y="67" width="12" height="36" rx="1.5" stroke="#7E71B1" strokeWidth="6.5" />
 
         {/* 3. 빛(하이라이트) 없는 순수 단색 검은 눈동자 (OO) */}
         <ellipse cx="81" cy="75" rx="17" ry="23" fill="#FFFFFF" stroke="#7E71B1" strokeWidth="5.5" />
@@ -83,7 +84,7 @@ export function ToonProSplashLogo() {
           <circle cx="161" cy="74" r="3.2" fill="#7E71B1" />
         </g>
       </svg>
-      <span style={{ fontSize: '26px', fontWeight: 700, letterSpacing: '-0.5px', color: '#FFFFFF', lineHeight: 1.1 }}>
+      <span style={{ fontSize: '24px', fontWeight: 700, letterSpacing: '-0.5px', color: '#FFFFFF', lineHeight: 1.1 }}>
         ToonPro
       </span>
     </div>
