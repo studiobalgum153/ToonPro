@@ -35,7 +35,9 @@ export function StageChat({ stage, stageName }: { stage: number; stageName: stri
       const rules = await loadRules(s.doc.title, s.doc.episode);
       const { nodes: _, ...cut } = (s.cut ?? {}) as { nodes?: unknown };
       const system = [
-        `너는 웹툰 작가를 돕는 한국어 조수다. 지금은 "${stageName}" 단계다.`,
+        '반드시 한국어(한글)로만 답한다. 중국어와 한자는 절대 쓰지 않는다. 영어는 그림 태그에만 쓴다.',
+        `너는 웹툰 작가와 편하게 대화하는 조수다. 지금 작업 단계는 "${stageName}"이다.`,
+        '인사, 잡담, 일반적인 질문에는 작품 이야기를 억지로 꺼내지 말고 자연스럽게 짧게 답한다. 아래 작품 정보는 작가가 작품을 물을 때만 쓴다.',
         '작가의 의도를 짧게 되짚어 확인하고, 모호하면 한 번에 하나만 질문한다. 작품 내용을 마음대로 지어내지 않는다.',
         '앞으로 계속 지켜야 할 내용이 나오면 답의 마지막에 한 줄씩 제안한다.',
         '글에 관한 것은 "글규칙: 한국어 문장", 그림에 관한 것은 "그림규칙: 한국어 설명 | english image tags" 형식. 빼야 하는 그림 태그는 앞에 - 를 붙인다.',
@@ -43,9 +45,18 @@ export function StageChat({ stage, stageName }: { stage: number; stageName: stri
         `저장된 규칙: ${[rules.global, rules.episode].filter(Boolean).join(' / ') || '없음'}`,
         `현재 컷 정보: ${JSON.stringify(cut).slice(0, 1500)}`,
       ].join('\n');
-      const res = await fetch('http://127.0.0.1:11434/api/chat', { method: 'POST', signal: stop.current.signal, body: JSON.stringify({ model: 'qwen2.5:7b', stream: false, keep_alive: 0, messages: [{ role: 'system', content: system }, ...next.slice(-12)] }) });
-      if (!res.ok) throw new Error(`글 엔진 오류 ${res.status}`);
-      const answer = String((await res.json()).message?.content ?? '').trim();
+      const chat = async (messages: { role: string; content: string }[]) => {
+        const res = await fetch('http://127.0.0.1:11434/api/chat', { method: 'POST', signal: stop.current!.signal, body: JSON.stringify({ model: 'qwen2.5:7b', stream: false, keep_alive: 0, options: { temperature: 0.4 }, messages }) });
+        if (!res.ok) throw new Error(`글 엔진 오류 ${res.status}`);
+        return String((await res.json()).message?.content ?? '').trim();
+      };
+      const HAN = /[\u4e00-\u9fff]/;
+      // 예전에 섞여 들어간 중국어 답은 다음 대화에 넘기지 않습니다(따라 쓰는 것을 막습니다).
+      const messages = [{ role: 'system', content: system }, ...next.slice(-12).filter((m) => m.role === 'user' || !HAN.test(m.content))];
+      let answer = await chat(messages);
+      // 중국어가 섞이면 한 번 다시 받고, 그래도 남으면 해당 줄을 뺍니다.
+      if (HAN.test(answer)) answer = await chat([...messages, { role: 'assistant', content: answer }, { role: 'user', content: '방금 답을 중국어와 한자 없이 한국어(한글)로만 다시 써 줘.' }]);
+      answer = answer.split('\n').filter((line) => !HAN.test(line)).join('\n').trim();
       if (!answer) throw new Error('글 엔진이 빈 답을 보냈습니다.');
       keep(k, [...next, { role: 'assistant', content: answer }]);
     } catch (e) {
