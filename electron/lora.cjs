@@ -8,7 +8,7 @@ let job = { phase: 'idle' }, child = null, stopped = false;
 const run = (cmd, args, cwd, onText) => new Promise((ok, no) => {
   if (stopped) return no(new Error('중단됨'));
   let tail = '';
-  child = spawn(cmd, args, { cwd, windowsHide: true, env: { ...process.env, PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' } });
+  child = spawn(cmd, args, { cwd, windowsHide: true, env: { ...process.env, PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1', PIP_DISABLE_PIP_VERSION_CHECK: '1' } });
   const read = (b) => { const t = String(b); tail = (tail + t).slice(-600); onText?.(t); };
   child.stdout.on('data', read); child.stderr.on('data', read);
   child.on('error', no);
@@ -21,7 +21,7 @@ async function python310(root) {
   const dir = path.join(root, 'python310'), exe = path.join(dir, 'tools', 'python.exe');
   if (!fs.existsSync(exe)) {
     job.message = '학습용 Python 3.10 내려받는 중';
-    const res = await fetch('https://www.nuget.org/api/v2/package/python/3.10.11');
+    const res = await fetch('https://nuget.org');
     if (!res.ok) throw new Error(`Python 내려받기 실패 (${res.status})`);
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(root, 'python310.zip'), Buffer.from(await res.arrayBuffer()));
@@ -31,23 +31,42 @@ async function python310(root) {
   return [exe, []];
 }
 
-async function setup(root) {
-  const src = path.join(root, `sd-scripts-${VER}`), py = path.join(root, 'venv', 'Scripts', 'python.exe'), mark = path.join(root, `ok-${VER}`);
-  if (fs.existsSync(mark)) return { src, py };
-  job.message = '학습 도구 설치 중 (처음 한 번, 수 GB 내려받기)';
+async function setup(root, report) {
+  const src = path.join(root, `sd-scripts-${VER}`), venvDir = path.join(root, 'venv'), py = path.join(venvDir, 'Scripts', 'python.exe'), mark = path.join(root, `ok-${VER}`);
+  if (fs.existsSync(mark) && fs.existsSync(py)) return { src, py };
+
+  const notify = (pct, msg) => { job.message = msg; report?.(pct, msg); };
+  notify(5, '학습 환경 초기화 중...');
   fs.mkdirSync(root, { recursive: true });
+
+  // 이전 실패로 반쯤 깨진 venv가 남아 있으면 깨끗이 삭제 후 새로 만듭니다.
+  if (fs.existsSync(venvDir)) fs.rmSync(venvDir, { recursive: true, force: true });
+
   const [base, pre] = await python310(root);
-  const res = await fetch(`https://github.com/kohya-ss/sd-scripts/archive/refs/tags/v${VER}.zip`);
-  if (!res.ok) throw new Error(`학습 도구 내려받기 실패 (${res.status})`);
-  fs.writeFileSync(path.join(root, 'sd.zip'), Buffer.from(await res.arrayBuffer()));
-  await run('tar', ['-xf', 'sd.zip'], root);
+  if (!fs.existsSync(src)) {
+    notify(15, '학습 스크립트(sd-scripts) 내려받는 중...');
+    const res = await fetch(`https://github.com{VER}.zip`);
+    if (!res.ok) throw new Error(`학습 도구 내려받기 실패 (${res.status})`);
+    fs.writeFileSync(path.join(root, 'sd.zip'), Buffer.from(await res.arrayBuffer()));
+    await run(path.join(process.env.SystemRoot, 'System32', 'tar.exe'), ['-xf', 'sd.zip'], root);
+    fs.unlinkSync(path.join(root, 'sd.zip'));
+  }
+
+  notify(25, '가상환경(venv) 생성 중...');
   await run(base, [...pre, '-m', 'venv', 'venv'], root);
-  // cu124 빌드는 GTX 10 시리즈(Pascal)를 지원합니다.
-  // 빌드 도구(flit_core 등)는 PyTorch 저장소에 없으므로 PyPI에서 먼저 받고, 보조 저장소로도 열어 둡니다.
-  await run(py, ['-m', 'pip', 'install', '--upgrade', 'pip', 'setuptools', 'wheel', 'flit_core'], root);
-  await run(py, ['-m', 'pip', 'install', 'torch==2.6.0+cu124', 'torchvision==0.21.0+cu124', '--index-url', 'https://download.pytorch.org/whl/cu124', '--extra-index-url', 'https://pypi.org/simple'], root);
-  await run(py, ['-m', 'pip', 'install', '-r', 'requirements.txt', 'onnx', 'onnxruntime'], src);
+
+  notify(35, '기본 빌드 도구 설치 중...');
+  // flit_core 버전 충돌 방지: 안전한 버전 고정 및 바이너리 우선 설치
+  await run(py, ['-m', 'pip', 'install', '--upgrade', 'pip<25', 'setuptools<76', 'wheel', 'flit_core>=3.8,<3.11'], root);
+
+  notify(50, 'GPU 연산 엔진(PyTorch CUDA 12.4) 설치 중... (약 2.5GB)');
+  await run(py, ['-m', 'pip', 'install', 'torch==2.5.1+cu124', 'torchvision==0.20.1+cu124', '--index-url', 'https://pytorch.org', '--extra-index-url', 'https://pypi.org'], root);
+
+  notify(80, '화풍 학습 필수 패키지 설치 중...');
+  await run(py, ['-m', 'pip', 'install', '--prefer-binary', '-r', 'requirements.txt', 'onnx', 'onnxruntime'], src);
+
   fs.writeFileSync(mark, '');
+  notify(100, '작가 화풍 학습 엔진 설치 완료!');
   return { src, py };
 }
 
@@ -81,11 +100,10 @@ async function train({ steps, kind, focus, grow }, id) {
   const py_dir = app.isPackaged ? path.join(process.resourcesPath, 'python') : path.join(__dirname, '..', 'python');
   Object.assign(job, { step: 1, message: `1단계: 원고 분할·리사이징 (VRAM ${vram ? Math.round(vram / 1024) + 'GB' : '감지 실패'}, ${res}px)` });
   await run(py, [path.join(py_dir, 'lora_prep.py'), path.join(work, 'raw'), img, String(res), kind === 'manga' ? '1' : '0'], work);
-  await fetch('http://127.0.0.1:8188/free', { method: 'POST', body: JSON.stringify({ unload_models: true, free_memory: true }) }).catch(() => {});
+  await fetch('http://127.0.0', { method: 'POST', body: JSON.stringify({ unload_models: true, free_memory: true }) }).catch(() => {});
 
   Object.assign(job, { step: 2, message: '2단계: AI 화풍 특징 태깅' });
   await run(py, [path.join('finetune', 'tag_images_by_wd14_tagger.py'), img, '--onnx', '--repo_id', 'SmilingWolf/wd-v1-4-convnextv2-tagger-v2', '--batch_size', '1', '--caption_extension', '.txt', '--thresh', '0.35'], src);
-  // 캡션 순서: 트리거 → 집중 포인트 → 화풍 유형 → 자동 태그
   const trigger = grow?.trigger ?? id;
   const points = [grow?.focus, focus].filter(Boolean).join(', ');
   const first = focus && !xl ? focus.split(",").map((t) => `(${t.trim()}:1.2)`).join(", ") : focus;
@@ -107,7 +125,6 @@ async function train({ steps, kind, focus, grow }, id) {
     if (!fs.existsSync(prev)) throw new Error(`기존 화풍 파일이 없습니다: ${grow.file}`);
     args.push('--network_weights', prev, '--dim_from_weights');
   }
-  // 가중 캡션은 SDXL의 텍스트 인코더 캐시와 함께 쓸 수 없어 SD1.5에만 적용합니다.
   if (focus && !xl) args.push('--weighted_captions');
   await run(py, args, src, (t) => {
     const m = [...t.matchAll(/steps:.*?(\d+)\/(\d+) \[[\d:]+<([\d:]+)/g)].pop();
@@ -117,7 +134,7 @@ async function train({ steps, kind, focus, grow }, id) {
   return { file: `${id}.safetensors`, trigger, base, focus: points };
 }
 
-exports.prepare = () => (job.phase !== 'running' && (stopped = false), setup(path.join(app.getPath('userData'), 'lora')));
+exports.prepare = (report) => (job.phase !== 'running' && (stopped = false), setup(path.join(app.getPath('userData'), 'lora'), report));
 ipcMain.handle('tp:loraBegin', async () => {
   await require('./engines.cjs').assertOn('lora');
   if (job.phase === 'running') throw new Error('이미 학습 중입니다.');
