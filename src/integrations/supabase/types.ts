@@ -31,21 +31,30 @@ export type Database = {
         Row: {
           device: string
           engine_health: NonNullable<Json>
+          gpu: string | null
           last_seen: string
           license_id: string | null
+          pc_name: string | null
+          win_user: string | null
         }
         ComputedFields: never
         Insert: {
           device: string
           engine_health?: NonNullable<Json>
+          gpu?: string | null
           last_seen?: string
           license_id?: string | null
+          pc_name?: string | null
+          win_user?: string | null
         }
         Update: {
           device?: string
           engine_health?: NonNullable<Json>
+          gpu?: string | null
           last_seen?: string
           license_id?: string | null
+          pc_name?: string | null
+          win_user?: string | null
         }
         Relationships: [
           {
@@ -262,6 +271,10 @@ export type Database = {
             Args: { p_code: string; p_id: string; p_uuid?: string }
             Returns: boolean
           }
+      report_device: {
+        Args: { p_device: string; p_gpu: string; p_pc: string; p_user: string }
+        Returns: boolean
+      }
     }
     Enums: {
       [_ in never]: never
