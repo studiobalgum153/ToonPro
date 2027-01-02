@@ -99,7 +99,7 @@ export async function speak(raw: string, onNote: Note = () => {}) {
     player = ctx;
     let at = 0;
     // 문장 단위로 만들어 첫 문장부터 바로 들려줍니다.
-    for (const line of text.match(/[^.!?]+[.!?]*/g) ?? [text]) {
+    for (const line of text.split(/(?<=[.!?])\s+/)) {
       if (!line.trim()) continue;
       const out = await engine(`<ko>${line.trim()}</ko>`, { speaker_embeddings: voice, num_inference_steps: 5, speed: 1.15 / tone });
       if (mine !== turn) return;
