@@ -4,7 +4,7 @@ import { FloatWindow } from './FloatWindow';
 import { loadRules, saveRules } from './ruleAssembler';
 import { useStudio } from './store';
 import { GUIDE } from './tooniGuide';
-import { hush, record, speak } from './voice';
+import { VOICES, getTone, getVoice, hush, record, setTone, setVoice, speak } from './voice';
 import tooniImg from './tooni.png';
 
 type Msg = { role: 'user' | 'assistant'; content: string };
@@ -99,6 +99,9 @@ export function StageChat({ stage, stageName }: { stage: number; stageName: stri
   };
 
   const [voiceOn, setVoiceOn] = useState(() => { try { return localStorage.getItem('tp.tooni.voice') !== '0'; } catch { return true; } });
+  const [voiceId, setVoiceId] = useState(getVoice);
+  const [tone, setToneState] = useState(getTone);
+  const hear = () => void speak('안녕! 나는 투니야. 오늘은 무슨 장면을 그려 볼까?', setNote);
   const [mic, setMic] = useState<'off' | 'on' | 'work'>('off');
   const rec = useRef<Awaited<ReturnType<typeof record>> | null>(null);
   const limit = useRef(0);
@@ -164,7 +167,7 @@ export function StageChat({ stage, stageName }: { stage: number; stageName: stri
       answer = answer.split('\n').filter((line) => !HAN.test(line)).join('\n').trim();
       if (!answer) throw new Error('글 엔진이 빈 답을 보냈습니다.');
       keep(k, [...next, { role: 'assistant', content: answer }]);
-      if (voiceOn && openRef.current) speak(answer);
+      if (voiceOn && openRef.current) void speak(answer, setNote);
     } catch (e) {
       setText(q); keep(k, list);
       setNote((e as Error).name === 'AbortError' ? '중단했습니다.' : e instanceof TypeError ? '글 엔진(Ollama)에 연결할 수 없습니다.' : (e as Error).message);
@@ -221,6 +224,15 @@ export function StageChat({ stage, stageName }: { stage: number; stageName: stri
           {img !== tooniImg && <button type="button" className="tp-chip" onClick={resetImg}>기본으로</button>}
           <input ref={file} type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden
             onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void changeImg(f); }} />
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <select aria-label="투니 목소리" className="rounded border bg-card p-1" value={voiceId} onChange={(e) => { setVoice(e.target.value); setVoiceId(e.target.value); hear(); }}>
+            {VOICES.map((v) => <option key={v} value={v}>목소리 {v}</option>)}
+          </select>
+          <label className="flex items-center gap-1">어린 느낌
+            <input type="range" min="1" max="1.4" step="0.05" value={tone} onChange={(e) => { const v = Number(e.target.value); setTone(v); setToneState(v); }} />
+          </label>
+          <button type="button" className="tp-chip" onClick={hear}>▶ 들어보기</button>
         </div>
         <div className="flex-1 space-y-2 overflow-y-auto">
           {!list.length && <p>이 단계에서 원하는 것을 편하게 말씀해 주세요.</p>}
