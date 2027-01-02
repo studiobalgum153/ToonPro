@@ -1,5 +1,7 @@
 // 콘텐츠 모드 관리와 상단 MODE 캡슐
-import { useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { createPortal } from 'react-dom';
+import { useStates } from './engineGate';
 import { FLOW } from './studio';
 import { MODES } from './Shell';
 import { store } from './configStore';
@@ -27,15 +29,40 @@ const make = () => {
 let made: ReturnType<typeof make> | undefined;
 export const modeStore = () => (made ??= make());
 
-export function ModeCapsule({ mode, editing, onPick, onEdit }: { mode: string; editing: boolean; onPick: () => void; onEdit: () => void }) {
-  const cur = modeStore().use().find((m) => m.id === mode);
+type Box = { top: number; right: number; width: number };
+export function ModeCapsule({ mode, editing, picking, setMode, onPick, onClose, onEdit }: { mode: string; editing: boolean; picking: boolean; setMode: (m: string) => void; onPick: () => void; onClose: () => void; onEdit: () => void }) {
+  const modes = modeStore().use();
+  const cur = modes.find((m) => m.id === mode);
+  const gate = useStates();
+  const root = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const [at, setAt] = useState<Box>();
+  // 저장 버튼 왼쪽의 빈 자리에 맞춥니다. 자리가 좁으면 탭 위로 겹쳐 넓힙니다.
+  useEffect(() => {
+    if (!picking) return;
+    const place = () => {
+      const save = document.querySelector('.clip-save')?.getBoundingClientRect();
+      const me = root.current!.getBoundingClientRect();
+      const edge = save?.left ? save.left - 6 : me.right;
+      const used = save?.left ? document.querySelector('.clip-save')!.previousElementSibling?.getBoundingClientRect().right ?? 0 : 0;
+      setAt({ top: me.bottom + 4, right: innerWidth - edge, width: Math.min(edge - 8, Math.max(420, edge - used - 6)) });
+    };
+    const out = (e: Event) => { const n = e.target as Node; if (!root.current?.contains(n) && !panel.current?.contains(n) && !(n as Element).closest?.('.tp-win,.tp-float')) onClose(); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    place(); addEventListener('resize', place); addEventListener('pointerdown', out); addEventListener('keydown', esc);
+    return () => { removeEventListener('resize', place); removeEventListener('pointerdown', out); removeEventListener('keydown', esc); };
+  }, [picking, onClose]);
   const [menu, setMenu] = useState(false);
   const [win, setWin] = useState<'' | 'mode' | 'preset'>('');
   const open = (w: 'mode' | 'preset') => { setWin(w); setMenu(false); };
-  return <div className={'tp-card tp-mode ' + (editing ? 'edit' : '')} style={{ '--mode': cur?.color ?? '#64748b' } as CSSProperties}>
+  return <div ref={root} className={'tp-card tp-mode ' + (editing ? 'edit' : '')} style={{ '--mode': cur?.color ?? '#64748b' } as CSSProperties}>
     <button type="button" className="tp-gear" aria-label="관리" aria-expanded={menu} onClick={() => setMenu(!menu)}>⚙️<small>관리</small></button>
-    <button type="button" className="tp-mode-main" title="클릭: 분야 선택 · 더블클릭: 편집 모드" onClick={(e) => { if (e.detail < 2) onPick(); }} onDoubleClick={() => { onPick(); onEdit(); }}>
+    <button type="button" className="tp-mode-main" title="클릭: 분야 선택 · 더블클릭: 편집 모드" aria-expanded={picking} onClick={(e) => { if (e.detail < 2) onPick(); }} onDoubleClick={() => { onPick(); onEdit(); }}>
       <i aria-hidden>{cur?.icon ?? '✨'}</i><span><small>{editing ? 'MODE · 편집 중' : 'MODE'}</small><b>{label(mode)} ▾</b></span></button>
+    {picking && at && createPortal(<div ref={panel} className="tp-glass tp-mode-pick" aria-label="콘텐츠 분야" style={at}>
+      {modes.filter((c) => c.on && (c.id !== '애니메이션' || gate['motion'] !== 'hidden')).map((c) => <button type="button" key={c.id} className={'tp-chip ' + (c.id === mode ? 'on' : '')} style={{ borderColor: c.color }} onClick={() => { setMode(c.id); onClose(); }}>{c.icon} {label(c.id)}</button>)}
+      <ModeQuickLinks />
+    </div>, document.querySelector('.tp-shell') ?? document.body)}
     {menu && <div className="tp-glass tp-mode-menu">
       <button type="button" onClick={() => open('mode')}>🎛️ 콘텐츠 종류·형식 관리</button>
       <button type="button" onClick={() => open('preset')}>✨ 전체 프리셋 관리</button>

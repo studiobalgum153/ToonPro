@@ -27,7 +27,7 @@ import { PanelButton } from './PanelTool';
 import { ImportSheet } from './ImportSheet';
 import { ImageFx, Timeline, VoiceBar, KeyPreset } from './ProTools';
 import { AdvanceBar, LineWidth, HomeMenu, TextStage, ArtStage } from './Pipeline';
-import { Clock, EngineLed, StageBar, Splitter, useSaved } from './Shell';
+import { Clock, EngineLed, StageBar, Splitter, HeadSplit, useSaved } from './Shell';
 import { OllamaLight } from './ollama';
 import { TabBar } from './TabBar';
 import { ThemeButton } from './ThemeButton';
@@ -80,7 +80,8 @@ function Workbench(){const s=useStudio();const [stage,setStage]=useState(0);cons
  const importFile=async(f:File)=>{if(!s.cut)return;if(/\.(png|jpe?g|webp)$/i.test(f.name)){const r=new FileReader();r.onload=()=>dispatchEvent(new CustomEvent('insert-image',{detail:r.result}));r.readAsDataURL(f);return}setBusy(true);try{const items=await readPsdFile(f);const added=importedToNodes(f.name,items);for(const [id,c] of added.canvases){s.layers.set(id,c);s.touch(s.cut.id,id)}s.updateCut('PSD 가져오기',s.cut.id,c=>({...c,nodes:[...c.nodes,...added.nodes]}));toast.success('새 대상에 레이어를 가져왔습니다.')}catch(e){toast.error(e instanceof Error?e.message:'가져오기에 실패했습니다.')}finally{setBusy(false)}};
  
  const [mode,setMode]=useSaved('tp.mode','웹툰');modeStore().use();const [picking,setPicking]=useState(false);const [editing,setEditing]=useState(false);const clickT=useRef(0);
- const [w,setW]=useSaved('tp.widths',{p:200,t:220,r:270});const [swapped,setSwapped]=useSaved('tp.swap',false);const [rtab,setRtab]=useState(0);const L=usePrefs();
+ const [w,setW]=useSaved<{p:number;t:number;r:number;j?:number;s?:number}>('tp.widths',{p:200,t:220,r:270});
+ const closePick=useCallback(()=>setPicking(false),[]);const [swapped,setSwapped]=useSaved('tp.swap',false);const [rtab,setRtab]=useState(0);const L=usePrefs();
  useEffect(()=>{const swap=()=>setSwapped(v=>!v),reset=()=>{setSwapped(false);setW({p:200,t:220,r:270})};addEventListener('tp-swap',swap);addEventListener('tp-layout-reset',reset);return()=>{removeEventListener('tp-swap',swap);removeEventListener('tp-layout-reset',reset)}},[]);const [menu,setMenu]=useState(false);
  useEffect(()=>{const k=(e:KeyboardEvent)=>{if(e.key!=='Tab'||e.shiftKey||(e.target as HTMLElement).closest('input,select,textarea,button,[role=dialog]'))return;e.preventDefault();s.setFocus(v=>!v)};addEventListener('keydown',k);return()=>removeEventListener('keydown',k)},[s.setFocus]);
  useEffect(()=>{const c=codes(mode);if(!c.includes(stage))goStage(c[0]!)},[mode]);
@@ -98,10 +99,11 @@ function Workbench(){const s=useStudio();const [stage,setStage]=useState(0);cons
  return <div className={'tp-shell '+(s.focus?'focus':'')}>
  <TaskBar/>
  <header className="tp-top"><AdminGate><h1>Toon<em>Pro</em> <small>v3.2</small></h1></AdminGate><Clock/><div className="tp-top-tools"><ThemeButton/><EngineLed/></div></header>
- <div className="tp-head" style={{'--right':w.r+'px'} as CSSProperties}>
+ <div className="tp-head" style={{'--right':w.r+'px','--proj':(w.j??200)+'px',...(w.s?{'--stages':w.s+'px'}:{})} as CSSProperties}>
   <ProjectMenu mode={mode}/>
-  <StageBar mode={mode} setMode={setMode} stage={stage} goStage={goStage} picking={picking} editing={editing} closePick={()=>setPicking(false)}/>
-  <ModeCapsule mode={mode} editing={editing} onPick={()=>setPicking(v=>!v)} onEdit={()=>setEditing(v=>!v)}/>
+  <HeadSplit label="프로젝트 버튼 폭 조절" set={n=>setW(v=>({...v,j:n}))}/>
+  <StageBar mode={mode} stage={stage} goStage={goStage} editing={editing} setStagesWidth={n=>setW(v=>({...v,s:n}))}/>
+  <ModeCapsule mode={mode} editing={editing} picking={picking} setMode={setMode} onClose={closePick} onPick={()=>setPicking(v=>!v)} onEdit={()=>setEditing(v=>!v)}/>
  </div>
  <div className="tp-strip"><TabBar onTabs={onTabs}/></div>
  <div className="tp-main">

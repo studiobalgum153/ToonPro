@@ -8,7 +8,7 @@ import { FloatWindow } from './FloatWindow';
 import { RecipeChips } from './aiSystems';
 import { FLOW, modeLabel, stepName, Presets } from './studio';
 import './shell.css';
-import { label, modeStore, ModeQuickLinks } from './contentModes';
+import { rpc } from './bridge';
 
 export function useSaved<T>(key: string, base: T) {
   const [v, set] = useState<T>(() => { try { return JSON.parse(localStorage.getItem(key) ?? 'null') ?? base; } catch { return base; } });
@@ -34,7 +34,7 @@ export function Modal({ title, onClose, children, open = true }: { title: string
 
 interface Extra { id: string; name: string; url: string }
 type Light = 'green' | 'yellow' | 'red' | 'off';
-interface Row { id: string; name: string; url: string; state: Light; note: string; extra?: boolean }
+interface Row { id: string; name: string; url: string; state: Light; note: string; extra?: boolean; plug?: boolean }
 const SAY = { green: '정상연동', yellow: '준비중', red: '연결안됨', off: '꺼짐' };
 const get = (url: string, init?: RequestInit) => fetch(url, { signal: AbortSignal.timeout(3000), ...init }).then((r) => r.type === 'opaque' || r.ok, () => false);
 /** 응답은 있는데 접속이 거절되면(CORS) 노란불로 구분합니다. */
@@ -76,6 +76,13 @@ export function EngineLed() {
   const [form, setForm] = useState({ name: '', url: '' });
   const [busy, setBusy] = useState('');
   const [tick, setTick] = useState(0);
+  // 사용이 허용된 추가 엔진(애니메이션·학습 등)
+  const gate = useStates();
+  const [plugs, setPlugs] = useState<{ id: string; name: string; unlocked: boolean; installed: boolean; on: boolean }[]>([]);
+  useEffect(() => {
+    const load = () => void rpc('engineList').then(setPlugs, () => setPlugs([]));
+    load(); const t = setInterval(load, 10000); return () => clearInterval(t);
+  }, []);
   useEffect(() => {
     let live = true;
     const check = async () => {
@@ -88,26 +95,29 @@ export function EngineLed() {
         row('sound', '사운드 엔진 (TTS/오디오)', soundUrl || '자동 감지', () => sound(soundUrl)),
         ...list.map((e) => row(e.id, e.name, e.url, async () => ({ state: (await get(e.url, { mode: 'no-cors' })) ? 'green' : 'red' }), true)),
       ]);
-      if (live) setRows(next);
+      const image = next[1]!.state;
+      const more: Row[] = plugs.filter((e) => e.unlocked && gate[e.id] !== 'hidden').map((e) => ({ id: e.id, name: e.name, url: '추가 엔진', plug: true,
+        state: !e.on ? 'off' : !e.installed ? 'red' : e.id === 'motion' && image !== 'green' ? 'yellow' : 'green', note: e.installed ? '' : '아직 설치되지 않았습니다.' }));
+      if (live) setRows([...next.slice(0, 3), ...more, ...next.slice(3)]);
     };
     void check();
     const t = setInterval(check, 5000);
     return () => { live = false; clearInterval(t); };
-  }, [list, tick, soundUrl, off]);
+  }, [list, tick, soundUrl, off, plugs, gate]);
   const retry = async (id: string) => {
     setBusy(id);
     try { if (id === 'image') await window.tp?.restart(); } catch { /* 상태 표시로 알립니다 */ }
     setBusy(''); setTick((v) => v + 1);
   };
   return <>
-    <button className="tp-led" aria-label="엔진 세팅 열기" onClick={() => setOpen(true)}>{rows.map((r) => <span key={r.id} title={`${r.name}: ${SAY[r.state]}`}><i className={r.state} /></span>)}</button>
+    <button className="tp-led" aria-label="엔진 세팅 열기" onClick={() => setOpen(true)}>{rows.slice(0, 6).map((r) => <span key={r.id} title={`[${r.name}: ${r.state === 'green' ? '정상 작동 중' : SAY[r.state]}]`}><i className={r.state} /></span>)}</button>
     <Modal open={open} title="엔진 세팅" onClose={() => setOpen(false)}>
       {rows.map((r) => <div key={r.id}>
         <div className="tp-row"><i className={r.state} title={SAY[r.state]} /><b>{r.name}</b><small>{r.url}</small>
-          {r.state !== 'green' && r.state !== 'off' && <button className="tp-chip" disabled={busy === r.id} onClick={() => void retry(r.id)}>{r.id === 'image' && window.tp ? '실행 / 재연결' : '재연결'}</button>}
+          {!r.plug && r.state !== 'green' && r.state !== 'off' && <button className="tp-chip" disabled={busy === r.id} onClick={() => void retry(r.id)}>{r.id === 'image' && window.tp ? '실행 / 재연결' : '재연결'}</button>}
           {r.id === 'image' && r.state === 'red' && window.tp && <button className="tp-chip" onClick={() => void window.tp!.connect().then(() => setTick((v) => v + 1), (e) => alert(e.message))}>폴더 연결</button>}
           {r.extra && <button className="tp-chip" onClick={() => setList(list.filter((x) => x.id !== r.id))}>삭제</button>}
-          <button role="switch" aria-checked={!off[r.id]} aria-label={`${r.name} 사용`} className="tp-switch" onClick={() => toggle(r.id)}><span>{off[r.id] ? 'OFF' : 'ON'}</span></button>
+          {!r.plug && <button role="switch" aria-checked={!off[r.id]} aria-label={`${r.name} 사용`} className="tp-switch" onClick={() => toggle(r.id)}><span>{off[r.id] ? 'OFF' : 'ON'}</span></button>}
         </div>
         {r.id === 'sound' && <input className="tp-input" key={soundUrl} defaultValue={soundUrl} aria-label="사운드 엔진 주소" placeholder="주소 URL · 비우면 자동 감지 (Enter)" onKeyDown={(e) => { if (e.key === 'Enter') { const v = e.currentTarget.value.trim(); if (!v || /^https?:\/\//.test(v)) { setSoundUrl(v); setTick((n) => n + 1); } } }} />}
         {r.note && <small style={{ display: 'block', wordBreak: 'break-all' }}>{r.note}</small>}
@@ -134,7 +144,19 @@ const BASE: Item[][] = [
   [item('컬러', ['셀 채색', '수채', '흑백'])], [item('말풍선', ['기본', '외침', '생각'])],
 ];
 
-export function StageBar({ mode, setMode, stage, goStage, picking, editing, closePick }: { mode: string; setMode: (m: string) => void; stage: number; goStage: (i: number) => void; picking: boolean; editing: boolean; closePick: () => void }) {
+/** 상단 조절 바: 왼쪽 칸의 폭을 드래그(또는 ←→ 키)로 바꿉니다. */
+export function HeadSplit({ set, label }: { set: (w: number) => void; label: string }) {
+  const start = useRef<{ x: number; w: number } | null>(null);
+  const width = (el: Element) => (el.previousElementSibling as HTMLElement).offsetWidth;
+  const clamp = (w: number) => Math.round(Math.min(innerWidth * 0.5, Math.max(120, w)));
+  return <div className="tp-split" role="separator" aria-orientation="vertical" aria-label={label} tabIndex={0}
+    onPointerDown={(e) => { start.current = { x: e.clientX, w: width(e.currentTarget) }; e.currentTarget.setPointerCapture(e.pointerId); }}
+    onPointerMove={(e) => { const a = start.current; if (a) set(clamp(a.w + e.clientX - a.x)); }}
+    onPointerUp={() => { start.current = null; }} onPointerCancel={() => { start.current = null; }}
+    onKeyDown={(e) => { const d = e.key === 'ArrowLeft' ? -10 : e.key === 'ArrowRight' ? 10 : 0; if (d) { e.preventDefault(); set(clamp(width(e.currentTarget) + d)); } }} />;
+}
+
+export function StageBar({ mode, stage, goStage, editing, setStagesWidth }: { mode: string; stage: number; goStage: (i: number) => void; editing: boolean; setStagesWidth: (w: number) => void }) {
   const s = useStudio();
   const [all, setAll] = useSaved<Record<string, Item[]>>('tp.items', {});
   const key = `${mode}:${stage}`;
@@ -143,17 +165,14 @@ export function StageBar({ mode, setMode, stage, goStage, picking, editing, clos
   const [at, setAt] = useState({ left: 0, top: 0 });
   const [edit, setEdit] = useState<Item | null>(null);
   const put = (it: Item) => setAll({ ...all, [key]: items.some((x) => x.id === it.id) ? items.map((x) => (x.id === it.id ? it : x)) : [...items, it] });
-  const gate = useStates();
-  const modes = modeStore().use();
   return <>
     <div className="tp-card tp-stages"><nav aria-label="진행 단계">{FLOW[mode]!.map((x, i) => <button key={x.name} className={x.code === stage ? 'on' : ''} onClick={() => goStage(x.code)}>{x.name}{i < FLOW[mode]!.length - 1 && <em>→</em>}</button>)}</nav></div>
-    <div className="tp-card tp-items" aria-label={picking ? '콘텐츠 분야' : '단계별 설정'}>{picking
-      ? <><ModeQuickLinks />{modes.filter((c) => c.on && (c.id !== '애니메이션' || gate['motion'] !== 'hidden')).map((c) => <button key={c.id} className={'tp-chip ' + (c.id === mode ? 'on' : '')} style={{ borderColor: c.color }} onClick={() => { setMode(c.id); closePick(); }}>{c.icon} {label(c.id)}</button>)}</>
-      : <><Presets key={key} mode={mode} stage={stage} />{stage===2&&!editing&&<LineFix/>}{stage===3&&!editing&&<InkBar/>}{items.filter((i) => i.on || editing).map((it) => <span key={it.id}>
+    <HeadSplit set={setStagesWidth} label="진행순서와 프리셋 영역 폭 조절" />
+    <div className="tp-card tp-items" aria-label="단계별 설정"><><Presets key={key} mode={mode} stage={stage} />{stage===2&&!editing&&<LineFix/>}{stage===3&&!editing&&<InkBar/>}{items.filter((i) => i.on || editing).map((it) => <span key={it.id}>
       <button className={'tp-chip ' + (it.on ? '' : 'off')} onClick={(e) => { if (editing) return setEdit(it); const r = e.currentTarget.getBoundingClientRect(); setAt({ left: r.left, top: r.bottom + 4 }); setOpen(open === it.id ? '' : it.id); }}>{it.name}: {it.pick}</button>
       {open === it.id && !editing && <div className="tp-glass tp-drop" style={at}>{it.options.map((o) => <button key={o} onClick={() => { put({ ...it, pick: o }); if (PENS[o]) s.setPen(o); setOpen(''); }}>{o}</button>)}</div>}
     </span>)}
-      {editing && <button className="tp-chip" onClick={() => setEdit({ ...item('새 항목', ['기본']), id: crypto.randomUUID() })}>＋ 등록</button>}<RecipeChips/></>}</div>
+      {editing && <button className="tp-chip" onClick={() => setEdit({ ...item('새 항목', ['기본']), id: crypto.randomUUID() })}>＋ 등록</button>}<RecipeChips/></></div>
     {edit && <Modal title={`${mode} · ${stepName(mode, stage)} 항목 설정`} onClose={() => setEdit(null)}>
       <label>이름<input value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></label>
       <label>프리셋 (쉼표로 구분)<input value={edit.options.join(',')} onChange={(e) => setEdit({ ...edit, options: e.target.value.split(',') })} /></label>

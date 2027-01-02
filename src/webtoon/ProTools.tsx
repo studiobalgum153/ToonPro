@@ -90,12 +90,14 @@ export function VoiceBar() {
 const COMMON = { 'Ctrl+KeyZ': 'undo', 'Ctrl+Shift+KeyZ': 'redo', 'Ctrl+KeyS': 'save', BracketLeft: 'smaller', BracketRight: 'bigger', 'Ctrl+Equal': 'zoomIn', 'Ctrl+Minus': 'zoomOut', 'Ctrl+Digit0': 'resetView', 'Ctrl+KeyK': 'settings' };
 const PRESETS: Record<string, Record<string, string> | null> = {
   'ToonPro 통합': null,
-  클립스튜디오: { ...COMMON, KeyP: 'pencil', KeyB: 'brush', KeyE: 'eraser', KeyG: 'fill', KeyI: 'picker', KeyT: 'text', KeyM: 'lasso', KeyH: 'hand', 'Ctrl+KeyY': 'redo' },
-  포토샵: { ...COMMON, KeyB: 'brush', KeyN: 'pencil', KeyE: 'eraser', KeyG: 'fill', KeyI: 'picker', KeyT: 'text', KeyL: 'lasso', KeyH: 'hand', KeyC: 'cut' },
-  프리미어: { ...COMMON, KeyC: 'cut', KeyV: 'bubble', KeyT: 'text', KeyH: 'hand', Equal: 'zoomIn', Minus: 'zoomOut' },
+  '드로잉형': { ...COMMON, KeyP: 'pencil', KeyB: 'brush', KeyE: 'eraser', KeyG: 'fill', KeyI: 'picker', KeyT: 'text', KeyM: 'lasso', KeyH: 'hand', 'Ctrl+KeyY': 'redo' },
+  '리터치형': { ...COMMON, KeyB: 'brush', KeyN: 'pencil', KeyE: 'eraser', KeyG: 'fill', KeyI: 'picker', KeyT: 'text', KeyL: 'lasso', KeyH: 'hand', KeyC: 'cut' },
+  '컷 편집형': { ...COMMON, KeyC: 'cut', KeyV: 'bubble', KeyT: 'text', KeyH: 'hand', Equal: 'zoomIn', Minus: 'zoomOut' },
 };
 export function KeyPreset() {
   const [name, setName] = useSaved('tp.keypreset', 'ToonPro 통합');
+  // 예전에 저장한 이름은 새 이름으로 바꿉니다.
+  useEffect(() => { if (!(name in PRESETS)) setName(({ 클립스튜디오: '드로잉형', 포토샵: '리터치형', 프리미어: '컷 편집형' } as Record<string, string>)[name] ?? 'ToonPro 통합'); }, [name, setName]);
   return <select aria-label="단축키 프리셋" title="단축키 프리셋" value={name} onChange={(e) => {
     const map = PRESETS[e.target.value];
     if (map) localStorage.setItem('keys-v3', JSON.stringify(map)); else localStorage.removeItem('keys-v3');
