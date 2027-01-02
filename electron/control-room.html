@@ -225,22 +225,34 @@ function bnDraw(){
       const name=crypto.randomUUID()+'.'+f.type.split('/')[1];
       await must(db.storage.from('banners').upload(name,f));
       b.image=db.storage.from('banners').getPublicUrl(name).data.publicUrl;bnDraw()}});
-    row.append(el('label',{},el('input',{type:'checkbox',checked:b.on,onchange:(e)=>{b.on=e.target.checked}}),'활성'),
-      field('image','이미지 URL (https://)'),file,field('title','제목'),field('sub','부제'),field('link','클릭 링크 (https://)'),
-      btn('▲',()=>move(-1)),btn('▼',()=>move(1)),btn('삭제',()=>{bn.splice(i,1);bnDraw()}));
+    row.append(el('label',{},el('input',{type:'checkbox',role:'switch',checked:!!b.on,onchange:(e)=>{b.on=e.target.checked;bnDraw()}}),b.on?'노출 ON':'노출 OFF'),
+      field('image','이미지 URL (https://)'),file,field('title','배너 제목 / 문구'),field('sub','부제'),field('link','클릭 링크 (https://)'),
+      btn('▲',()=>move(-1)),btn('▼',()=>move(1)),...(i<3?[]:[btn('삭제',()=>{bn.splice(i,1);bnDraw()})]));
     return row;
   }));
 }
 q('bnLoad').onclick=async()=>{
   const {banner}=await must(db.from('settings').select('banner').eq('id',1).single());
-  bn=banner.items?.length?banner.items:(await must(db.rpc('default_banners'))).map((x)=>({...x}));q('bnOn').checked=!!banner.enabled;q('bnFx').value=banner.effect||'fade';q('bnMo').value=banner.motion||'none';q('bnSec').value=banner.seconds||5;
+  const saved=banner.items||[];bn=saved.map((x)=>({...x}));
+  if(bn.length<3){
+    const defs=await must(db.rpc('default_banners'));
+    // 저장된 배너가 없으면 기본 3종을 켜서, 일부만 있으면 빈 자리를 OFF로 채웁니다.
+    for(const d of defs){if(bn.length>=3)break;if(!bn.some((x)=>x.preset===d.preset))bn.push({...d,on:!saved.length})}
+    while(bn.length<3)bn.push({image:'',title:'',sub:'',link:'',on:false});
+  }
+  q('bnOn').checked=saved.length?!!banner.enabled:true;q('bnFx').value=banner.effect||'fade';q('bnMo').value=banner.motion||'none';q('bnSec').value=banner.seconds||5;
   q('bnPre').value=[3,5,8,10,15].includes(banner.seconds)?String(banner.seconds):'';
   q('bnSave').disabled=false;bnDraw();
 };
+document.querySelector('[data-tab="banner"]').addEventListener('click',()=>{if(q('bnSave').disabled)q('bnLoad').click()});
 q('bnPre').onchange=(e)=>{if(e.target.value)q('bnSec').value=e.target.value;else q('bnSec').focus()};
 q('bnSec').oninput=()=>{q('bnPre').value=''};
 q('bnAdd').onclick=()=>{bn.push({image:'',title:'',sub:'',link:'',on:true});bnDraw()};
 q('bnSave').onclick=async()=>{
+  for(const [i,b] of bn.entries())for(const [k,name] of [['image','이미지 URL'],['link','클릭 링크']]){
+    b[k]=(b[k]||'').trim();
+    if(b[k]&&!/^https?:\/\//i.test(b[k]))return alert((i+1)+'번 배너의 '+name+'은 https:// 로 시작해야 합니다.');
+  }
   const banner={enabled:q('bnOn').checked,effect:q('bnFx').value,motion:q('bnMo').value,seconds:Math.max(1,+q('bnSec').value||5),items:bn};
   await must(db.from('settings').update({banner}).eq('id',1));alert('배포했습니다.');
 };
