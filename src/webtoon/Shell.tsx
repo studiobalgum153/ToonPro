@@ -37,6 +37,8 @@ export function Modal({ title, onClose, children, open = true }: { title: string
 interface Extra { id: string; name: string; url: string }
 type Light = 'green' | 'yellow' | 'red' | 'off';
 interface Row { id: string; name: string; url: string; state: Light; note: string; extra?: boolean; plug?: boolean }
+/** 상단 6개 불 가운데 추가 엔진 자리(3·4·6번째)를 차지하는 엔진 */
+const SLOTS = ['motion', 'lora', 'ai', 'online'];
 const SAY = { green: '정상연동', yellow: '준비중', red: '연결안됨', off: '꺼짐' };
 const get = (url: string, init?: RequestInit) => fetch(url, { signal: AbortSignal.timeout(3000), ...init }).then((r) => r.type === 'opaque' || r.ok, () => false);
 /** 응답은 있는데 접속이 거절되면(CORS) 노란불로 구분합니다. */
@@ -98,15 +100,27 @@ export function EngineLed() {
         row('sound', '사운드 엔진 (TTS/오디오)', soundUrl || '자동 감지', () => sound(soundUrl)),
         ...list.map((e) => row(e.id, e.name, e.url, async () => ({ state: (await get(e.url, { mode: 'no-cors' })) ? 'green' : 'red' }), true)),
       ]);
-      const image = next[1]!.state;
-      const more: Row[] = plugs.filter((e) => e.unlocked && gate[e.id] !== 'hidden').map((e) => ({ id: e.id, name: e.name, url: '추가 엔진', plug: true,
-        state: !e.on ? 'off' : !e.installed ? 'red' : e.id === 'motion' && image !== 'green' ? 'yellow' : 'green', note: e.installed ? '' : '아직 설치되지 않았습니다.' }));
-      if (live) setRows([...next.slice(0, 3), ...more, ...next.slice(3)]);
+      const [text, picture_, snd, ...custom] = next as [Row, Row, Row, ...Row[]];
+      const image = picture_.state;
+      const usable = plugs.filter((e) => e.unlocked && gate[e.id] !== 'hidden');
+      const plugRow = (e: (typeof plugs)[number]): Row => ({ id: e.id, name: e.name, url: '추가 엔진', plug: true,
+        state: !e.on ? 'off' : !e.installed ? 'red' : e.id === 'motion' && image !== 'green' ? 'yellow' : 'green', note: e.installed ? '' : '아직 설치되지 않았습니다.' });
+      const fixed = (id: string, name: string): Row => {
+        const e = usable.find((x) => x.id === id);
+        return e ? plugRow(e) : { id, name, url: '추가 엔진', plug: true, state: 'off', note: '엔진 설치 도우미에서 설치하면 켜집니다.' };
+      };
+      // 6번째 불: 설치·승인 코드 없이 인터넷만 연결되어 있으면 항상 녹색입니다.
+      const online = navigator.onLine;
+      const hub: Row = { id: 'online', name: '온라인 AI 웹허브 (라이트)', url: '인터넷 연결', plug: true, state: online ? 'green' : 'red', note: online ? '' : '인터넷 연결이 끊겼습니다. 다시 연결되면 자동으로 켜집니다.' };
+      const more = usable.filter((e) => !SLOTS.includes(e.id)).map(plugRow);
+      // 왼쪽부터 글 → 그림 → 애니메이션 → LoRA → 오디오 → 온라인 AI 웹허브 순서로 고정합니다.
+      if (live) setRows([text, picture_, fixed('motion', '애니메이션 엔진 (AnimateDiff)'), fixed('lora', '작가 화풍 학습 (LoRA)'), snd, hub, ...more, ...custom]);
     };
     void check();
     const t = setInterval(check, 5000);
     return () => { live = false; clearInterval(t); };
   }, [list, tick, soundUrl, off, plugs, gate]);
+  useEffect(() => { const on = () => setTick((v) => v + 1); addEventListener('online', on); addEventListener('offline', on); return () => { removeEventListener('online', on); removeEventListener('offline', on); }; }, []);
   const retry = async (id: string) => {
     setBusy(id);
     try { if (id === 'image') await window.tp?.restart(); } catch { /* 상태 표시로 알립니다 */ }
@@ -119,6 +133,7 @@ export function EngineLed() {
         <div className="tp-row"><i className={r.state} title={SAY[r.state]} /><b>{r.name}</b><small>{r.url}</small>
           {!r.plug && r.state !== 'green' && r.state !== 'off' && <button className="tp-chip" disabled={busy === r.id} onClick={() => void retry(r.id)}>{r.id === 'image' && window.tp ? '실행 / 재연결' : '재연결'}</button>}
           {r.id === 'image' && r.state === 'red' && window.tp && <button className="tp-chip" onClick={() => void window.tp!.connect().then(() => setTick((v) => v + 1), (e) => alert(e.message))}>폴더 연결</button>}
+          {r.plug && r.id !== 'online' && r.state !== 'green' && <button className="tp-chip" onClick={() => dispatchEvent(new Event('tp-engine-setup'))}>설치 · 켜기</button>}
           {r.extra && <button className="tp-chip" onClick={() => setList(list.filter((x) => x.id !== r.id))}>삭제</button>}
           {!r.plug && <button role="switch" aria-checked={!off[r.id]} aria-label={`${r.name} 사용`} className="tp-switch" onClick={() => toggle(r.id)}><span>{off[r.id] ? 'OFF' : 'ON'}</span></button>}
         </div>

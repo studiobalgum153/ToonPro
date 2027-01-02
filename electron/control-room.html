@@ -63,7 +63,7 @@ function kpi(){
   const total=ENGINES.reduce((n,[id])=>n+(id.startsWith('comfyui')?0:size(id)),Math.max(size('comfyui'),size('comfyui_old')));
   $('kpi').replaceChildren(...[['전체 시리얼',stats[0]],['최근 10분 실행 PC',stats[1]],['정품 활성',stats[2]],['설치 총 용량(추정)',gb(total)]].map(([t,v])=>el('div',{className:'card'},t,el('b',{textContent:v}))));
 }
-const EN=[['ai','온라인AI'],['text','글'],['image','그림'],['lora','작가화풍 LoRA'],['tts','소리 TTS'],['motion','애니메이션']];
+const EN=[['text','글'],['image','그림'],['motion','애니메이션'],['lora','작가화풍 LoRA'],['tts','오디오 TTS'],['ai','온라인 AI 웹허브']];
 const BASE=['ai','text','image','tts']; // 따로 지정하지 않은 사용자의 기본 권한
 function leds(r){
   const mine=r.allowed_engines||BASE;

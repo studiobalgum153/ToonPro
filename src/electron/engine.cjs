@@ -87,8 +87,8 @@ ipcMain.handle('tp:connect', async () => {
   if (response === 2) return '';
   if (fs.existsSync(ENGINE)) {
     const link = fs.lstatSync(ENGINE).isSymbolicLink();
-    if (!link && fs.readdirSync(ENGINE).length) throw new Error('engine 폴더가 비어 있지 않습니다. 내용을 확인해 주세요.');
-    link ? fs.unlinkSync(ENGINE) : fs.rmdirSync(ENGINE);
+    // 파일이 있어도 거부하지 않습니다. 지우지 않고 이름만 바꿔 보관합니다.
+    if (link) fs.unlinkSync(ENGINE); else if (fs.readdirSync(ENGINE).length) fs.renameSync(ENGINE, `${ENGINE}.backup-${Date.now()}`); else fs.rmdirSync(ENGINE);
   }
   if (response === 0) fs.symlinkSync(src, ENGINE, 'junction');
   else await fs.promises.cp(src, ENGINE, { recursive: true });

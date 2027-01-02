@@ -152,7 +152,8 @@ module.exports = (ROOT, ENGINE, startEngine, startOllama) => {
       const disk = fs.statfsSync(ROOT);
       if (!has && disk.bavail * disk.bsize < 30e9) throw new Error('저장 공간이 30GB 이상 필요합니다.');
       if (!has) {
-        if (fs.existsSync(ENGINE) && fs.readdirSync(ENGINE).length) throw new Error(`${ENGINE} 폴더에 다른 파일이 있습니다.`);
+        // 다른 파일이 있어도 멈추지 않습니다. 지우지 않고 이름만 바꿔 보관한 뒤 설치합니다.
+        if (fs.existsSync(ENGINE) && fs.readdirSync(ENGINE).length) fs.renameSync(ENGINE, `${ENGINE}.backup-${Date.now()}`);
         // GTX 10 시리즈 이하는 별도 패키지가 필요합니다.
         const old = /GTX? ?(10[1-8]0|9\d0)/i.test(gpu);
         const pack = path.join(ROOT, 'comfyui.7z'), tool = path.join(ROOT, '7zr.exe');

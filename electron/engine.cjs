@@ -100,19 +100,11 @@ ipcMain.handle('tp:openEngine', () => { fs.mkdirSync(ENGINE, { recursive: true }
 ipcMain.handle('tp:connect', async () => {
   const picked = await dialog.showOpenDialog(BrowserWindow.getFocusedWindow(), { title: 'ComfyUI_windows_portable 폴더 선택', properties: ['openDirectory'] });
   if (picked.canceled) return '';
-  const src = picked.filePaths[0];
-  if (!fs.existsSync(path.join(src, 'run_nvidia_gpu.bat'))) throw new Error('run_nvidia_gpu.bat이 있는 폴더를 골라 주세요.');
-  const { response } = await dialog.showMessageBox(BrowserWindow.getFocusedWindow(), { message: '어떻게 가져올까요?', detail: '연결: 바로 끝나고 용량을 쓰지 않습니다. 원본 폴더를 옮기면 다시 연결해야 합니다.\n복사: 오래 걸리지만 ToonPro 폴더째 옮길 수 있습니다.', buttons: ['연결', '복사', '취소'], cancelId: 2 });
-  if (response === 2) return '';
-  if (fs.existsSync(ENGINE)) {
-    const link = fs.lstatSync(ENGINE).isSymbolicLink();
-    if (!link && fs.readdirSync(ENGINE).length) throw new Error('engine 폴더가 비어 있지 않습니다. 내용을 확인해 주세요.');
-    link ? fs.unlinkSync(ENGINE) : fs.rmdirSync(ENGINE);
-  }
-  if (response === 0) fs.symlinkSync(src, ENGINE, 'junction');
-  else await fs.promises.cp(src, ENGINE, { recursive: true });
+  // 파일이 들어 있는 폴더도 거부하지 않고 바로 등록·스캔해 연결합니다.
+  const done = require('./engine-link.cjs').link(picked.filePaths[0], ENGINE, ROOT);
   await startEngine();
-  return 'ok';
+  await startOllama();
+  return done.message;
 });
 ipcMain.handle('tp:works', () => fs.readdirSync(WORKS, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name));
 ipcMain.handle('tp:createWork', (_e, name) => {

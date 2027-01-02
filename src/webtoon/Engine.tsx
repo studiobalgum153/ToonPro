@@ -162,7 +162,7 @@ export function EngineBar({ work, stage }: { work: string; stage: number }) {
           <ExtraEngines />
           <p className="text-xs">그림·글 엔진과 모델을 받습니다(20GB 이상). 저장 공간 40GB 이상, NVIDIA 그래픽카드가 필요합니다. 설치를 누르면 각 배포처의 사용 조건을 확인한 것으로 진행합니다.</p>
           <InstallProgress progress={progress} installing={installing} finished={finished} reconnecting={reconnecting} connected={status === 'connected'} />
-          <button className={btn + ' w-full'} disabled={installing} onClick={() => { setError(''); window.tp!.connect().then(check, (e) => setError(e.message)); }}>② 기존 폴더 직접 연결</button>
+          <button className={btn + ' w-full'} disabled={installing} onClick={() => { setError(''); window.tp!.connect().then((msg) => { if (msg) toast.success(msg === 'ok' ? '기존 폴더 연결 완료' : msg); return check(); }, (e) => setError(e.message)); }}>② 기존 폴더 직접 연결</button>
           {error && <p role="alert">{error}</p>}
         </> : <Source work={work} />}
       </div>}

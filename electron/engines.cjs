@@ -15,18 +15,19 @@ async function rpc(name, body) {
   if (!res.ok) throw new Error(`관제실 응답 ${res.status}`);
   return res.json();
 }
+// 온라인 AI 웹허브(라이트): 받을 파일도 승인 코드도 없이 항상 켜져 있습니다.
+const isHub = (id) => id === 'ai' || id === 'online';
 async function list() {
   const s = read();
   try { s.mine = await rpc('my_engines', { p_device: require('./license.cjs').deviceCode() }); } catch { /* 마지막 값 사용 */ }
   try { s.list = await rpc('list_engines', {}); save(s); } catch { /* 오프라인: 마지막 목록 사용 */ }
   // 핵심 파일이 이미 받아져 있으면 바로 '설치됨(ON)'으로 인식합니다.
   if (!busy && !s.installed.motion && coreReady()) { s.installed.motion = PACK.motion.v; s.on.motion = true; save(s); }
-  // 온라인 AI 웹허브(라이트)는 받을 파일이 없으므로 바로 설치됨(ON)입니다. 직접 끈 설정은 유지합니다.
-  if (!s.installed.ai && s.list.some((x) => x.id === 'ai')) { s.installed.ai = true; s.on.ai ??= true; save(s); }
-  return s.list.filter((e) => !['text', 'image', 'audio'].includes(e.id)).map((e) => ({ ...e, unlocked: !e.locked || !!s.codes[e.id] || !!s.mine?.includes(e.id), granted: !!s.mine?.includes(e.id), installed: !!s.installed[e.id], on: !!s.on[e.id] }));
+  return s.list.filter((e) => !['text', 'image', 'audio'].includes(e.id)).map((e) => ({ ...e, unlocked: isHub(e.id) || !e.locked || !!s.codes[e.id] || !!s.mine?.includes(e.id), granted: !!s.mine?.includes(e.id), installed: isHub(e.id) || !!s.installed[e.id], on: isHub(e.id) || !!s.on[e.id], picked: !!s.pick?.includes(e.id) }));
 }
 async function allowed(id) {
   const e = (await list()).find((x) => x.id === id);
+  if (isHub(id)) return e ?? { id, name: '온라인 AI 웹허브 (라이트)' };
   if (!e) throw new Error('제작자가 공개하지 않은 엔진입니다.');
   if (e.locked && !e.granted && (await rpc('verify_engine_code', { p_engine: id, p_code: read().codes[id] ?? '', p_device: require('./license.cjs').deviceCode() })) !== 'ok') throw new Error('승인 코드를 입력해 주세요.');
   return e;
@@ -50,7 +51,7 @@ const PACK = {
 const run = (cmd, args) => new Promise((ok, no) => execFile(cmd, args, { windowsHide: true, maxBuffer: 1 << 26 }, (e, _o, err) => (e ? no(new Error(String(err || e.message).slice(-400))) : ok())));
 
 async function install(id, report) {
-  if (id === 'ai') return; // 웹 서비스: 패키지 검사 없이 통과
+  if (isHub(id)) return; // 웹 서비스: 패키지 검사 없이 통과
   if (id === 'lora') return require('./lora.cjs').prepare();
   const pack = PACK[id];
   if (!pack) throw new Error('아직 설치 패키지가 지정되지 않은 엔진입니다.');
@@ -123,7 +124,10 @@ ipcMain.handle('tp:engineRedeem', async (_e, id, code) => {
   if (r !== 'ok') throw new Error(r === 'used' ? '이미 사용된 코드입니다.' : '승인 코드가 맞지 않습니다.');
   const s = read(); s.codes[id] = String(code).trim(); save(s);
 });
+// 설치 도우미에서 체크해 둔 추가 엔진을 PC에도 저장해, 창을 닫았다 열어도 유지합니다.
+ipcMain.handle('tp:enginePick', (_e, ids) => { const s = read(); s.pick = Array.isArray(ids) ? ids.map(String).slice(0, 50) : []; save(s); });
 ipcMain.handle('tp:engineToggle', async (_e, id, on) => {
+  if (isHub(id)) return; // 항상 ON
   if (on) await allowed(id);
   const s = read(); s.on[id] = !!on; save(s);
 });
@@ -133,6 +137,7 @@ ipcMain.handle('tp:engineInstall', async (e, ids) => {
   const send = (pct, message) => e.sender.send('tp:progress', { pct, message });
   try {
     for (const [i, id] of ids.entries()) {
+      if (isHub(id)) continue;
       const item = await allowed(id);
       if (id !== 'motion' && read().installed[id] === (PACK[id]?.v ?? true)) continue; // motion은 빠진 파일만 채웁니다.
       const report = (p, label) => send(Math.floor((i * 100 + p) / ids.length), `${item.name}: ${label}`);
