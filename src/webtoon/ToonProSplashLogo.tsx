@@ -3,7 +3,6 @@ export function ToonProSplashLogo() {
     <div className="flex flex-col items-center justify-center gap-2.5 select-none">
       <svg width="112" height="56" viewBox="0 0 240 120" fill="none" xmlns="http://w3.org" style={{ overflow: 'visible' }}>
         <style>{`
-          /* 테두리 전체 길이 680px 기준: 선이 그려지는 속도와 펜촉 이동 좌표를 100% 일치시킴 */
           @keyframes drawBorder {
             0%, 10% { stroke-dashoffset: 680; }
             22% { stroke-dashoffset: 522; }
@@ -12,7 +11,6 @@ export function ToonProSplashLogo() {
             57% { stroke-dashoffset: 78; }
             62%, 100% { stroke-dashoffset: 0; }
           }
-          /* 펜촉 끝점(149, 110)이 정확히 선의 끝부분(164,114 -> 6,114 -> 6,6 -> 234,6 -> 234,114 -> 164,114)을 따라 이동 */
           @keyframes nibSequence {
             0% { transform: translate(0px, 0px) rotate(0deg); opacity: 0; filter: none; }
             8% { transform: translate(0px, 0px) rotate(0deg); opacity: 1; filter: drop-shadow(0 0 6px rgba(126, 113, 177, 0.85)); }
@@ -50,20 +48,16 @@ export function ToonProSplashLogo() {
         <line x1="48" y1="36" x2="48" y2="114" stroke="#7E71B1" strokeWidth="7" strokeLinecap="round" />
         <line x1="176" y1="6" x2="176" y2="114" stroke="#7E71B1" strokeWidth="7" strokeLinecap="round" />
 
-        {/* 2. 우측 PRO 기하학 블록 (작가님 초록색 도면과 100% 동일한 P - r - o) */}
-        {/* P 상단 둥근 고리 안쪽 가로 구멍 */}
+        {/* 2. 우측 PRO 기하학 블록 (P + 1겹 r + 깔끔한 o) */}
         <line x1="191" y1="21" x2="219" y2="21" stroke="#7E71B1" strokeWidth="5.5" strokeLinecap="round" />
-        {/* P 머리 아래 가로 분리선 (P 왼쪽 기둥은 열려 있음) */}
         <line x1="191" y1="37" x2="234" y2="37" stroke="#7E71B1" strokeWidth="6" strokeLinecap="round" />
-        {/* P 왼쪽 수직 기둥 */}
         <line x1="191" y1="37" x2="191" y2="114" stroke="#7E71B1" strokeWidth="6" strokeLinecap="round" />
 
-        {/* r 획 */}
-        <path d="M 203 114 V 51 H 234" stroke="#7E71B1" strokeWidth="5.5" strokeLinecap="round" strokeLinejoin="round" />
+        {/* r 획 (단 1겹으로 깔끔하게) */}
+        <path d="M 204 114 V 52 H 234" stroke="#7E71B1" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
 
-        {/* o 획: 위쪽 가로선(y=65) + 왼쪽 세로선(x=214) + 안쪽 세로 구멍 막대(x=223) */}
-        <path d="M 214 114 V 65 H 234" stroke="#7E71B1" strokeWidth="5.5" strokeLinecap="round" strokeLinejoin="round" />
-        <line x1="224" y1="79" x2="224" y2="99" stroke="#7E71B1" strokeWidth="4.5" strokeLinecap="round" />
+        {/* o 획 (r과 겹치지 않는 독립 사각 링) */}
+        <rect x="215" y="66" width="11" height="36" rx="1.5" stroke="#7E71B1" strokeWidth="4.5" />
 
         {/* 3. 빛(하이라이트) 없는 순수 단색 검은 눈동자 (OO) */}
         <ellipse cx="81" cy="75" rx="17" ry="23" fill="#FFFFFF" stroke="#7E71B1" strokeWidth="5.5" />
@@ -73,7 +67,7 @@ export function ToonProSplashLogo() {
           <ellipse cx="121" cy="75" rx="10" ry="13.5" fill="#1E1E22" />
         </g>
 
-        {/* 4. 펜촉 끝점을 따라 100% 일치하여 그려지는 외곽 사각 테두리 */}
+        {/* 4. 펜촉 끝점을 따라 그려지는 외곽 사각 테두리 */}
         <path
           className="tp-border"
           d="M 164 114 H 12 A 6 6 0 0 1 6 108 V 12 A 6 6 0 0 1 12 6 H 228 A 6 6 0 0 1 234 12 V 108 A 6 6 0 0 1 228 114 H 164"
