@@ -1,162 +1,169 @@
-// 추가 엔진: 관제실 목록, 승인 코드, 설치(이미 있으면 건너뜀), ON/OFF
-const { app, ipcMain } = require('electron');
-const fs = require('fs'), path = require('path'), { execFile } = require('child_process');
-const cfg = require('./toonpro.config.json');
-const { ENGINE } = require('./engine.cjs');
-const { download } = require('./installer.cjs');
+require('./gate.cjs');
+// 로컬 그림 엔진(ComfyUI) 실행·연결과 작품 소스 저장을 담당합니다.
+const { app, BrowserWindow, ipcMain, dialog, shell, nativeImage } = require('electron');
+const { spawn, spawnSync } = require('child_process');
+const fs = require('fs');
+const path = require('path');
 
-const file = () => path.join(app.getPath('userData'), 'engines.json');
-const read = () => { try { return JSON.parse(fs.readFileSync(file(), 'utf8')); } catch { return { codes: {}, on: {}, installed: {}, list: [] }; } };
-const save = (s) => fs.writeFileSync(file(), JSON.stringify(s));
-async function rpc(name, body) {
-  const res = await fetch(`${cfg.supabaseUrl}/rest/v1/rpc/${name}`, { method: 'POST', signal: AbortSignal.timeout(6000), body: JSON.stringify(body),
-    headers: { apikey: cfg.supabaseKey, Authorization: `Bearer ${cfg.supabaseKey}`, 'Content-Type': 'application/json' } });
-  if (res.status === 404) throw new Error('관제실 DB에 최신 SQL(v8·v9)이 아직 적용되지 않았습니다.');
-  if (!res.ok) throw new Error(`관제실 응답 ${res.status}`);
-  return res.json();
-}
-// 온라인 AI 웹허브(라이트): 받을 파일도 승인 코드도 없이 항상 켜져 있습니다.
-const isHub = (id) => id === 'ai' || id === 'online';
-async function list() {
-  const s = read();
-  try { s.mine = await rpc('my_engines', { p_device: require('./license.cjs').deviceCode() }); } catch { /* 마지막 값 사용 */ }
-  try { s.list = await rpc('list_engines', {}); save(s); } catch { /* 오프라인: 마지막 목록 사용 */ }
-  // 핵심 파일이 이미 받아져 있으면 바로 '설치됨(ON)'으로 인식합니다.
-  if (!busy && !s.installed.motion && coreReady()) { s.installed.motion = PACK.motion.v; s.on.motion = true; save(s); }
-  return s.list.filter((e) => !['text', 'image', 'audio'].includes(e.id)).map((e) => ({ ...e, unlocked: isHub(e.id) || !e.locked || !!s.codes[e.id] || !!s.mine?.includes(e.id), granted: !!s.mine?.includes(e.id), installed: isHub(e.id) || !!s.installed[e.id], on: isHub(e.id) || !!s.on[e.id], picked: !!s.pick?.includes(e.id) }));
-}
-async function allowed(id) {
-  const e = (await list()).find((x) => x.id === id);
-  if (isHub(id)) return e ?? { id, name: '온라인 AI 웹허브 (라이트)' };
-  if (!e) throw new Error('제작자가 공개하지 않은 엔진입니다.');
-  if (e.locked && !e.granted && (await rpc('verify_engine_code', { p_engine: id, p_code: read().codes[id] ?? '', p_device: require('./license.cjs').deviceCode() })) !== 'ok') throw new Error('승인 코드를 입력해 주세요.');
-  return e;
+// 코드를 새 버전으로 바꿔도 작품과 엔진 연결이 남도록 프로젝트 폴더 '옆'에 저장합니다.
+const ROOT = process.env.TOONPRO_HOME || (app.isPackaged ? 'C:\\ToonPro' : path.join(__dirname, '..', '..', 'ToonPro_data'));
+const ENGINE = path.join(ROOT, 'engine');
+const WORKS = path.join(ROOT, 'works');
+const URL_ = 'http://127.0.0.1:8188';
+let engine = null;
+let writer = null;
+
+// PC에 저장된 CUDA_VISIBLE_DEVICES 설정이 있어도 그림 엔진은 그래픽카드를 볼 수 있게 합니다.
+const gpuEnv = () => { const env = { ...process.env }; delete env.CUDA_VISIBLE_DEVICES; return env; };
+
+// 글 엔진(Ollama). 이미 켜져 있거나 설치되어 있지 않으면 아무것도 하지 않습니다.
+const OFF = path.join(ROOT, 'engine-off.json');
+const offList = () => { try { return JSON.parse(fs.readFileSync(OFF, 'utf8')); } catch { return {}; } };
+
+async function startOllama() {
+  if (writer || offList().text) return;
+  // 이미 켜진 글 엔진이 ToonPro의 접속을 거절하면(403) 끄고 다시 켭니다.
+  const status = await fetch('http://127.0.0.1:11434/api/version', { headers: { Origin: require('./web.cjs').ORIGIN }, signal: AbortSignal.timeout(1500) }).then((r) => r.status, () => 0);
+  if (status && status !== 403) return;
+  if (status === 403) spawnSync('taskkill', ['/f', '/im', 'ollama app.exe', '/im', 'ollama.exe'], { windowsHide: true });
+  const local = path.join(process.env.LOCALAPPDATA || '', 'Programs', 'Ollama', 'ollama.exe');
+  const env = { ...process.env, OLLAMA_ORIGINS: require('./web.cjs').ORIGIN };
+  // 그래픽 메모리 16GB 미만이면 글 엔진은 CPU로 돌려 그림 엔진에 양보합니다.
+  if (require('./profile.cjs')().vram < 16) env.CUDA_VISIBLE_DEVICES = '-1';
+  const models = path.join(ROOT, 'ollama', 'models');
+  if (fs.existsSync(models)) env.OLLAMA_MODELS = models;
+  writer = spawn(fs.existsSync(local) ? local : 'ollama', ['serve'], { env, windowsHide: true, stdio: 'ignore' });
+  writer.on('exit', () => { writer = null; });
+  writer.on('error', () => { writer = null; });
 }
 
-const HF = 'https://huggingface.co', GH = 'https://github.com';
-const PACK = {
-  motion: {
-    v: 3, ffmpeg: true, // 구성이 바뀌면 v를 올려 기존 설치에도 추가분을 받습니다.
-    nodes: ['Fannovel16/comfyui_controlnet_aux', 'Kosinkadink/ComfyUI-AnimateDiff-Evolved', 'Kosinkadink/ComfyUI-VideoHelperSuite', 'kijai/ComfyUI-LivePortraitKJ'],
-    models: [
-      [`${HF}/guoyww/animatediff/resolve/main/mm_sdxl_v10_beta.ckpt`, 'animatediff_models/mm_sdxl_v10_beta.ckpt'],
-      [`${HF}/xinsir/controlnet-openpose-sdxl-1.0/resolve/main/diffusion_pytorch_model.safetensors`, 'controlnet/controlnet-openpose-sdxl.safetensors'],
-      [`${HF}/diffusers/controlnet-depth-sdxl-1.0/resolve/main/diffusion_pytorch_model.fp16.safetensors`, 'controlnet/controlnet-depth-sdxl.safetensors'],
-      // LivePortrait 얼굴 립싱크 모델
-      ...['appearance_feature_extractor.safetensors', 'motion_extractor.safetensors', 'warping_module.safetensors', 'spade_generator.safetensors', 'stitching_retargeting_module.safetensors', 'landmark.onnx']
-        .map((f) => [`${HF}/Kijai/LivePortrait_safetensors/resolve/main/${f}`, `liveportrait/${f}`]),
-    ],
-  },
+const installed = () => ['run_nvidia_gpu.bat', 'python_embeded/python.exe', 'ComfyUI/main.py'].every((f) => fs.existsSync(path.join(ENGINE, f)));
+const alive = () => fetch(`${URL_}/system_stats`, { signal: AbortSignal.timeout(1500) }).then((r) => r.ok, () => false);
+
+async function startEngine() {
+  const origin = require('./web.cjs').ORIGIN;
+  if (offList().image || engine || !installed() || (await alive())) return;
+  // bat의 pause와 검은 창을 피하려고 python을 직접 실행합니다.
+  const log = fs.openSync(path.join(ROOT, 'engine.log'), 'w');
+  engine = spawn(path.join(ENGINE, 'python_embeded', 'python.exe'), ['-s', path.join('ComfyUI', 'main.py'), '--windows-standalone-build', '--disable-auto-launch', '--port', '8188', '--enable-cors-header', origin, ...require('./profile.cjs')().args], { cwd: ENGINE, env: gpuEnv(), windowsHide: true, stdio: ['ignore', log, log] });
+  engine.on('exit', () => { engine = null; });
+  engine.on('error', () => { engine = null; });
+}
+function stopEngine() {
+  if (engine) spawnSync('taskkill', ['/pid', String(engine.pid), '/T', '/F'], { windowsHide: true });
+  engine = null;
+  if (writer) spawnSync('taskkill', ['/pid', String(writer.pid), '/T', '/F'], { windowsHide: true });
+  writer = null;
+}
+
+const safe = (name) => {
+  const s = String(name).replace(/[<>:"/\\|?*\x00-\x1f]/g, '').replace(/[. ]+$/, '').trim();
+  if (!s) throw new Error('이름을 확인해 주세요.');
+  return s;
 };
-const run = (cmd, args) => new Promise((ok, no) => execFile(cmd, args, { windowsHide: true, maxBuffer: 1 << 26 }, (e, _o, err) => (e ? no(new Error(String(err || e.message).slice(-400))) : ok())));
-
-async function install(id, report) {
-  if (isHub(id)) return; // 웹 서비스: 패키지 검사 없이 통과
-  if (id === 'lora') return require('./lora.cjs').prepare(report);
-  const pack = PACK[id];
-  if (!pack) throw new Error('아직 설치 패키지가 지정되지 않은 엔진입니다.');
-  const py = path.join(ENGINE, 'python_embeded', 'python.exe');
-  if (!fs.existsSync(py)) throw new Error('기본 그림 엔진을 먼저 설치해 주세요.');
-  if (pack.ffmpeg) await require('./installer.cjs').ffmpeg((p) => report(p, 'FFmpeg'));
-  const total = pack.models.length + pack.nodes.length;
-  let n = 0;
-  const at = (label) => (p = 0) => report(Math.floor(((n + p / 100) / total) * 100), label);
-  for (const [url, to] of pack.models) {
-    at(to)();
-    const dest = path.join(ENGINE, 'ComfyUI', 'models', to);
-    // 완성된 파일만 이 이름으로 남으므로, 있으면 다시 받지 않습니다.
-    if (!fs.existsSync(dest)) {
-      try { await download(url, dest, at(to)); }
-      catch (err) { if (!optional(to)) throw err; console.warn('[선택 모듈 건너뜀]', to, err.message); }
-    }
-    n++;
-  }
-  const root = path.join(ENGINE, 'ComfyUI', 'custom_nodes');
-  for (const repo of pack.nodes) {
-    at(repo)();
-    const dir = path.join(root, `${repo.split('/')[1]}-main`), mark = path.join(dir, '.tp-ok');
-    if (!fs.existsSync(mark)) {
-      const opt = optional(repo), exec = opt ? runLimited : run;
-      try {
-        if (!(opt && fs.existsSync(path.join(dir, '__init__.py')))) {
-          const zip = path.join(root, `${repo.split('/')[1]}.zip`), url = `${GH}/${repo}/archive/refs/heads/main.zip`;
-          if (opt) {
-            const res = await fetch(url, { signal: AbortSignal.timeout(LIMIT) });
-            if (!res.ok) throw new Error(`다운로드 실패 ${res.status}`);
-            fs.mkdirSync(root, { recursive: true });
-            fs.writeFileSync(zip, Buffer.from(await res.arrayBuffer()));
-          } else await download(url, zip, at(repo));
-          await exec(path.join(process.env.SystemRoot, 'System32', 'tar.exe'), ['-xf', zip, '-C', root]);
-          fs.unlinkSync(zip);
-        }
-        const req = path.join(dir, 'requirements.txt');
-        if (fs.existsSync(req)) await exec(py, ['-m', 'pip', 'install', '--retries', '5', '-r', req]);
-        fs.writeFileSync(mark, '');
-      } catch (err) {
-        if (!opt) throw err;
-        console.warn('[선택 모듈 건너뜀]', repo, err.message);
-      }
-    }
-    n++;
-  }
-}
-
-let busy = false;
-// 립싱크(LivePortrait)는 보조 확장입니다. 지연·실패해도 설치를 멈추지 않습니다.
-const optional = (x) => /liveportrait/i.test(x);
-const LIMIT = 30000;
-/** 시간이 지나면 하위 프로세스까지 종료하고 바로 실패 처리합니다. */
-const runLimited = (cmd, args) => new Promise((ok, no) => {
-  const child = require('child_process').spawn(cmd, args, { windowsHide: true, stdio: 'ignore' });
-  const timer = setTimeout(() => { execFile('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true }, () => {}); no(new Error('30초 시간 초과')); }, LIMIT);
-  child.on('error', (err) => { clearTimeout(timer); no(err); });
-  child.on('exit', (code) => { clearTimeout(timer); code === 0 ? ok() : no(new Error(`${path.basename(cmd)} 종료 코드 ${code}`)); });
-});
-/** 핵심 모션 모듈(AnimateDiff·OpenPose 등)이 이미 모두 있는지 확인합니다. */
-function coreReady() {
-  const comfy = path.join(ENGINE, 'ComfyUI');
-  return PACK.motion.models.filter(([, to]) => !optional(to)).every(([, to]) => fs.existsSync(path.join(comfy, 'models', to)))
-    && PACK.motion.nodes.filter((r) => !optional(r)).every((r) => fs.existsSync(path.join(comfy, 'custom_nodes', `${r.split('/')[1]}-main`, '.tp-ok')));
-}
-ipcMain.handle('tp:engineList', list);
-ipcMain.handle('tp:engineRedeem', async (_e, id, code) => {
-  const r = await rpc('verify_engine_code', { p_engine: id, p_code: String(code).trim(), p_device: require('./license.cjs').deviceCode() });
-  if (r !== 'ok') throw new Error(r === 'used' ? '이미 사용된 코드입니다.' : '승인 코드가 맞지 않습니다.');
-  const s = read(); s.codes[id] = String(code).trim(); save(s);
-});
-// 설치 도우미에서 체크해 둔 추가 엔진을 PC에도 저장해, 창을 닫았다 열어도 유지합니다.
-ipcMain.handle('tp:enginePick', (_e, ids) => { const s = read(); s.pick = Array.isArray(ids) ? ids.map(String).slice(0, 50) : []; save(s); });
-ipcMain.handle('tp:engineToggle', async (_e, id, on) => {
-  if (isHub(id)) return; // 항상 ON
-  if (on) await allowed(id);
-  const s = read(); s.on[id] = !!on; save(s);
-});
-ipcMain.handle('tp:engineInstall', async (e, ids) => {
-  if (busy) throw new Error('이미 설치 중입니다.');
-  busy = true;
-  const send = (pct, message) => e.sender.send('tp:progress', { pct, message });
-  try {
-    for (const [i, id] of ids.entries()) {
-      if (isHub(id)) continue;
-      const item = await allowed(id);
-      if (id !== 'motion' && read().installed[id] === (PACK[id]?.v ?? true)) continue; // motion은 빠진 파일만 채웁니다.
-      const report = (p, label) => send(Math.floor((i * 100 + p) / ids.length), `${item.name}: ${label}`);
-      report(0, '설치 중');
-      try { await install(id, report); }
-      catch (err) { require('./heartbeat.cjs').note(id, err.message); throw err; }
-      const s = read(); s.installed[id] = PACK[id]?.v ?? true; s.on[id] = true; save(s);
-      require('./heartbeat.cjs').note(id, '');
-    }
-    send(100, '선택한 엔진 설치 완료. 그림 엔진을 다시 시작해 주세요.');
-  } finally { busy = false; }
-});
-require('./heartbeat.cjs');
-module.exports = {
-  /** 목록을 한 번도 받지 못한 PC(관제실 v5 적용 전)는 기존처럼 허용합니다. */
-  async assertOn(id) {
-    await list();
-    if (!read().list.length) return;
-    await allowed(id);
-    if (read().on[id] === false) throw new Error('엔진 세팅에서 해당 엔진을 켜 주세요.');
-  },
+const library = (work) => path.join(WORKS, safe(work), 'source_style');
+const readIndex = (work) => {
+  const file = path.join(library(work), 'index.json');
+  return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : [];
 };
+const writeIndex = (work, list) => {
+  const file = path.join(library(work), 'index.json');
+  fs.writeFileSync(`${file}.tmp`, JSON.stringify(list, null, 2));
+  fs.renameSync(`${file}.tmp`, file);
+};
+const listItems = (work) => readIndex(work).map((it) => ({ ...it, thumbs: it.files.map((f) => {
+  const img = nativeImage.createFromPath(path.join(library(work), it.folder, f));
+  return img.isEmpty() ? '' : img.resize({ width: 160 }).toDataURL();
+}) }));
+
+ipcMain.handle('tp:status', async () => {
+  if (await alive()) return 'connected';
+  if (!installed()) return 'missing';
+  return 'preparing';
+});
+// ON/OFF: ToonPro가 직접 실행한 엔진만 종료합니다.
+ipcMain.handle('tp:enable', async (_e, id, on) => {
+  if (id !== 'text' && id !== 'image') return;
+  fs.mkdirSync(ROOT, { recursive: true });
+  fs.writeFileSync(OFF, JSON.stringify({ ...offList(), [id]: !on }));
+  if (on) return id === 'text' ? startOllama() : startEngine();
+  const proc = id === 'text' ? writer : engine;
+  if (proc) spawnSync('taskkill', ['/pid', String(proc.pid), '/T', '/F'], { windowsHide: true });
+  if (id === 'text') writer = null; else engine = null;
+});
+ipcMain.handle('tp:diagnose', () => {
+  let log = '';
+  try { log = fs.readFileSync(path.join(ROOT, 'engine.log'), 'utf8').trim().split('\n').slice(-3).join(' ').slice(-300); } catch { /* 기록 없음 */ }
+  return { installed: installed(), running: !!engine, dir: ENGINE, log };
+});
+ipcMain.handle('tp:openEngine', () => { fs.mkdirSync(ENGINE, { recursive: true }); return shell.openPath(ENGINE); });
+ipcMain.handle('tp:connect', async () => {
+  const picked = await dialog.showOpenDialog(BrowserWindow.getFocusedWindow(), { title: 'ComfyUI_windows_portable 폴더 선택', properties: ['openDirectory'] });
+  if (picked.canceled) return '';
+  // 파일이 들어 있는 폴더도 거부하지 않고 바로 등록·스캔해 연결합니다.
+  const done = require('./engine-link.cjs').link(picked.filePaths[0], ENGINE, ROOT);
+  await startEngine();
+  await startOllama();
+  return done.message;
+});
+ipcMain.handle('tp:works', () => fs.readdirSync(WORKS, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name));
+ipcMain.handle('tp:createWork', (_e, name) => {
+  fs.mkdirSync(library(name), { recursive: true });
+  fs.mkdirSync(path.join(WORKS, safe(name), '1화'), { recursive: true });
+  return safe(name);
+});
+// 작가 규칙: works/작품명/rules_global.json, works/작품명/회차/rules_episode.json
+ipcMain.handle('tp:rules', (_e, op, work, episode, data) => {
+  const dir = path.join(WORKS, safe(work));
+  const files = { global: path.join(dir, 'rules_global.json'), episode: path.join(dir, safe(episode), 'rules_episode.json') };
+  const out = {};
+  for (const [key, file] of Object.entries(files)) {
+    if (op === 'save') { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify(data[key], null, 2)); }
+    else if (fs.existsSync(file)) out[key] = JSON.parse(fs.readFileSync(file, 'utf8'));
+  }
+  return out;
+});
+ipcMain.handle('tp:restart', async () => { stopEngine(); await startEngine(); await startOllama(); });
+ipcMain.handle('tp:items', (_e, work) => listItems(work));
+ipcMain.handle('tp:addItem', async (_e, work, meta) => {
+  const picked = await dialog.showOpenDialog(BrowserWindow.getFocusedWindow(), { properties: ['openFile', 'multiSelections'], filters: [{ name: '이미지', extensions: ['png', 'jpg', 'jpeg'] }] });
+  if (picked.canceled) return listItems(work);
+  const id = Date.now().toString(36);
+  const folder = path.join(meta.kind, `${safe(meta.name)}_${id}`);
+  const dir = path.join(library(work), folder);
+  fs.mkdirSync(dir, { recursive: true });
+  const files = picked.filePaths.map((p, i) => { const f = `${i + 1}${path.extname(p).toLowerCase()}`; fs.copyFileSync(p, path.join(dir, f)); return f; });
+  writeIndex(work, [...readIndex(work), { ...meta, id, folder, files }]);
+  return listItems(work);
+});
+// 화면에서 읽은 이미지를 작품 폴더에 복사합니다. 한 번에 여러 항목을 등록합니다.
+ipcMain.handle('tp:importItems', (_e, work, entries) => {
+  const list = readIndex(work), stamp = Date.now().toString(36);
+  entries.forEach(({ meta, files }, n) => {
+    const id = `${stamp}_${n}`;
+    const folder = path.join(meta.kind, `${safe(meta.name)}_${id}`);
+    const dir = path.join(library(work), folder);
+    fs.mkdirSync(dir, { recursive: true });
+    const names = files.map((f, i) => { const out = `${i + 1}${path.extname(f.name).toLowerCase()}`; fs.writeFileSync(path.join(dir, out), Buffer.from(f.data)); return out; });
+    list.push({ ...meta, id, folder, files: names });
+  });
+  writeIndex(work, list);
+  return listItems(work);
+});
+ipcMain.handle('tp:removeItem', async (_e, work, id) => {
+  const list = readIndex(work), item = list.find((x) => x.id === id);
+  if (item) await shell.trashItem(path.join(library(work), item.folder));
+  writeIndex(work, list.filter((x) => x.id !== id));
+  return listItems(work);
+});
+
+ipcMain.handle('tp:profile', () => {
+  const d = fs.statfsSync(path.parse(ROOT).root);
+  return { ...require('./profile.cjs')(), freeGB: Math.floor((d.bavail * d.bsize) / 1e9), installed: installed() };
+});
+require('./installer.cjs')(ROOT, ENGINE, startEngine, startOllama);
+require('./generate.cjs')(library, readIndex);
+app.whenReady().then(() => { fs.mkdirSync(WORKS, { recursive: true }); startEngine(); startOllama(); });
+app.on('will-quit', stopEngine);
+
+module.exports = { ENGINE };
