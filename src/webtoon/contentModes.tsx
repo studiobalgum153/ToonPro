@@ -59,6 +59,8 @@ export function ModeCapsule({ mode, editing, picking, setMode, onPick, onClose, 
     <button type="button" className="tp-gear" aria-label="관리" aria-expanded={menu} onClick={() => setMenu(!menu)}>⚙️<small>관리</small></button>
     <button type="button" className="tp-mode-main" title="클릭: 분야 선택 · 더블클릭: 편집 모드" aria-expanded={picking} onClick={(e) => { if (e.detail < 2) onPick(); }} onDoubleClick={() => { onPick(); onEdit(); }}>
       <i aria-hidden>{cur?.icon ?? '✨'}</i><span><small>{editing ? 'MODE · 편집 중' : 'MODE'}</small><b>{label(mode)} ▾</b></span></button>
+    <button type="button" title="투니 부르기" aria-label="투니 부르기" style={{ alignSelf: 'center', flex: 'none', width: 30, height: 30, borderRadius: '50%', border: '1px solid var(--border)', fontWeight: 800 }}
+      onClick={(e) => dispatchEvent(new CustomEvent('tp-tooni', { detail: e.currentTarget.getBoundingClientRect() }))}>?</button>
     {picking && at && createPortal(<div ref={panel} className="tp-glass tp-mode-pick" aria-label="콘텐츠 분야" style={at}>
       {modes.filter((c) => c.on && (c.id !== '애니메이션' || gate['motion'] !== 'hidden')).map((c) => <button type="button" key={c.id} className={'tp-chip ' + (c.id === mode ? 'on' : '')} style={{ borderColor: c.color }} onClick={() => { setMode(c.id); onClose(); }}>{c.icon} {label(c.id)}</button>)}
       <ModeQuickLinks />

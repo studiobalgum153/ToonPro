@@ -114,7 +114,6 @@ function Workbench(){const s=useStudio();const [stage,setStage]=useState(0);cons
   <StageBar mode={mode} stage={stage} goStage={goStage} editing={editing} setStagesWidth={n=>setW(v=>({...v,s:n}))}/>
   <HeadSplit next label="프리셋 영역과 MODE 영역 폭 조절" set={n=>setW(v=>({...v,m:n}))}/>
   <ModeCapsule mode={mode} editing={editing} picking={picking} setMode={setMode} onClose={closePick} onPick={()=>setPicking(v=>!v)} onEdit={()=>setEditing(v=>!v)}/>
-  <button type="button" className="tp-chip" title="투니 부르기" aria-label="투니 부르기" style={{gridColumn:6,gridRow:1,justifySelf:'start',alignSelf:'center',marginLeft:8,width:34,height:34,padding:0,borderRadius:'50%',fontWeight:800}} onClick={e=>dispatchEvent(new CustomEvent('tp-tooni',{detail:e.currentTarget.getBoundingClientRect()}))}>?</button>
  </div>
  <div className="tp-strip"><TabBar onTabs={onTabs}/></div>
  <div className="tp-main">
