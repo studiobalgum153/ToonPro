@@ -6,6 +6,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
   return (
     <Sonner
       className="toaster group"
+      position="top-center" // 하단의 ☰ 시작 버튼을 가리지 않게 위에 띄웁니다.
       toastOptions={{
         classNames: {
           toast:
