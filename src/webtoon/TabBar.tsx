@@ -6,6 +6,7 @@ import { useStudio } from './store';
 import { SpecBadge } from './SpecPanel';
 import * as db from './storage';
 import { HomeBanner } from './HomeBanner';
+import { HomeLogo } from './HomeLogo';
 import { sampleDoc } from './types';
 import { folderAutosave } from './FolderSave';
 import type { Doc } from './types';
@@ -229,8 +230,8 @@ export function TabBar({ onTabs }: { onTabs: (activeId: string, empty: boolean) 
       <input ref={file} type="file" accept={ACCEPT + ',.toonpro'} hidden onChange={(e) => { void load(e.target.files?.[0]); e.target.value = ''; }} />
     </div>
     {(home || !index.open.length) && <div className="welcome">
-      <svg width="88" height="88" viewBox="0 0 64 64" fill="none" stroke="#7c6cf4" strokeWidth="3" strokeLinejoin="round" aria-hidden="true"><path d="M6 6h52v52H6zM6 26l52-8M30 22v36" opacity=".45" /><path d="M46 28l12 12-18 16-8 2 2-8zM46 42l-10 12" fill="var(--card)" /></svg>
-      <h2>ToonPro</h2>
+      <HomeLogo />
+      <h2 className="sr-only">ToonPro</h2>
       <div className="launch">
         <button disabled={busy} onClick={() => void blank()}><span>✨</span>새 작품 시작하기</button>
         <button disabled={busy} onClick={() => file.current?.click()}><span>📂</span>내 컴퓨터에서 원고 불러오기</button>
