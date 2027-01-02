@@ -47,8 +47,24 @@ export function TabBar({ onTabs }: { onTabs: (activeId: string, empty: boolean) 
         const data = t.id === list.active ? await snapshot() : await db.loadMeta<Saved>(`tab:${t.id}`);
         if (data) await db.saveMeta(`saved:${t.id}`, data);
       }
+      // 아무것도 하지 않고 끝낸 새 작업은 다시 열지 않고 버립니다.
+      const empty = new Set(list.open.filter((t) => t.fresh && !t.dirty).map((t) => t.id));
+      let next = list;
+      if (empty.size) {
+        const open = list.open.filter((t) => !empty.has(t.id));
+        let active = list.active;
+        if (empty.has(active)) {
+          active = open[0]?.id ?? '';
+          const data = active ? await db.loadMeta<Saved>(`tab:${active}`) : undefined;
+          if (data) await show(data); else if (active) active = list.active; // 보관본이 없으면 그대로 둡니다.
+        }
+        if (active !== list.active || !empty.has(list.active)) {
+          for (const id of empty) { await db.saveMeta(`tab:${id}`, null); await db.saveMeta(`saved:${id}`, null); }
+          next = { open, recent: list.recent.filter((t) => !empty.has(t.id)), active };
+        }
+      }
       seen.current = latest.current.edits;
-      setIndex(list);
+      setIndex(next);
     })().catch((e) => { console.error(e); toast.error('작업 탭 목록을 불러오지 못했습니다.'); });
   }, [s.loaded]);
   // 원고나 그림이 바뀌면 현재 탭에 ● 표시
@@ -161,7 +177,7 @@ export function TabBar({ onTabs }: { onTabs: (activeId: string, empty: boolean) 
       if (data) await show(data); else if (next) throw new Error('보관본 없음');
     }
     const closed = { id: found.id, title: choice === 'discard' ? tab.title : found.title };
-    setIndex({ open, recent: choice === 'discard' && tab.fresh ? base.recent : [closed, ...base.recent], active: next });
+    setIndex({ open, recent: tab.fresh && choice !== 'save' ? base.recent : [closed, ...base.recent], active: next });
   });
   const requestClose = (tab: Tab) => { if (tab.dirty) setClosing(tab); else void close(tab); };
   const answer = (choice: 'save' | 'discard') => { const tab = closing; setClosing(null); if (tab) void close(tab, choice); };

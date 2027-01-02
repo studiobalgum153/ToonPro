@@ -76,7 +76,7 @@ export function FolderSave() {
 
   // 작업이 바뀌면 3초 뒤 autosave.toon 갱신
   useEffect(() => {
-    if (!ready || !s.loaded) return;
+    if (!ready || !s.loaded || !s.edits) return; // 아무것도 바꾸지 않았으면 저장하지 않습니다.
     pending.current = true;
     const t = setTimeout(() => void save('autosave').catch(() => {}), 3000);
     return () => clearTimeout(t);
@@ -84,7 +84,7 @@ export function FolderSave() {
 
   // 창 종료: Electron은 저장이 끝난 뒤 닫고, 브라우저는 저장 전이면 경고합니다.
   useEffect(() => {
-    const flush = () => (ready ? save('autosave') : latest.current.saveNow());
+    const flush = () => (ready && latest.current.edits ? save('autosave') : latest.current.saveNow());
     const warn = (e: BeforeUnloadEvent) => { if (pending.current || latest.current.saveState === 'dirty') { void flush(); e.preventDefault(); } };
     const hide = () => { if (document.visibilityState === 'hidden') void flush(); };
     const off = (window as any).webtoon?.onClose?.(flush);
