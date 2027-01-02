@@ -1,4 +1,5 @@
 <!doctype html><html lang="ko"><meta charset="utf-8"><title>ToonPro 관제실</title>
+<link rel="stylesheet" href="banner-themes.css">
 <style>
 body{font-family:'Malgun Gothic',sans-serif;margin:0;padding:24px;color:#e8ecf6;background:radial-gradient(1200px 600px at 10% -10%,#2b2f63,#0d1020 60%) fixed}
 h1{margin:0 0 16px;font-size:22px}.card{background:#ffffff0d;border:1px solid #ffffff1f;border-radius:14px;backdrop-filter:blur(12px);padding:14px}
@@ -214,18 +215,31 @@ document.getElementById('engLoad').onclick=engShow;
 </script>
 <script>
 let bn=[];
+const THEMES=['gold-wave','purple-grid','emerald-glow','cobalt-silver','amber-velvet','ink-halftone'],LAYOUTS=['left','center','badge'];
+// 직전 배너의 다음 순서를 배정해 같은 디자인이 연달아 나오지 않게 합니다.
+const nextOf=(list,prev)=>list[(list.indexOf(prev)+1)%list.length];
+const autoDesign=(b,prev)=>{b.themeId=b.themeId||nextOf(THEMES,prev?.themeId);b.layoutId=b.layoutId||nextOf(LAYOUTS,prev?.layoutId);return b};
+function paint(box,b){
+  const url=/^https?:\/\//i.test(b.image||'')?b.image:'';
+  if(!url&&b.preset){box.className='';box.style.cssText='';box.textContent='기본 브랜드 디자인 (홈 화면에서 표시)';return}
+  box.className='bnart '+(url?'ly-left':'th-'+b.themeId+' ly-'+b.layoutId);
+  box.style.cssText='width:min(720px,100%);height:120px;border-radius:16px'+(url?';background:url("'+encodeURI(url)+'") center/cover':'');
+  box.replaceChildren(el('span',{},el('b',{textContent:b.title||''}),el('small',{textContent:b.sub||''})));
+}
 const q=(i)=>document.getElementById(i);
 function bnDraw(){
+  bn.forEach((b,i)=>{if(!b.preset)autoDesign(b,bn[i-1])});
   q('bnList').replaceChildren(...bn.map((b,i)=>{
     const row=el('fieldset',{className:'bncard'},el('legend',{textContent:(i+1)+'번 배너'+(b.preset?' (기본 디자인: '+b.preset+')':'')}));
-    const field=(k,ph)=>el('input',{value:b[k]||'',placeholder:ph,size:40,oninput:(e)=>{b[k]=e.target.value}});
+    const view=el('div',{});paint(view,b);
+    const field=(k,ph)=>el('input',{value:b[k]||'',placeholder:ph,size:40,oninput:(e)=>{b[k]=e.target.value;paint(view,b)}});
     const move=(d)=>{const j=i+d;if(j<0||j>=bn.length)return;[bn[i],bn[j]]=[bn[j],bn[i]];bnDraw()};
     const file=el('input',{type:'file',accept:'image/png,image/jpeg,image/webp,image/gif',onchange:async(e)=>{
       const f=e.target.files[0];if(!f)return;
       const name=crypto.randomUUID()+'.'+f.type.split('/')[1];
       await must(db.storage.from('banners').upload(name,f));
       b.image=db.storage.from('banners').getPublicUrl(name).data.publicUrl;bnDraw()}});
-    row.append(el('label',{},el('input',{type:'checkbox',role:'switch',checked:!!b.on,onchange:(e)=>{b.on=e.target.checked;bnDraw()}}),b.on?'노출 ON':'노출 OFF'),
+    row.append(view,el('label',{},el('input',{type:'checkbox',role:'switch',checked:!!b.on,onchange:(e)=>{b.on=e.target.checked;bnDraw()}}),b.on?'노출 ON':'노출 OFF'),
       field('image','이미지 URL (https://)'),file,field('title','배너 제목 / 문구'),field('sub','부제'),field('link','클릭 링크 (https://)'),
       btn('▲',()=>move(-1)),btn('▼',()=>move(1)),btn('삭제',()=>{bn.splice(i,1);bnDraw()}));
     return row;
@@ -252,7 +266,7 @@ q('bnLoad').onclick=async()=>{
 q('bnPre').onchange=(e)=>{if(e.target.value)q('bnSec').value=e.target.value;else q('bnSec').focus()};
 q('bnSec').oninput=()=>{q('bnPre').value=''};
 document.querySelector('[data-tab="banner"]').addEventListener('click',()=>{if(q('bnSave').disabled)q('bnLoad').click()});
-q('bnAdd').onclick=()=>{bn.push({image:'',title:'',sub:'',link:'',on:true});bnDraw()};
+q('bnAdd').onclick=()=>{bn.push(autoDesign({image:'',title:'',sub:'',link:'',on:true},bn[bn.length-1]));bnDraw()};
 q('bnSave').onclick=async()=>{
   for(const [i,b] of bn.entries())for(const [k,name] of [['image','이미지 URL'],['link','클릭 링크']]){
     b[k]=(b[k]||'').trim();

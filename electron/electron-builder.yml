@@ -4,7 +4,7 @@ productName: ToonPro
 extraMetadata: { main: main.cjs }
 directories:
   output: ../release
-files: ['*.cjs', 'toonpro.config.json', 'control-room.html', 'package.json']
+files: ['*.cjs', 'toonpro.config.json', 'control-room.html', 'banner-themes.css', 'package.json']
 extraResources:
   - { from: ../dist-offline, to: dist-offline }
   - { from: ../workflows, to: workflows }
