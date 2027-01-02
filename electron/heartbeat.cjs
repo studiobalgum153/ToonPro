@@ -5,7 +5,27 @@ const cfg = require('./toonpro.config.json');
 const errors = {}, seen = {};
 const alive = (url) => fetch(url, { signal: AbortSignal.timeout(3000) }).then((r) => r.ok, () => false);
 const saved = () => { try { return JSON.parse(fs.readFileSync(path.join(app.getPath('userData'), 'engines.json'), 'utf8')); } catch { return {}; } };
+const rest = (name, body) => fetch(`${cfg.supabaseUrl}/rest/v1/rpc/${name}`, { method: 'POST', signal: AbortSignal.timeout(6000),
+  headers: { apikey: cfg.supabaseKey, Authorization: `Bearer ${cfg.supabaseKey}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+// PC 정보는 바뀌지 않으므로 한 번 읽고, 관제실에 기록될 때까지만 다시 보냅니다.
+let info, reported = false;
+function pcInfo() {
+  const os = require('os');
+  let gpu = '', user = '';
+  const p = require('./profile.cjs')();
+  if (p.name) gpu = `${p.name} ${p.vram}GB`;
+  else try { gpu = require('child_process').execFileSync('powershell', ['-NoProfile', '-Command', '(Get-CimInstance Win32_VideoController).Name -join ", "'], { encoding: 'utf8', windowsHide: true, timeout: 8000 }).trim(); } catch { /* 확인 불가 */ }
+  try { user = os.userInfo().username; } catch { /* 확인 불가 */ }
+  return { p_pc: os.hostname(), p_user: user, p_gpu: gpu };
+}
+async function report() {
+  if (reported) return;
+  info ||= pcInfo();
+  const res = await rest('report_device', { p_device: require('./license.cjs').deviceCode(), ...info });
+  reported = res.ok && (await res.json()) === true;
+}
 async function beat() {
+  await report().catch(() => {});
   try {
     const live = { image: await alive('http://127.0.0.1:8188/system_stats'), text: await alive('http://127.0.0.1:11434/api/tags'), tts: await alive('http://127.0.0.1:9880/') };
     const installed = saved().installed || {}, out = {};

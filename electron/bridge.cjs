@@ -97,7 +97,7 @@ function serve() {
 app.whenReady().then(async () => {
   const close = await require('./license.cjs').gate(); // 기존 앱과 같은 라이선스 확인
   if (close === false) return app.quit();
-  if (close) require('./heartbeat.cjs').start();
+  require('./heartbeat.cjs'); // 불러오면 스스로 30초마다 보고합니다.
   // 처음 실행하면 윈도우 시작프로그램에 등록합니다. 이후에는 아래 메뉴에서 고른 값을 유지합니다.
   const auto = require('./autostart.cjs')(app);
   const openAtLogin = auto.init();

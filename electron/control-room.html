@@ -111,7 +111,7 @@ async function users(){
     const save=async(more={})=>{const v=Object.fromEntries(Object.entries(f).map(([k,i])=>[k,i.value]));await must(db.from('licenses').update({...v,ends:v.ends||null,...more}).eq('id',r.id));users()};
     const extend=(n)=>{const d=new Date(Math.max(Date.now(),Date.parse(f.ends.value)||0));d.setDate(d.getDate()+n);save({ends:d.toISOString().slice(0,10),kind:'period'})};
     const last=r.devices.map((d)=>Date.parse(d.last_seen)).sort().pop();
-    const cells=[input(r.key,{readOnly:true,size:10}),f.owner,f.region,f.kind,f.ends,f.max_devices,last?new Date(last).toLocaleString('ko'):'-',f.notice];
+    const cells=[el('div',{},input(r.key,{readOnly:true,size:10}),...r.devices.map((d)=>el('div',{},el('code',{textContent:d.device}),el('br'),el('small',{textContent:[d.pc_name,d.win_user,d.gpu].filter(Boolean).join(' · ')||'PC 정보 대기 중'})))),f.owner,f.region,f.kind,f.ends,f.max_devices,last?new Date(last).toLocaleString('ko'):'-',f.notice];
     const open=()=>detail(r);
     cells[0].onclick=open;cells[0].style.cursor='pointer';
     return el('tr',{},...cells.map((c,i)=>el('td',{},...(i===1?[c,leds(r),btn('상세',open)]:[c]))),el('td',{className:'manage'},el('div',{className:'acts'},btn('저장',()=>save()),btn('+7일',()=>extend(7)),btn('+30일',()=>extend(30)),btn('+1년',()=>extend(365)),btn('영구정품',()=>save({kind:'lifetime'})),btn('사용정지',()=>save({kind:'blocked'})),btn('기기 ID 초기화',async()=>{if(confirm('등록 PC를 모두 해제할까요?')){await must(db.from('devices').update({license_id:null}).eq('license_id',r.id));users()}}),el('button',{textContent:'삭제',style:'background:#c0303b',onclick:async()=>{if(confirm((r.owner||r.key)+' 시리얼을 영구 삭제할까요? 되돌릴 수 없습니다.')){await must(db.from('licenses').delete().eq('id',r.id));users()}}}))));
