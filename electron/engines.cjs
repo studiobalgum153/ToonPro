@@ -52,7 +52,7 @@ const run = (cmd, args) => new Promise((ok, no) => execFile(cmd, args, { windows
 
 async function install(id, report) {
   if (isHub(id)) return; // 웹 서비스: 패키지 검사 없이 통과
-  if (id === 'lora') return require('./lora.cjs').prepare();
+  if (id === 'lora') return require('./lora.cjs').prepare(report);
   const pack = PACK[id];
   if (!pack) throw new Error('아직 설치 패키지가 지정되지 않은 엔진입니다.');
   const py = path.join(ENGINE, 'python_embeded', 'python.exe');
@@ -139,7 +139,7 @@ ipcMain.handle('tp:engineInstall', async (e, ids) => {
     for (const [i, id] of ids.entries()) {
       if (isHub(id)) continue;
       const item = await allowed(id);
-      if (id !== 'motion' && read().installed[id] === (PACK[id]?.v ?? true)) continue; // motion은 빠진 파일만 채웁니다.
+      if (id !== 'motion' && id !== 'lora' && read().installed[id] === (PACK[id]?.v ?? true)) continue; // motion은 빠진 파일만 채우고, lora는 prepare()가 설치 여부를 직접 확인합니다.
       const report = (p, label) => send(Math.floor((i * 100 + p) / ids.length), `${item.name}: ${label}`);
       report(0, '설치 중');
       try { await install(id, report); }
