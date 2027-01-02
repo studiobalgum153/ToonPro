@@ -56,7 +56,6 @@ async function setup(root, report) {
   await run(base, [...pre, '-m', 'venv', 'venv'], root);
 
   notify(35, '기본 빌드 도구 설치 중...');
-  // flit_core 버전 충돌 방지: 안전한 버전 고정 및 바이너리 우선 설치
   await run(py, ['-m', 'pip', 'install', '--upgrade', 'pip<25', 'setuptools<76', 'wheel', 'flit_core>=3.8,<3.11'], root);
 
   notify(50, 'GPU 연산 엔진(PyTorch CUDA 12.4) 설치 중... (약 2.5GB)');
